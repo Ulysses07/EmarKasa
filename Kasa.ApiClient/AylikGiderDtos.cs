@@ -10,6 +10,9 @@ public record AylikGiderAyDto(int Yil, int Ay, decimal PlanlananToplam, decimal 
 public record AylikGiderSatirDto(int SablonId, int SablonSurum, string Ad, string Tur, decimal Tutar, DateOnly PlanlananTarih, string DagilimTuru, IReadOnlyList<TakipKanalPayi> Dagilimlar, string Durum, int? OdemeId = null, DateOnly? OdemeTarihi = null, int? IslemId = null, string? IptalAciklamasi = null, DateTimeOffset? IptalZamani = null);
 public record AylikGiderOdemeYaz(Guid IstekId, int Surum, int Yil, int Ay, DateOnly Tarih, string? Not = null);
 public record AylikGiderIptalYaz(Guid IstekId, string Aciklama);
+/// <summary>Aylık gider şablonu silme (docs/specs/2026-11-30-aylik-gider-sablonu-silme.md): <paramref name="Surum"/> şablonun sürümü,
+/// <paramref name="Aciklama"/> zorunlu gerekçe.</summary>
+public record AylikGiderSablonSilYaz(Guid IstekId, int Surum, string Aciklama);
 public record AyKilidiYaz(Guid IstekId, int Surum, int Yil, int Ay, string Aciklama);
 public record AyKilidiDto(int Surum, DateOnly? KilitliSonTarih, IReadOnlyList<AyKilidiOlayDto> Gecmis);
 public record AyKilidiOlayDto(int Id, DateOnly? OncekiSonTarih, DateOnly? YeniSonTarih, string Aciklama, DateTimeOffset Zaman);
@@ -18,6 +21,9 @@ public interface IAylikGiderApi
 {
     Task<IReadOnlyList<AylikGiderSablonDto>> AylikGiderSablonlariAsync();
     Task<AylikGiderSablonDto> AylikGiderSablonKaydetAsync(int? id, AylikGiderSablonYaz girdi);
+    /// <summary>Şablonu, sürümlerini ve iptal edilmiş ödeme kayıtlarını siler (yanıt 204). Kaydedilmiş ödemesi varsa ya da kilitli aya
+    /// etkisi varsa 409.</summary>
+    Task AylikGiderSablonSilAsync(int id, AylikGiderSablonSilYaz girdi);
     Task<AylikGiderAyDto> AylikGiderlerAsync(int yil, int ay);
     Task<AylikGiderSatirDto> AylikGiderOdeAsync(int sablonId, AylikGiderOdemeYaz girdi);
     Task<AylikGiderSatirDto> AylikGiderIptalAsync(int odemeId, AylikGiderIptalYaz girdi);

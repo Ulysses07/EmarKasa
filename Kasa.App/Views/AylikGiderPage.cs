@@ -49,6 +49,24 @@ public sealed class AylikGiderPage : TakipSayfasi<AylikGiderViewModel>, Controls
             Liste<AylikSablonSatiri>(nameof(vm.Sablonlar), vm.SablonSecAsync, "Şablonu düzenle", _ => vm.EditorMu),
             Editor(Dugme("Yeni şablon", nameof(vm.YeniCommand)))));
 
+        // Yanlış girilen şablon silinir (docs/specs/2026-11-30-aylik-gider-sablonu-silme.md): yalnız var olan şablon düzenlenirken görünür;
+        // tek pencere hem uyarır hem gerekçe ister. Şablon pencere açılmadan yakalanır: pencere açıkken formda başka şablon açılırsa
+        // uyarıda adı geçmeyen şablon silinmez. Sunucunun reddi (kaydedilmiş ödeme, kilitli ay) formun genel hatasında görünür.
+        var sil = Goster(Tehlikeli(new Button { Text = "Şablonu sil" }), nameof(vm.DuzenlenenSablon), nesne: true);
+        sil.Clicked += async (_, _) =>
+        {
+            if (vm.DuzenlenenSablon is not { } sablon)
+                return;
+            sil.IsEnabled = false;
+            try
+            {
+                await vm.GerekceyleAsync(() => DisplayPromptAsync("Şablonu sil",
+                    $"{sablon.Ad}: şablon, her aydaki planı ve iptal edilmiş ödeme kayıtları silinecek. Bu işlem geri alınamaz. Silme nedenini yazın.",
+                    "Sil", "Vazgeç", maxLength: 1000), (gerekce, oturum) => vm.SablonSilAsync(sablon, gerekce, oturum));
+            }
+            finally { sil.IsEnabled = true; }
+        };
+
         // Şablon formu: başlık modu söyler; genel hata formun en üstünde, alan hataları alanın altında (tasarım 2026-10-02 §1).
         const string h = nameof(vm.SablonHatalari);
         var sablonHataKutusu = FormHatasi(h + ".Genel");
@@ -63,7 +81,7 @@ public sealed class AylikGiderPage : TakipSayfasi<AylikGiderViewModel>, Controls
             Yardim("Yalnız genel kasa seçilirse kanallar değişmez. Eşit dağılım yalnız seçtiğiniz kanalları kullanır; sonradan eklenen kanal şablona girmez. "
                 + "Kaydedilmiş ödemelerin tutarı ve kanal payları sabit kalır; değişiklik seçilen aydan başlar. Kısa ayda ödeme günü ayın son günüdür."),
             Alan("Geçerli olacağı ay", Tarih(nameof(vm.GecerliAy))), Onay("Şablon etkin", nameof(vm.Aktif)),
-            DugmeSatiri(Birincil(Dugme("Şablonu kaydet", nameof(vm.SablonKaydetCommand))), Dugme("Vazgeç", nameof(vm.SablonKapatCommand))));
+            DugmeSatiri(Birincil(Dugme("Şablonu kaydet", nameof(vm.SablonKaydetCommand))), Dugme("Vazgeç", nameof(vm.SablonKapatCommand)), sil));
         Govde.Add(Editor(sablonFormu, nameof(vm.SablonFormuAcik)));
         // Açılan şablon formu görünür yere kaydırılır.
         vm.PropertyChanged += (_, e) =>

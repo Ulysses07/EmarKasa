@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using Kasa.Api.Data;
 using Kasa.Api.Denetim;
 using Kasa.Api.Servisler;
@@ -25,6 +26,9 @@ public record AylikGiderSatirDto(int SablonId, int SablonSurum, string Ad, strin
 /// Alan istek özetine girmez: reddedilen isteğin kimliği onaylı istekte, başarılı isteğin kimliği tekrarında kullanılabilir.</summary>
 public record AylikGiderOdemeYaz(Guid IstekId, int Surum, int Yil, int Ay, DateOnly Tarih, string? Not = null, bool? BenzerOnay = null);
 public record AylikGiderIptalYaz(Guid IstekId, string Aciklama);
+/// <summary>Aylık gider şablonu silme (docs/specs/2026-11-30-aylik-gider-sablonu-silme.md): <paramref name="Surum"/> şablonun sürümü,
+/// <paramref name="Aciklama"/> zorunlu gerekçe (denetim kaydına yazılır).</summary>
+public record AylikGiderSablonSilYaz(Guid IstekId, int Surum, string Aciklama);
 
 public static class AylikGiderEndpoints
 {
@@ -36,6 +40,8 @@ public static class AylikGiderEndpoints
             .GroupBy(r => r.SablonId).Select(g => Template(db, g.MaxBy(r => r.Surum)!)).OrderBy(r => r.Ad).ToList())));
         api.MapPost("/sablonlar", (AylikGiderSablonYaz dto, KasaDbContext db) => SaveTemplate(db, 0, dto)).RequireAuthorization("Editor");
         api.MapPut("/sablonlar/{id:int}", (int id, AylikGiderSablonYaz dto, KasaDbContext db) => SaveTemplate(db, id, dto)).RequireAuthorization("Editor");
+        api.MapDelete("/sablonlar/{id:int}", (int id, [Microsoft.AspNetCore.Mvc.FromBody] AylikGiderSablonSilYaz dto, KasaDbContext db) => SablonSil(db, id, dto))
+            .RequireAuthorization("Editor");
         api.MapGet("", (int yil, int ay, KasaDbContext db) => Oku(db, () =>
         {
             if (GirdiDogrulama.RaporAyi(yil, ay) is { } hata)
@@ -56,7 +62,7 @@ public static class AylikGiderEndpoints
         api.MapPost("/{sablonId:int}/ode", (int sablonId, AylikGiderOdemeYaz dto, KasaDbContext db, TimeProvider saat) => Run(db, () =>
         {
             var digest = FinansHesaplari.Ozet(new { sablonId, dto.Yil, dto.Ay, dto.Tarih, dto.Not });
-            if (FinansHesaplari.Tekrar(db, dto.IstekId, "AylikGiderOdeme", digest, id => Results.Ok(Paid(db, db.AylikGiderOdemeler.Single(p => p.Id == id)))) is { } replay)
+            if (FinansHesaplari.Tekrar(db, dto.IstekId, "AylikGiderOdeme", digest, id => OdemeTekrari(db, id)) is { } replay)
                 return replay;
             var month = Month(dto.Yil, dto.Ay);
             var revision = Revisions(db, month).SingleOrDefault(r => r.SablonId == sablonId);
@@ -96,7 +102,7 @@ public static class AylikGiderEndpoints
             Text(dto.Aciklama);
             KontrolKarakteri(dto.Aciklama, "İptal gerekçesi");
             var digest = FinansHesaplari.Ozet(new { odemeId, dto.Aciklama });
-            if (FinansHesaplari.Tekrar(db, dto.IstekId, "AylikGiderIptal", digest, id => Results.Ok(Paid(db, db.AylikGiderOdemeler.Single(p => p.Id == id)))) is { } replay)
+            if (FinansHesaplari.Tekrar(db, dto.IstekId, "AylikGiderIptal", digest, id => OdemeTekrari(db, id)) is { } replay)
                 return replay;
             var p = db.AylikGiderOdemeler.SingleOrDefault(p => p.Id == odemeId);
             Need(p is not null, "Ödeme bulunamadı.", 404);
@@ -119,7 +125,8 @@ public static class AylikGiderEndpoints
     private static IResult SaveTemplate(KasaDbContext db, int id, AylikGiderSablonYaz d) => Run(db, () =>
     {
         var digest = FinansHesaplari.Ozet(new { id, d.Ad, d.Tur, d.Tutar, d.OdemeGunu, d.DagilimTuru, d.Dagilimlar, d.GecerliAy, d.Aktif });
-        if (FinansHesaplari.Tekrar(db, d.IstekId, "AylikGiderSablon", digest, key => Results.Ok(Template(db, db.AylikGiderRevizyonlar.Where(r => r.SablonId == key).OrderByDescending(r => r.Surum).First()))) is { } replay)
+        if (FinansHesaplari.Tekrar(db, d.IstekId, "AylikGiderSablon", digest, key => db.AylikGiderRevizyonlar.Where(r => r.SablonId == key).OrderByDescending(r => r.Surum).FirstOrDefault() is { } son
+            ? Results.Ok(Template(db, son)) : SablonSilinmis()) is { } replay)
             return replay;
         Text(d.Ad);
         KontrolKarakteri(d.Ad, "Gider adı");
@@ -174,6 +181,34 @@ public static class AylikGiderEndpoints
         FinansHesaplari.IstekKaydet(db, d.IstekId, "AylikGiderSablon", digest, template.Id);
         db.SaveChanges();
         return Results.Ok(Template(db, revision));
+    });
+
+    /// <summary>Şablon silme (docs/specs/2026-11-30-aylik-gider-sablonu-silme.md): yanlış girilen şablon gerekçeyle silinir; sürümleri
+    /// ve iptal edilmiş ödeme kayıtları onunla kalkar, planlanan aylık satırları (türetilmiş) her ayda kaybolur. Kaydedilmiş (iptal
+    /// edilmemiş) ödemesi olan şablon silinmez: o ödeme bir gider ve kasa hareketidir, önce iptal edilir. Denetim bağlamı silinen her
+    /// satırı gerekçeyle yazar. Kilitli aya düşen sürüm ya da ödeme kaydı ay kilidinde (AyKilidiKurallari) reddedilir. Şablona
+    /// bağlı bildirim yoktur (bildirimler kart, kredi, çek ve kasa eşiği içindir).</summary>
+    private static IResult SablonSil(KasaDbContext db, int id, AylikGiderSablonSilYaz dto) => Run(db, () =>
+    {
+        Need(!string.IsNullOrWhiteSpace(dto.Aciklama) && dto.Aciklama.Length <= 2000, "Silme nedenini yazın.");
+        KontrolKarakteri(dto.Aciklama, "Silme gerekçesi");
+        using var denetim = db.Denetle(dto.Aciklama.Trim(), dto.IstekId);
+        var digest = FinansHesaplari.Ozet(new { id, dto.Aciklama });
+        if (FinansHesaplari.Tekrar(db, dto.IstekId, "AylikGiderSablonSil", digest, _ => Results.NoContent()) is { } replay)
+            return replay;
+        var template = db.AylikGiderSablonlar.SingleOrDefault(s => s.Id == id);
+        Need(template is not null, "Şablon bulunamadı.", 404);
+        Need(template.Surum == dto.Surum, "Kayıt değişmiş. Yenileyip tekrar deneyin.", 409);
+        var payments = db.AylikGiderOdemeler.Where(p => p.SablonId == id).ToList();
+        var paid = payments.Where(p => !p.Iptal).Select(p => p.Ay).Order().ToList();
+        Need(paid.Count == 0, $"Bu şablonun kaydedilmiş ödemeleri var: {string.Join(", ", paid.Select(a => a.ToString("MM.yyyy", CultureInfo.InvariantCulture)))}. "
+            + "Şablonu silmeden önce bu ödemeleri \"Ödemeyi iptal et\" ile iptal edin.", 409);
+        db.AylikGiderOdemeler.RemoveRange(payments);
+        db.AylikGiderRevizyonlar.RemoveRange(db.AylikGiderRevizyonlar.Where(r => r.SablonId == id).ToList());
+        db.AylikGiderSablonlar.Remove(template);
+        FinansHesaplari.IstekKaydet(db, dto.IstekId, "AylikGiderSablonSil", digest, id);
+        db.SaveChanges();
+        return Results.NoContent();
     });
     /// <summary>Benzer kayıt protokolü (gap-coklu-giris-cift-sayim-mutabakat-8): bankadan işlenmiş kira, elle gider, alış ödemesi,
     /// kart ödemesi ya da kredi taksidi olarak girilmiş aynı para. Kural benzerlik ucunun 'AylikGider' sorgusudur (aynı tutar,
@@ -249,6 +284,12 @@ public static class AylikGiderEndpoints
             IptalAciklamasi = p.Iptal ? p.IptalAciklamasi : null,
             IptalZamani = !p.Iptal ? null : cancelTimes is null ? DenetimOkuma.IptalAni<AylikGiderOdemeEntity>(db, p.Id) : cancelTimes.TryGetValue(p.Id, out var an) ? an : null,
         };
+    /// <summary>Ödeme ya da iptal isteğinin tekrarı: ödemenin bugünkü satırı. Şablon silindiyse (iptal edilmiş ödeme kaydı onunla
+    /// kalkar) sunucu hatası yerine okunur 404.</summary>
+    private static IResult OdemeTekrari(KasaDbContext db, int odemeId) =>
+        db.AylikGiderOdemeler.SingleOrDefault(p => p.Id == odemeId) is { } odeme ? Results.Ok(Paid(db, odeme)) : SablonSilinmis();
+    /// <summary>Silinmiş şablonun (<see cref="SablonSil"/>) eski kayıt, ödeme ya da iptal isteği tekrarlandığında.</summary>
+    private static IResult SablonSilinmis() => Results.Json(new { hata = "Şablon silinmiş." }, statusCode: 404);
     internal static DateOnly Month(int year, int month) { Need(year is >= 1 and <= 9990 && month is >= 1 and <= 12, "Geçerli ay seçin."); return new(year, month, 1); }
     internal static void Text(string? value) => Need(!string.IsNullOrWhiteSpace(value) && value.Length <= 2000, "Ad/açıklama zorunlu ve en fazla 2000 karakter olmalı.");
     /// <summary>GirdiDogrulama.Metin'den geçmeyen serbest metne aynı kontrol karakteri kuralı (XLSX dışa aktarımı, ekranlar).</summary>

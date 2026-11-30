@@ -540,8 +540,22 @@ public class KasaKontrolVeAylikGiderTests
         public AylikGiderSablonYaz? Sablon; public List<AylikGiderOdemeYaz> Odemeler = new(); public bool OdemeHata; public Task<AylikGiderAyDto>? BekleyenAy; public bool Odendi; public int IptalSayisi; public int KilitSurumu = 3;
         public Task<KasaKontrolOnizlemeDto>? BekleyenKontrol; public List<KasaKontrolYaz> Kontroller = new(); public Exception? KontrolHata; public KasaEsikYaz? Esik; public AyKilidiYaz? KilitGirdi; public bool Kapat;
         public List<KartMasrafYaz> Masraflar = new(); public bool MasrafHata; public int KontrolOnizlemeSayisi, MasrafOnizlemeSayisi;
-        public AylikGiderAyDto Ay(int y, int a) => new(y, a, 100, Odendi ? 100 : 0, new[] { new AylikGiderSatirDto(1, 4, "Kira", "Kira", 100, new(y, a, 1), "Genel", Array.Empty<TakipKanalPayi>(), Odendi ? "Odendi" : "Planlandi", Odendi ? 2 : null) });
-        public Task<IReadOnlyList<AylikGiderSablonDto>> AylikGiderSablonlariAsync() => Task.FromResult<IReadOnlyList<AylikGiderSablonDto>>(Array.Empty<AylikGiderSablonDto>());
+        public AylikGiderAyDto Ay(int y, int a) => new(y, a, 100, Odendi ? 100 : 0, new[] { new AylikGiderSatirDto(1, 4, "Kira", "Kira", 100, new(y, a, 1), "Genel", Array.Empty<TakipKanalPayi>(), Odendi ? "Odendi" : "Planlandi", Odendi ? 2 : null) }
+            .Where(k => !SilinenSablonlar.Contains(k.SablonId)).ToArray());
+        /// <summary>Şablon listesi (varsayılan boş) ve şablon silme (docs/specs/2026-11-30-aylik-gider-sablonu-silme.md): silinen şablon
+        /// listeden ve ayın planından kalkar; <see cref="SablonSilmeHatasi"/> isteği o hatayla bitirir (ör. 409).</summary>
+        public IReadOnlyList<AylikGiderSablonDto> SablonListesi = Array.Empty<AylikGiderSablonDto>();
+        public List<(int Id, AylikGiderSablonSilYaz Girdi)> SablonSilmeleri = new(); public Exception? SablonSilmeHatasi; public HashSet<int> SilinenSablonlar = new();
+        public Task<IReadOnlyList<AylikGiderSablonDto>> AylikGiderSablonlariAsync() => Task.FromResult(SablonListesi);
+        public Task AylikGiderSablonSilAsync(int id, AylikGiderSablonSilYaz g)
+        {
+            SablonSilmeleri.Add((id, g));
+            if (SablonSilmeHatasi is { } hata)
+                return Task.FromException(hata);
+            SilinenSablonlar.Add(id);
+            SablonListesi = SablonListesi.Where(s => s.Id != id).ToList();
+            return Task.CompletedTask;
+        }
         public Task<AylikGiderSablonDto> AylikGiderSablonKaydetAsync(int? id, AylikGiderSablonYaz g) { Sablon = g; return Task.FromResult(new AylikGiderSablonDto(1, 1, g.Ad, g.Tur, g.Tutar, g.OdemeGunu, g.DagilimTuru, Array.Empty<TakipKanalPayi>(), g.GecerliAy, g.Aktif)); }
         public Task<AylikGiderAyDto> AylikGiderlerAsync(int y, int a) => BekleyenAy ?? Task.FromResult(Ay(y, a));
         public Task<AylikGiderSatirDto> AylikGiderOdeAsync(int id, AylikGiderOdemeYaz g) { Odemeler.Add(g); return OdemeHata ? Task.FromException<AylikGiderSatirDto>(new HttpRequestException()) : Task.FromResult(Ay(g.Yil, g.Ay).Kayitlar[0] with { Durum = "Odendi", OdemeId = 2 }); }

@@ -105,7 +105,7 @@ public class DugmeVeRenkKurallariTests
     {
         { "Kartlar", 0 }, { "Kartlar · ödeme formu", 0 }, { "Kartlar · kart bilgisi", 1 }, { "Krediler", 0 }, { "Krediler · seçili", 0 },
         { "Krediler · seçili · erken kapama", 1 }, { "Krediler · yeni", 1 }, { "Çekler", 0 }, { "Çekler · yeni", 1 }, { "Aylık giderler", 0 },
-        { "Aylık giderler · yeni şablon", 1 },
+        { "Aylık giderler · yeni şablon", 1 }, { "Aylık giderler · şablon düzenleme", 1 },
         { "Cariler", 0 }, { "Bildirimler", 1 }, { "Rapor", 1 },
         { "Kasa kontrolü", 0 }, { "Kasa kontrolü · yeni", 1 }, { "Kasa kontrolü · değişenler", 0 },
     };
@@ -162,13 +162,18 @@ public class DugmeVeRenkKurallariTests
                         vm.YeniCekCommand.Execute(null);
                     return sayfa;
                 }
-            case "Aylık giderler" or "Aylık giderler · yeni şablon":
+            case "Aylık giderler" or "Aylık giderler · yeni şablon" or "Aylık giderler · şablon düzenleme":
                 {
-                    var vm = new AylikGiderViewModel(new KasaKontrolVeAylikGiderTests.Sahte(), Finans(), Editor());
+                    var api = new KasaKontrolVeAylikGiderTests.Sahte();
+                    if (ad.EndsWith("düzenleme", StringComparison.Ordinal))
+                        api.SablonListesi = [new AylikGiderSablonDto(1, 2, "Kira", "Kira", 100m, 5, "Genel", [], new DateOnly(2026, 9, 1), true)];
+                    var vm = new AylikGiderViewModel(api, Finans(), Editor());
                     await vm.YukleAsync();
                     var sayfa = new AylikGiderPage(vm);
                     if (ad.EndsWith("şablon", StringComparison.Ordinal))
                         vm.YeniCommand.Execute(null);
+                    if (ad.EndsWith("düzenleme", StringComparison.Ordinal))
+                        await vm.SablonSecAsync(vm.Sablonlar[0]);
                     return sayfa;
                 }
             case "Cariler":
