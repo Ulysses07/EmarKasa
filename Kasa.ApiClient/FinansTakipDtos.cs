@@ -35,6 +35,9 @@ public record KartEkstreOdemePayi(int EkstreId, decimal Tutar);
 public record KrediTakipYaz(Guid IstekId, string Ad, decimal CekilenTutar, DateOnly CekimTarihi, DateOnly IlkTaksitTarihi, int TaksitSayisi, decimal AylikOdeme, IReadOnlyList<int> KanalIdleri, bool MevcutKredi = false);
 public record KrediTaksitYaz(Guid IstekId, int Surum, DateOnly Tarih, decimal Tutar, string? Not, bool Iptal, string Aciklama);
 public record KrediKapatYaz(Guid IstekId, int Surum, DateOnly Tarih, decimal Tutar, string Aciklama);
+/// <summary>Kredi silme (docs/specs/2026-11-30-kredi-silme.md): <paramref name="Surum"/> takip kaydının sürümü (takipsiz eski kredide 0),
+/// <paramref name="Aciklama"/> zorunlu gerekçe.</summary>
+public record KrediSilYaz(Guid IstekId, int Surum, string Aciklama);
 public record KrediGecisYaz(Guid IstekId, int Surum, DateOnly Baslangic, IReadOnlyList<int> KanalIdleri, string Aciklama, bool Onay);
 public record KrediTakipDto(int Id, int Surum, string Ad, bool YeniTakip, bool Aktif, DateOnly? TakipBaslangic, decimal CekilenTutar, DateOnly CekimTarihi, decimal KalanPlanliOdeme, IReadOnlyList<TakipKanalPayi> KanalPaylari, IReadOnlyList<KrediPlanTaksitDto> Taksitler);
 public record KrediPlanTaksitDto(int Id, int No, DateOnly Tarih, decimal Tutar, string Durum, string? Not, IReadOnlyList<TakipKanalPayi> Dagilimlar);
@@ -78,6 +81,8 @@ public interface IFinansTakipApi
     Task<KrediTakipDto> TakipKrediDurumAsync(int id, TakipDurumYaz g);
     Task<KrediTakipDto> TakipTaksitKaydetAsync(int id, int taksitId, KrediTaksitYaz g);
     Task<KrediTakipDto> TakipKrediKapatAsync(int id, KrediKapatYaz g);
+    /// <summary>Krediyi, taksit planını ve kasaya etkisini siler (yanıt 204; kilitli aya etkisi varsa 409).</summary>
+    Task TakipKrediSilAsync(int id, KrediSilYaz g);
     Task<TakipGecisDto> TakipKrediGecisOnizlemeAsync(int id, KrediGecisYaz g);
     Task<KrediTakipDto> TakipKrediGecisAsync(int id, KrediGecisYaz g);
     Task<TakipOzetDto> TakipOzetAsync(int gun = 30);

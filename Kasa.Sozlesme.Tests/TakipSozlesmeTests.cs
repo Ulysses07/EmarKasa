@@ -93,7 +93,7 @@ public class TakipSozlesmeTests : SozlesmeTemeli
     [Fact]
     [SozlesmeKapsami(nameof(IFinansTakipApi.TakipKrediKaydetAsync), nameof(IFinansTakipApi.TakipTaksitKaydetAsync), nameof(IFinansTakipApi.TakipKrediKapatAsync),
         nameof(IFinansTakipApi.TakipKrediDurumAsync), nameof(IFinansTakipApi.TakipKrediGecisOnizlemeAsync), nameof(IFinansTakipApi.TakipKrediGecisAsync),
-        nameof(IFinansTakipApi.TakipKredilerAsync), nameof(IFinansTakipApi.TakipOzetAsync))]
+        nameof(IFinansTakipApi.TakipKredilerAsync), nameof(IFinansTakipApi.TakipOzetAsync), nameof(IFinansTakipApi.TakipKrediSilAsync))]
     public async Task Takip_kredisi_yasam_dongusu_istemci_turlerine_birebir_uyar()
     {
         var o = await Editor();
@@ -130,5 +130,9 @@ public class TakipSozlesmeTests : SozlesmeTemeli
         Assert.True(gecen.YeniTakip);
         Assert.All(gecen.Taksitler, t => Assert.True(t.Tarih >= Bugun.AddDays(1)));
         Assert.Equal(2, (await o.Takip.TakipKredilerAsync()).Count);
+
+        // Kredi silme (docs/specs/2026-11-30-kredi-silme.md): 204 yanıtı istemcide hatasız biter, kredi listeden kalkar.
+        await o.Takip.TakipKrediSilAsync(gecen.Id, new KrediSilYaz(Yeni(), gecen.Surum, "Yanlış giriş"));
+        Assert.Equal([kredi.Id], (await o.Takip.TakipKredilerAsync()).Select(k => k.Id));
     }
 }
