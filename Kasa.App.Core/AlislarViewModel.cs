@@ -34,6 +34,9 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
     /// kimliği taşır, sunucu ikinci ödeme (ve gider) açmaz. Başarıda (form temizlenir), sunucu reddinde (400/409), başka alışa
     /// geçişte ve oturum değişince sıfırlanır.</summary>
     private readonly TekrarAnahtari _odemeAnahtari = new();
+    /// <summary>Alış silmenin tekrar anahtarı: yanıtı kaybolan ya da reddedilen silme aynı alış ve gerekçeyle yeniden denenince aynı
+    /// kimliği taşır. Başarıda ve oturum değişince sıfırlanır.</summary>
+    private readonly TekrarAnahtari _silAnahtari = new();
 
     /// <param name="auth">Model oturum değişimini kendisi alır (appcore-10, <see cref="OturumluViewModel"/>): sayfa kod-arkası
     /// olmadan da bekleyen işler eskir, önceki oturumun verisi kalkar ve rol oturumdan gelir.</param>
@@ -140,6 +143,10 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
     public bool Onaylanabilir => EditorMu && _secili?.Durum == AlisDurumlari.Incelemede;
     public bool IadeEdilebilir => EditorMu && _secili?.Durum is AlisDurumlari.Incelemede or AlisDurumlari.Onaylandi;
     public bool OdemeAlaniGorunur => EditorMu && KayitVar;
+    /// <summary>Alış silme alanı (docs/specs/2026-11-30-alis-silme.md): yalnız editörde ve açık kayıtta.</summary>
+    public bool SilmeAlaniGorunur => EditorMu && KayitVar;
+    /// <summary>"Alışı sil" düğmesi: ödemesi olan alış silinmez (önce ödemeler iptal edilir); o zaman alan bunu söyler.</summary>
+    public bool Silinebilir => SilmeAlaniGorunur && _secili!.Odemeler.Count == 0;
     public bool YeniOdemeGirisi => !MevcutGiderKullan;
     /// <summary>Takipli kart seçiliyken ekstreden gelmiş kart harcaması aranabilir.</summary>
     public bool KartHarcamasiBaglanabilir => YeniOdemeGirisi && OdemeKarti?.Id is not null;
@@ -182,6 +189,7 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
         DahaFazlaGiderVar = false;
         GiderArama = "";
         _olusturAnahtari.Temizle();
+        _silAnahtari.Temizle();
         HesaplarAcik = false;
         YeniAlici();
         Belgeler.Clear();
@@ -301,6 +309,12 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
     {
         if (Mesgul && !_yansitiliyor && VeriHazir)
             return;
+        BosFormuAc();
+    }
+
+    /// <summary>Seçimi bırakıp boş formu açar (silinen alıştan sonra işlem sürerken de; <see cref="Yeni"/> meşgulken açmaz).</summary>
+    private void BosFormuAc()
+    {
         _yansitiliyor = true;
         _secili = null;
         _olusturAnahtari.Temizle();
@@ -453,6 +467,30 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
         if (!SonucuUygula(await _api.AlisIadeAsync(_secili.Id, new(_secili.Surum, IadeNedeni.Trim())), nesil))
             return;
         Mesaj = "Alış taslağa iade edildi. Ödemeler korundu; yeniden onaya kadar dağılım bekliyor.";
+    });
+
+    /// <summary>Onay penceresinde adı geçen alışı siler (docs/specs/2026-11-30-alis-silme.md): alış, kalemleri, kanal dağılımları ve
+    /// belgeleri kalkar, gerekçe denetim kaydına yazılır. <paramref name="alis"/> pencere açılmadan yakalanır; pencere açıkken seçim
+    /// değiştiyse (bildirim başka alışı açtı) silinmez. Sunucu reddederse (etkin ödeme, kilitli ay, sürüm) alış kalır; yeniden deneme
+    /// aynı istek kimliğini kullanır. Yazılmış form değişiklikleri silinen alışla birlikte bırakılır.</summary>
+    public Task SilAsync(AlisDto alis, string gerekce, int onayOturumu) => YurutAsync(async nesil =>
+    {
+        if (!EditorMu || !Gecerli(onayOturumu))
+            return;
+        if (_secili?.Id != alis.Id)
+        { Hata = "Seçili alış değişti. Silmek istediğiniz alışı yeniden açıp tekrar deneyin."; return; }
+        if (string.IsNullOrWhiteSpace(gerekce))
+        { Hata = "Silme nedenini yazın."; return; }
+        var g = new AlisSilYaz(Guid.Empty, alis.Surum, gerekce.Trim());
+        g = g with { IstekId = _silAnahtari.Al(new { alis.Id, g }) };
+        await _api.AlisSilAsync(alis.Id, g);
+        if (!Gecerli(nesil))
+            return;
+        _silAnahtari.Temizle();
+        if (Alislar.FirstOrDefault(a => a.Veri.Id == alis.Id) is { } satir)
+            Alislar.Remove(satir);
+        BosFormuAc();
+        Mesaj = "Alış silindi.";
     });
 
     /// <summary>Ön doğrulama (tasarım §1): tedarikçi alanın altında; kalem ve dağılım kuralları formun genel hatasında.</summary>
@@ -744,7 +782,7 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
     }
     private void DurumuYenile()
     {
-        foreach (var ad in new[] { nameof(Secili), nameof(Baslik), nameof(FormBasligi), nameof(KaydetMetni), nameof(Durum), nameof(KaydiAcan), nameof(EditorNotu), nameof(KayitVar), nameof(Duzenlenebilir), nameof(Gonderilebilir), nameof(Onaylanabilir), nameof(IadeEdilebilir), nameof(OdemeAlaniGorunur), nameof(Odenen) })
+        foreach (var ad in new[] { nameof(Secili), nameof(Baslik), nameof(FormBasligi), nameof(KaydetMetni), nameof(Durum), nameof(KaydiAcan), nameof(EditorNotu), nameof(KayitVar), nameof(Duzenlenebilir), nameof(Gonderilebilir), nameof(Onaylanabilir), nameof(IadeEdilebilir), nameof(OdemeAlaniGorunur), nameof(SilmeAlaniGorunur), nameof(Silinebilir), nameof(Odenen) })
             OnPropertyChanged(ad);
         ToplamlariYenile();
         OnizlemeyiYenile();

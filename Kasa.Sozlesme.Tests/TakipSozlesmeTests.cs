@@ -15,7 +15,8 @@ public class TakipSozlesmeTests : SozlesmeTemeli
         nameof(IFinansTakipApi.TakipOdemeOnizlemeAsync), nameof(IFinansTakipApi.TakipOdemeKaydetAsync), nameof(IFinansTakipApi.TakipOdemeIptalAsync),
         nameof(IFinansTakipApi.TakipHarcamaIptalAsync), nameof(IFinansTakipApi.TakipKartDurumAsync), nameof(IFinansTakipApi.TakipKartGecisOnizlemeAsync),
         nameof(IFinansTakipApi.TakipKartGecisAsync), nameof(IFinansTakipApi.TakipKartlarAsync),
-        nameof(IFinansTakipApi.TakipOzetAsync), nameof(IKasaKontrolApi.KartMasrafOnizleAsync), nameof(IKasaKontrolApi.KartMasrafKaydetAsync))]
+        nameof(IFinansTakipApi.TakipOzetAsync), nameof(IKasaKontrolApi.KartMasrafOnizleAsync), nameof(IKasaKontrolApi.KartMasrafKaydetAsync),
+        nameof(IFinansTakipApi.TakipKartSilAsync))]
     public async Task Takip_karti_yasam_dongusu_istemci_turlerine_birebir_uyar()
     {
         var o = await Editor();
@@ -88,6 +89,11 @@ public class TakipSozlesmeTests : SozlesmeTemeli
         Assert.Equal(Bugun, ozet.Tarih);
         Assert.NotEmpty(ozet.Olaylar);
         Assert.NotNull(ozet.KanalKartBorclari);
+
+        // Kredi kartı silme (docs/specs/2026-11-30-kredi-karti-silme.md): 204 yanıtı istemcide hatasız biter, kart listeden kalkar.
+        var silinecek = await o.Takip.TakipKartKaydetAsync(null, new KartTakipYaz(Yeni(), 0, "Yanlış kart", 5000m, 5, 25, Baslangic, 0m, []));
+        await o.Takip.TakipKartSilAsync(silinecek.Id, new KartSilYaz(Yeni(), silinecek.Surum, "Yanlış giriş"));
+        Assert.Equal(new[] { kart.Id, eskiKart }.Order(), (await o.Takip.TakipKartlarAsync()).Select(k => k.Id).Order());
     }
 
     [Fact]

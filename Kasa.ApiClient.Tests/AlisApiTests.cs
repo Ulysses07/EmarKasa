@@ -28,6 +28,18 @@ public class AlisApiTests
         Assert.True(Assert.Single(alis.Odemeler).DagilimBekliyor);
     }
 
+    /// <summary>Alış silme (docs/specs/2026-11-30-alis-silme.md): DELETE gövdesinde istek kimliği, sürüm ve gerekçe gider; yanıt 204.</summary>
+    [Fact]
+    public async Task Alis_silme_DELETE_govdesinde_surum_ve_gerekce_gonderir()
+    {
+        var handler = new SahteHandler().Kuyrukla(HttpStatusCode.NoContent);
+        var api = new KasaApiClient(new HttpClient(handler) { BaseAddress = new("https://ornek.test/") }, new BellekTokenStore());
+        var g = new AlisSilYaz(Guid.NewGuid(), 4, "Yanlış tedarikçiye girildi");
+        await api.AlisSilAsync(7, g);
+        Assert.Equal((HttpMethod.Delete, "/api/alis/7"), (handler.SonIstek!.Method, handler.SonIstek.RequestUri!.AbsolutePath));
+        Assert.Equal(g, JsonSerializer.Deserialize<AlisSilYaz>(handler.SonGovde!, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    }
+
     [Theory]
     [InlineData("gonder")]
     [InlineData("onayla")]

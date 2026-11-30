@@ -10,7 +10,7 @@ public class AlisSozlesmeTests : SozlesmeTemeli
     [Fact]
     [SozlesmeKapsami(nameof(IAlisApi.AliciOlusturAsync), nameof(IAlisApi.AliciGuncelleAsync), nameof(IAlisApi.AlicilarAsync), nameof(IAlisApi.AlisKanallariAsync),
         nameof(IAlisApi.AlisOlusturAsync), nameof(IAlisApi.AlisGuncelleAsync), nameof(IAlisApi.AlisGonderAsync), nameof(IAlisApi.AlislarAsync),
-        nameof(IAlisApi.AlisIadeAsync), nameof(IAlisApi.AlisOnaylaAsync), nameof(IAlisApi.AlisOdemeKaydetAsync),
+        nameof(IAlisApi.AlisIadeAsync), nameof(IAlisApi.AlisOnaylaAsync), nameof(IAlisApi.AlisOdemeKaydetAsync), nameof(IAlisApi.AlisSilAsync),
         nameof(IAlisOdemeApi.AlisOdemeDuzeltAsync), nameof(IAlisOdemeApi.AlisOdemeIptalAsync),
         nameof(IYonetimApi.BelgeYukleAsync), nameof(IYonetimApi.BelgelerAsync), nameof(IYonetimApi.BelgeIndirAsync), nameof(IYonetimApi.BelgeSilAsync))]
     public async Task Alis_yasam_dongusu_iki_rolle_istemci_turlerine_birebir_uyar()
@@ -54,6 +54,10 @@ public class AlisSozlesmeTests : SozlesmeTemeli
         Assert.Equal(1200.5m, alis.Kalemler.Sum(k => k.Tutar));
         alis = await editor.AlisOdeme.AlisOdemeDuzeltAsync(alis.Id, odeme.Id, new AlisOdemeDuzeltYaz(alis.Surum, Guid.NewGuid(), Bugun, 450.25m, null, null, "Tutar düzeltmesi"));
         Assert.Equal(450.25m, Assert.Single(alis.Odemeler).Tutar);
+        // Alış silme (docs/specs/2026-11-30-alis-silme.md): etkin ödemesi olan alış silinmez; 409 iletisi istemcide okunur.
+        var red = await Assert.ThrowsAsync<KasaApiException>(() => editor.Alis.AlisSilAsync(alis.Id, new AlisSilYaz(Guid.NewGuid(), alis.Surum, "Yanlış giriş")));
+        Assert.Equal(HttpStatusCode.Conflict, red.DurumKodu);
+        Assert.StartsWith("Alışın etkin ödemesi var.", red.Message, StringComparison.Ordinal);
         alis = await editor.AlisOdeme.AlisOdemeIptalAsync(alis.Id, odeme.Id, new AlisOdemeIptalYaz(alis.Surum, Guid.NewGuid(), "Yanlış ödeme"));
         Assert.Empty(alis.Odemeler);
         Assert.Equal(alis.Surum, Assert.Single(await editor.Alis.AlislarAsync()).Surum);
@@ -69,5 +73,10 @@ public class AlisSozlesmeTests : SozlesmeTemeli
         var silinen = Assert.Single(await editor.Yonetim.BelgelerAsync(alis.Id, silinenler: true));
         Assert.Equal((belge.Id, true, "editor", "Editör", "Yanlış fatura"), (silinen.Id, silinen.Silindi, silinen.SilenRol, silinen.Silen, silinen.SilmeGerekcesi));
         Assert.NotNull(silinen.SilinmeZamani);
+
+        // Ödemesi iptal edilmiş alış belgeleriyle silinir: 204 yanıtı istemcide hatasız biter, alış listeden kalkar.
+        await editor.Alis.AlisSilAsync(alis.Id, new AlisSilYaz(Guid.NewGuid(), alis.Surum, "Yanlış giriş"));
+        Assert.Equal(HttpStatusCode.NoContent, editor.SonYanit.Durum);
+        Assert.Empty(await editor.Alis.AlislarAsync());
     }
 }

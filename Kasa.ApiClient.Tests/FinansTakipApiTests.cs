@@ -30,6 +30,17 @@ public class FinansTakipApiTests
         Assert.True(result.Odemeler.Single().Iptal);
         Assert.Equal(new DateOnly(2026, 9, 23), result.TakipBaslangic);
     }
+    /// <summary>Kredi kartı silme (docs/specs/2026-11-30-kredi-karti-silme.md): DELETE gövdesinde istek kimliği, sürüm ve gerekçe gider;
+    /// yanıt 204.</summary>
+    [Fact]
+    public async Task Kart_silme_DELETE_govdesinde_surum_ve_gerekce_gonderir()
+    {
+        var h = new SahteHandler().Kuyrukla(HttpStatusCode.NoContent);
+        var g = new KartSilYaz(Guid.NewGuid(), 6, "Yanlış kart açıldı");
+        await Client(h).TakipKartSilAsync(9, g);
+        Assert.Equal((HttpMethod.Delete, "/api/takip/kartlar/9"), (h.SonIstek!.Method, h.SonIstek.RequestUri!.AbsolutePath));
+        Assert.Equal(g, JsonSerializer.Deserialize<KartSilYaz>(h.SonGovde!, Json));
+    }
     /// <summary>Kredi silme (docs/specs/2026-11-30-kredi-silme.md): DELETE gövdesinde istek kimliği, sürüm ve gerekçe gider; yanıt 204.</summary>
     [Fact]
     public async Task Kredi_silme_DELETE_govdesinde_surum_ve_gerekce_gonderir()
