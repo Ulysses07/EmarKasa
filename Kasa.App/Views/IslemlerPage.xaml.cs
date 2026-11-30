@@ -72,6 +72,23 @@ public partial class IslemlerPage : ContentPage, Controls.IYenilenebilir, Contro
         }
     }
 
+    /// <summary>Dönem gelirini sil (docs/specs/2026-11-30-kanal-geliri-silme.md): tek pencere uyarır ve gerekçe ister. Silinecek satır
+    /// pencere açılmadan alınır; pencere açıkken dönem ya da kanal değişirse silinmez.</summary>
+    private async void GelenSilTiklandi(object? sender, EventArgs e)
+    {
+        if (sender is not Button dugme || _vm.GelenSilinecek is not { } gelir || _vm.GelenDonem is not { } donem)
+            return;
+        dugme.IsEnabled = false;
+        try
+        {
+            await _vm.GerekceyleAsync(() => DisplayPromptAsync("Dönem gelirini sil",
+                $"{gelir.Kanal} · {donem.Start:dd.MM.yyyy}–{donem.End:dd.MM.yyyy}: {Bicim.Tl(gelir.TutarTl)} ₺ dönem geliri silinecek. Bu işlem geri alınamaz. Silme nedenini yazın.",
+                "Sil", "Vazgeç", maxLength: 1000), (gerekce, oturum) => _vm.GelenSilAsync(gelir, gerekce, oturum));
+        }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Dönem geliri silinemedi: {ex}"); }
+        finally { dugme.IsEnabled = true; }
+    }
+
     private async Task DuzenleAsync(IslemDto islem)
     {
         if (!_vm.EditorMu || !_vm.DuzenlemeyeGecCommand.CanExecute(islem))
