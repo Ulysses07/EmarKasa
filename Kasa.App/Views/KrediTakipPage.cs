@@ -115,16 +115,19 @@ public sealed class KrediTakipPage : TakipSayfasi<KrediTakipViewModel>, IQueryAt
             DugmeSatiri(Birincil(Dugme("Erken kapamayı kaydet", nameof(vm.KapatCommand))), Dugme("Vazgeç", nameof(vm.KapamaKapatCommand)))),
             nameof(vm.KapamaGorunur)));
         Govde.Add(Editor(Dugme("Erken kapama", nameof(vm.KapamaAcCommand)), nameof(vm.KapamaAcilabilir)));
-        // Yanlış girilen kredi silinir (docs/specs/2026-11-30-kredi-silme.md): tek pencere hem uyarır hem gerekçe ister.
+        // Yanlış girilen kredi silinir (docs/specs/2026-11-30-kredi-silme.md): tek pencere hem uyarır hem gerekçe ister. Kredi pencere
+        // açılmadan yakalanır: pencere açıkken bildirim başka krediyi seçerse uyarıda adı geçmeyen kredi silinmez.
         var sil = Tehlikeli(new Button { Text = "Krediyi sil" });
         sil.Clicked += async (_, _) =>
         {
+            if (vm.Secili is not { } kredi)
+                return;
             sil.IsEnabled = false;
             try
             {
                 await vm.GerekceyleAsync(() => DisplayPromptAsync("Krediyi sil",
-                    $"{vm.Secili?.Ad}: kredi, taksit planı ve kasaya etkisi silinecek. Bu işlem geri alınamaz. Silme nedenini yazın.",
-                    "Sil", "Vazgeç", maxLength: 1000), vm.SilAsync);
+                    $"{kredi.Ad}: kredi, taksit planı ve kasaya etkisi silinecek. Bu işlem geri alınamaz. Silme nedenini yazın.",
+                    "Sil", "Vazgeç", maxLength: 1000), (gerekce, oturum) => vm.SilAsync(kredi, gerekce, oturum));
             }
             finally { sil.IsEnabled = true; }
         };

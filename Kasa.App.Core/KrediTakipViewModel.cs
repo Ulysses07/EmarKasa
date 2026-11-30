@@ -289,12 +289,15 @@ public partial class KrediTakipViewModel(IFinansTakipApi api, IKasaApi finans, A
         if (Uygula(await api.TakipKrediDurumAsync(Secili.Id, g), n))
         { _durum.Temizle(); Mesaj = "Kredinin arşiv durumu değişti; mali geçmiş korundu."; }
     });
-    /// <summary>Seçili krediyi siler (docs/specs/2026-11-30-kredi-silme.md): kredi, taksit planı ve kasaya etkisi kalkar, gerekçe denetim
-    /// kaydına yazılır. Sunucu reddederse (kilitli ay, sürüm) kredi kalır; yeniden deneme aynı istek kimliğini kullanır.</summary>
-    public Task SilAsync(string gerekce, int onayOturumu) => YurutAsync(async n =>
+    /// <summary>Onay penceresinde adı geçen krediyi siler (docs/specs/2026-11-30-kredi-silme.md): kredi, taksit planı ve kasaya etkisi
+    /// kalkar, gerekçe denetim kaydına yazılır. <paramref name="kredi"/> pencere açılmadan yakalanır; pencere açıkken seçim değiştiyse
+    /// (bildirim başka krediyi açtı) silinmez. Sunucu reddederse (kilitli ay, sürüm) kredi kalır; yeniden deneme aynı istek kimliğini kullanır.</summary>
+    public Task SilAsync(KrediTakipDto kredi, string gerekce, int onayOturumu) => YurutAsync(async n =>
     {
-        if (!EditorMu || !Gecerli(onayOturumu) || Secili is not { } kredi)
+        if (!EditorMu || !Gecerli(onayOturumu))
             return;
+        if (Secili?.Id != kredi.Id)
+        { Hata = "Seçili kredi değişti. Silmek istediğiniz krediyi yeniden seçip tekrar deneyin."; return; }
         if (string.IsNullOrWhiteSpace(gerekce))
         { Hata = "Silme nedenini yazın."; return; }
         var g = new KrediSilYaz(Guid.Empty, kredi.Surum, gerekce.Trim());

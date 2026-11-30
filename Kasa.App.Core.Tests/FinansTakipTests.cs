@@ -703,7 +703,8 @@ public class FinansTakipTests
         public KartDevirDto? Devir; public List<KartDevirDuzeltYaz> DevirDuzeltmeleri = new();
         public Task<KartDevirDto> TakipKartDevirAsync(int id) => Task.FromResult(Devir ?? throw new KasaApiException(System.Net.HttpStatusCode.NotFound, "Devir yok."));
         public Task<KartTakipDto> TakipKartDevirDuzeltAsync(int id, KartDevirDuzeltYaz g) { DevirDuzeltmeleri.Add(g); return Task.FromResult(Kart); }
-        public Task<IReadOnlyList<KrediTakipDto>> TakipKredilerAsync() => Task.FromResult<IReadOnlyList<KrediTakipDto>>(KrediSilindi ? [] : new[] { Kredi });
+        public IReadOnlyList<KrediTakipDto>? KrediListesi;
+        public Task<IReadOnlyList<KrediTakipDto>> TakipKredilerAsync() => Task.FromResult<IReadOnlyList<KrediTakipDto>>(KrediSilindi ? [] : KrediListesi ?? new[] { Kredi });
         public Task<KrediTakipDto> TakipKrediKaydetAsync(KrediTakipYaz g) { KrediKayit = g; return Task.FromResult(Kredi); }
         public Task<KrediTakipDto> TakipKrediDurumAsync(int id, TakipDurumYaz g) => Task.FromResult(Kredi);
         public Task<KrediTakipDto> TakipTaksitKaydetAsync(int id, int tid, KrediTaksitYaz g) { Taksit = g; return Task.FromResult(Kredi); }
