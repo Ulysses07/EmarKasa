@@ -2,8 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Kasa.Api.Data;
+using Kasa.Api.Servisler;
 using Kasa.Core.Kodlar;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using static Kasa.Api.Tests.AylikGiderTests;
 
 namespace Kasa.Api.Tests;
@@ -125,26 +127,32 @@ public class KrediSilmeTests
         Assert.Empty((await c.GetFromJsonAsync<List<KrediTakipDto>>(Yol, TestContext.Current.CancellationToken))!);
     }
 
+    /// <summary>Hatırlatmayı gerçek üretici (BildirimServisi) yazar: Tur olay türüdür ("Taksit"), kredi hedefte (/#loans/{id}) durur.
+    /// Silme anında o kredinin hatırlatmaları iptal olur (önceki günlerinki de: günlük yenileme yalnız bugünü uzlaştırır).</summary>
     [Fact]
-    public async Task Krediye_ait_bildirim_iptal_olur_baskasininki_kalir()
+    public async Task Kredinin_uretilmis_hatirlatmalari_iptal_olur_baskasininki_kalir()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var f = Fabrika();
         using var c = await Editor(f);
-        var kredi = await Kredi(c);
-        var kalan = await Kredi(c, "Kalan");
+        KrediTakipYaz Yaz(string ad) => new(Guid.NewGuid(), ad, 1_000m, Today.AddDays(-5), Today.AddDays(3), 3, 100m, [1]);
+        var kredi = await Post<KrediTakipDto>(c, Yol, Yaz("Silinecek"));
+        var kalan = await Post<KrediTakipDto>(c, Yol, Yaz("Kalan"));
         using (var kapsam = f.Services.CreateScope())
+            await ActivatorUtilities.CreateInstance<BildirimServisi>(kapsam.ServiceProvider, NullLogger<BildirimServisi>.Instance).Yenile(ct);
+        List<BildirimEntity> Aktif()
         {
-            var db = kapsam.ServiceProvider.GetRequiredService<KasaDbContext>();
-            db.Set<BildirimEntity>().AddRange(
-                new BildirimEntity { OlayAnahtari = "kredi-sil-1", Baslik = "Taksit", Mesaj = "Taksit yaklaşıyor", Tarih = Today, Hedef = "x", Tur = TakipKaynaklari.Kredi, KaynakId = kredi.Id },
-                new BildirimEntity { OlayAnahtari = "kredi-sil-2", Baslik = "Taksit", Mesaj = "Taksit yaklaşıyor", Tarih = Today, Hedef = "x", Tur = TakipKaynaklari.Kredi, KaynakId = kalan.Id });
-            db.SaveChanges();
+            using var kapsam = f.Services.CreateScope();
+            return [.. kapsam.ServiceProvider.GetRequiredService<KasaDbContext>().Set<BildirimEntity>().Where(b => !b.Iptal)];
         }
+        var silinecek = Assert.Single(Aktif(), b => b.Hedef == $"/#loans/{kredi.Id}");
+        Assert.Equal(TakipOlayTurleri.Taksit, silinecek.Tur);
+        Assert.Single(Aktif(), b => b.Hedef == $"/#loans/{kalan.Id}");
+
         Assert.Equal(HttpStatusCode.NoContent, (await Sil(c, kredi.Id, new KrediSilYaz(Guid.NewGuid(), kredi.Surum, "Yanlış giriş"))).Durum);
-        using var sonra = f.Services.CreateScope();
-        var bildirimler = sonra.ServiceProvider.GetRequiredService<KasaDbContext>().Set<BildirimEntity>().Where(b => b.OlayAnahtari.StartsWith("kredi-sil-"))
-            .OrderBy(b => b.OlayAnahtari).Select(b => b.Iptal).ToList();
-        Assert.Equal([true, false], bildirimler);
+
+        Assert.DoesNotContain(Aktif(), b => b.Hedef == $"/#loans/{kredi.Id}");
+        Assert.Single(Aktif(), b => b.Hedef == $"/#loans/{kalan.Id}");
     }
 
     /// <summary>Takibe geçirilmemiş eski model kredi (çekimi ve taksitleri bellekte türer) de sürüm 0 ile silinir; geçmiş etkisi kalkar.</summary>

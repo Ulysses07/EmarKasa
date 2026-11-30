@@ -21,12 +21,13 @@ kredinin çekimi, taksidi ya da hesap hareketi kilitli döneme düşüyorsa silm
 - Sürüm: takip kaydının sürümü (takipsiz eski kredide 0); farklıysa 409. İstek kimliği tekrarı aynı yanıtı (204) alır, aynı kimlik başka
   içerikle 409.
 - Silinenler: taksit planı (TakipKrediTaksit), takip kaydı (TakipKredi), kredinin hesap hareketi (HesapHareket.KrediId), kredi
-  (Kredi). Krediye ait bildirimler iptal edilir (Bildirim.Tur = Kredi, KaynakId = kredi).
+  (Kredi). Krediye ait bildirimler iptal edilir: bildirimin Tur'u olay türüdür ("Taksit", "Hata"), krediyle bağı hedefidir
+  (`BildirimTakvimi.KrediHedefi`, /#loans/{id}); günlük yenileme yalnız bugünü uzlaştırdığı için önceki günlerinki de silmede iptal olur.
 - Eski sürümden kalan gerçek ödeme kaydı (KrediTaksitOdeme → İşlem) olan kredi silinmez (409): o ödemeler ayrı gider kayıtlarıdır.
 
 ## Arayüz
 
 Krediler'de seçili kredinin "Arşiv" kartında "Arşiv durumunu değiştir"in yanında tehlikeli (kırmızı yazılı) "Krediyi sil". Tek pencere
 hem uyarır hem gerekçe ister: "{kredi adı}: kredi, taksit planı ve kasaya etkisi silinecek. Bu işlem geri alınamaz. Silme nedenini
-yazın." ("Sil" / "Vazgeç"). Silinince kredi listeden kalkar, seçim temizlenir, ileti "Kredi silindi; kasaya etkisi kalktı." ve liste
-yenilenir.
+yazın." ("Sil" / "Vazgeç"). Kredi pencere açılmadan yakalanır; pencere açıkken seçim değişirse (bildirim başka krediyi açtı)
+silinmez. Silinince kredi listeden kalkar, seçim temizlenir ve ileti "Kredi silindi; kasaya etkisi kalktı." olur.

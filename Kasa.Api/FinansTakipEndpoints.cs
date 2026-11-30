@@ -435,7 +435,10 @@ public static partial class FinansTakipEndpoints
         if (takip is not null)
             db.TakipKrediler.Remove(takip);
         db.HesapHareketler.RemoveRange(db.HesapHareketler.Where(h => h.KrediId == id).ToList());
-        foreach (var bildirim in db.Set<BildirimEntity>().Where(b => b.Tur == TakipKaynaklari.Kredi && b.KaynakId == id && !b.Iptal).ToList())
+        // Bildirimin Tur'u olay türüdür ("Taksit", "Hata"); krediyle bağı hedefidir. Günlük yenileme yalnız bugünü uzlaştırdığından
+        // önceki günlerin hatırlatmaları da burada iptal edilir.
+        var hedef = Servisler.BildirimTakvimi.KrediHedefi(id);
+        foreach (var bildirim in db.Set<BildirimEntity>().Where(b => b.Hedef == hedef && !b.Iptal).ToList())
             bildirim.Iptal = true;
         db.Krediler.Remove(kredi!);
         FinansHesaplari.IstekKaydet(db, dto.IstekId, "KrediSil", ozet, id);

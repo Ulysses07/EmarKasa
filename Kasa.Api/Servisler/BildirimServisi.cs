@@ -98,6 +98,10 @@ public static class BildirimTakvimi
     public static readonly TimeZoneInfo Istanbul = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
     public static DateTime Yerel(DateTimeOffset utc) => TimeZoneInfo.ConvertTime(utc, Istanbul).DateTime;
 
+    /// <summary>Krediye ait bildirimin hedefi (hatırlatma ve hesaplama hatası). Bildirimin krediyle tek bağı budur: Tur olay türünü
+    /// ("Taksit", "Hata") tutar; kredi silinince bu hedefli bildirimler iptal edilir (FinansTakipEndpoints.KrediSil).</summary>
+    public static string KrediHedefi(int krediId) => $"/#loans/{krediId}";
+
     public static IReadOnlyList<BildirimTaslagi> Olustur(IEnumerable<TakipOlayDto> events, DateOnly today)
     {
         var result = new List<BildirimTaslagi>();
@@ -128,7 +132,7 @@ public static class BildirimTakvimi
                     ? "Taksit bugün kasaya otomatik işlendi; bankadaki ödemeyi ayrıca kontrol et."
                     : "Taksit tarihinde ilgili kanal kasalarından otomatik düşecek.")
             };
-            result.Add(new(key, title, message, today, isCard ? $"/#cards/{e.KaynakId}" : $"/#loans/{e.KaynakId}", e.Tur, e.KaynakId));
+            result.Add(new(key, title, message, today, isCard ? $"/#cards/{e.KaynakId}" : KrediHedefi(e.KaynakId), e.Tur, e.KaynakId));
         }
         return result;
     }
@@ -139,7 +143,7 @@ public static class BildirimTakvimi
         var hedef = h.Kaynak switch
         {
             TakipKaynaklari.Kart => h.KaynakId > 0 ? $"/#cards/{h.KaynakId}" : "/#cards",
-            TakipKaynaklari.Kredi => $"/#loans/{h.KaynakId}",
+            TakipKaynaklari.Kredi => KrediHedefi(h.KaynakId),
             CekBildirimleri.Kaynak => "/#cheques",
             _ => "/#home"
         };
