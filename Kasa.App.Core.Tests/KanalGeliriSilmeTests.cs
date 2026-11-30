@@ -4,13 +4,15 @@ using Kasa.ApiClient;
 namespace Kasa.App.Core.Tests;
 
 /// <summary>İşlemler'de kanal geliri silme (docs/specs/2026-11-30-kanal-geliri-silme.md): seçili dönem ve kanalın gelir satırı gerekçeyle
-/// silinir, gelirler yeniden yüklenir; satır yokken ya da eski salt okunur grupta silme açılmaz; onay penceresi açıkken seçim ya da satır
-/// değişirse silinmez; sunucu reddederse ileti gösterilir ve gelirler yeniden yüklenir.</summary>
+/// silinir, gelirler yeniden yüklenir; eski yinelenen grup bütün satırlarıyla birlikte silinir; satır yokken ya da izleyicide silme açılmaz;
+/// onay penceresi açıkken seçim ya da satır değişirse silinmez; sunucu reddederse ileti gösterilir ve gelirler yeniden yüklenir.</summary>
 public class KanalGeliriSilmeTests
 {
     private static readonly DonemDto Hafta = new(new DateOnly(2026, 9, 21), new DateOnly(2026, 9, 27), 2026, 9);
 
-    private static async Task<(IslemlerViewModel Vm, SahteApi Api)> Kur(params GelenDto[] gelirler)
+    private static Task<(IslemlerViewModel Vm, SahteApi Api)> Kur(params GelenDto[] gelirler) => Kur(TestOturumu.Ac(), gelirler);
+
+    private static async Task<(IslemlerViewModel Vm, SahteApi Api)> Kur(AuthViewModel oturum, params GelenDto[] gelirler)
     {
         var api = new SahteApi
         {
@@ -18,17 +20,17 @@ public class KanalGeliriSilmeTests
             DonemlerListe = [Hafta],
             GelenlerListe = gelirler,
         };
-        var vm = new IslemlerViewModel(api, TestOturumu.Ac(), zaman: new IslemEditorTests.SabitZaman(new DateOnly(2026, 9, 23)));
+        var vm = new IslemlerViewModel(api, oturum, zaman: new IslemEditorTests.SabitZaman(new DateOnly(2026, 9, 23)));
         await vm.YukleAsync();
         vm.SecGelenKanalCommand.Execute(vm.GelenKanallari.First(c => c.Ad == "MEZAT"));
         return (vm, api);
     }
 
-    /// <summary>Sayfanın akışı: silinecek satır pencere açılmadan alınır, onaydan sonra o satırla silme istenir.</summary>
+    /// <summary>Sayfanın akışı: silinecek satırlar pencere açılmadan alınır, onaydan sonra o satırlarla silme istenir.</summary>
     private static Task Sil(IslemlerViewModel vm, string gerekce, Action? pencereAcikken = null)
     {
-        var gelir = vm.GelenSilinecek!;
-        return vm.GerekceyleAsync(() => { pencereAcikken?.Invoke(); return Task.FromResult<string?>(gerekce); }, (g, o) => vm.GelenSilAsync(gelir, g, o), bosGerekceGecerli: true);
+        var satirlar = vm.GelenSilinecekler!;
+        return vm.GerekceyleAsync(() => { pencereAcikken?.Invoke(); return Task.FromResult<string?>(gerekce); }, (g, o) => vm.GelenSilAsync(satirlar, g, o), bosGerekceGecerli: true);
     }
 
     [Fact]
@@ -42,6 +44,7 @@ public class KanalGeliriSilmeTests
 
         var (id, govde) = Assert.Single(api.GelenSilmeleri);
         Assert.Equal((5, 6, "Yanlış kanala girildi"), (id, govde.Surum, govde.Aciklama));
+        Assert.Null(govde.EskiGrup);
         Assert.NotEqual(Guid.Empty, govde.IstekId);
         Assert.True(api.GelenlerIstekleri.Count > yuklemeler);
         Assert.Null(vm.Hata);
@@ -49,15 +52,38 @@ public class KanalGeliriSilmeTests
     }
 
     [Fact]
-    public async Task Satir_yokken_ya_da_eski_salt_okunur_grupta_silme_acilmaz()
+    public async Task Satir_yokken_ya_da_izleyicide_silme_acilmaz()
     {
         var (bos, _) = await Kur();
         Assert.False(bos.GelenSilinebilir);
-        Assert.Null(bos.GelenSilinecek);
+        Assert.Null(bos.GelenSilinecekler);
 
-        var (eski, _) = await Kur(new GelenDto(5, Hafta.Start, "MEZAT", 100m, KanalId: 1, EskiYinelenenGrup: true),
+        var (izleyici, _) = await Kur(TestOturumu.Ac(Rol.Izleyici), new GelenDto(5, Hafta.Start, "MEZAT", 100m, KanalId: 1, EskiYinelenenGrup: true),
             new GelenDto(6, Hafta.Start, "MEZAT", 200m, KanalId: 1, EskiYinelenenGrup: true));
-        Assert.False(eski.GelenSilinebilir);
+        Assert.False(izleyici.GelenSilinebilir);
+    }
+
+    /// <summary>Eski yinelenen grup düzenlenemez ama bütün satırlarıyla birlikte silinebilir (sahip kararı, 30 Kasım 2026): istek grubun
+    /// bir satırına gider ve gördüğü bütün satır kimliklerini taşır; sonra dönem normal gelir girişine açılır.</summary>
+    [Fact]
+    public async Task Eski_yinelenen_grup_butun_satirlariyla_birlikte_silinir()
+    {
+        var (vm, api) = await Kur(new GelenDto(6, Hafta.Start, "MEZAT", 200m, KanalId: 1, Surum: 1, EskiYinelenenGrup: true),
+            new GelenDto(5, Hafta.Start, "MEZAT", 100m, KanalId: 1, Surum: 1, EskiYinelenenGrup: true),
+            new GelenDto(7, Hafta.Start, "PERAKENDE", 900m, KanalId: 2, Surum: 2));
+        Assert.True(vm.GelenSaltOkunur);
+        Assert.True(vm.GelenSilinebilir);
+        Assert.Equal(new[] { 6, 5 }, vm.GelenSilinecekler!.Select(s => s.Id).ToArray());
+        Assert.Contains("grubu silip", vm.GelenBilgi, StringComparison.Ordinal);
+
+        await Sil(vm, "Yinelenen kayıt");
+
+        var (id, govde) = Assert.Single(api.GelenSilmeleri);
+        Assert.Equal((6, 1, "Yinelenen kayıt"), (id, govde.Surum, govde.Aciklama));
+        Assert.Equal(new[] { 5, 6 }, govde.EskiGrup);
+        Assert.Null(vm.Hata);
+        Assert.StartsWith("Eski gelir grubu silindi: MEZAT", vm.GelenBilgi, StringComparison.Ordinal);
+        Assert.Contains("2 kayıt, toplam 300,00 ₺", vm.GelenBilgi, StringComparison.Ordinal);
     }
 
     [Fact]

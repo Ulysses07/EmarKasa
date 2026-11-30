@@ -41,11 +41,13 @@ public partial class IslemlerViewModel
     public bool GelenSaltOkunur => GelenSecim.SaltOkunur;
     public bool GelenKaydedilebilir => GelenDonem is not null && GelenKanal.Length > 0 && !GelenYukleniyor && !GelenYuklemeHatasi && !GelenSaltOkunur;
 
-    /// <summary>Silinebilecek dönem geliri (docs/specs/2026-11-30-kanal-geliri-silme.md): editörde, yüklenmiş, seçili dönem ve kanalın
-    /// tek normal satırı; satır yoksa ya da eski salt okunur gruptaysa null.</summary>
-    public GelenDto? GelenSilinecek => EditorMu && GelenKaydedilebilir
-        && GelirSecimi.Satirlar(_gelenler, _kanallar.FirstOrDefault(k => k.Ad == GelenKanal)) is [var tek] ? tek : null;
-    public bool GelenSilinebilir => GelenSilinecek is not null;
+    /// <summary>Silinecek dönem gelir satırları (docs/specs/2026-11-30-kanal-geliri-silme.md): editörde, yüklenmiş, seçili dönem ve
+    /// kanalın tek normal satırı ya da eski yinelenen grubun bütün satırları (grup düzenlenemez, yalnız bütün olarak silinir); satır
+    /// yoksa null.</summary>
+    public IReadOnlyList<GelenDto>? GelenSilinecekler => EditorMu && GelenDonem is not null && GelenKanal.Length > 0 && !GelenYukleniyor
+        && !GelenYuklemeHatasi && GelirSecimi.Satirlar(_gelenler, _kanallar.FirstOrDefault(k => k.Ad == GelenKanal)) is { Count: > 0 } satirlar
+        && (satirlar is [{ EskiYinelenenGrup: false }] || satirlar.All(s => s.EskiYinelenenGrup)) ? satirlar : null;
+    public bool GelenSilinebilir => GelenSilinecekler is not null;
 
     /// <summary>Dönem listesini eşitler, seçili dönemi korur (yoksa bugünün dönemi) ve gelirlerini yükler.</summary>
     private Task GelenFormunuHazirlaAsync()
@@ -121,13 +123,13 @@ public partial class IslemlerViewModel
         GelenBilgi = GelenDonem is null ? (GelenDonemler.Count == 0 ? "Gelir girmek için geçerli kasa dönemi gerekir." : "Kasa dönemi seçin.")
             : GelenYukleniyor ? "Dönem gelirleri yükleniyor…"
             : GelenYuklemeHatasi ? "Dönem gelirleri yüklenemedi. Başka dönem seçip yeniden deneyin; mevcut bilgilerle kayıt yapılamaz."
-            : s.SaltOkunur ? $"Bu dönem ve kanal için {s.Sayi} eski gelir kaydı var. Toplam {Bicim.Tl(s.Toplam)} ₺ kasaya dahildir. Geçmiş tutarları korumak için bu grup burada değiştirilemez. Başka dönem veya kanal seçerek normal gelir kaydı yapabilirsiniz."
+            : s.SaltOkunur ? $"Bu dönem ve kanal için {s.Sayi} eski gelir kaydı var. Toplam {Bicim.Tl(s.Toplam)} ₺ kasaya dahildir. Geçmiş tutarları korumak için bu grup burada değiştirilemez; yanlışsa grubu silip dönem toplamını yeniden girebilirsiniz."
             : "Buraya seçilen kanalın bu dönemdeki toplam gelirini yazın. Kayıt varsa yeni tutar öncekinin yerine geçer; üzerine eklenmez."
               + (s.Sayi == 1 ? $" Kayıtlı toplam: {Bicim.Tl(s.Toplam)} ₺." : "");
         OnPropertyChanged(nameof(GelenMevcutToplam));
         OnPropertyChanged(nameof(GelenSaltOkunur));
         OnPropertyChanged(nameof(GelenKaydedilebilir));
-        OnPropertyChanged(nameof(GelenSilinecek));
+        OnPropertyChanged(nameof(GelenSilinecekler));
         OnPropertyChanged(nameof(GelenSilinebilir));
     }
 
@@ -218,18 +220,22 @@ public partial class IslemlerViewModel
             + (GelenYuklemeHatasi ? " Dönem gelirleri yeniden yüklenemedi; yeni kayıttan önce dönemi yeniden seçin." : "");
     });
 
-    /// <summary>Dönem gelirini siler (docs/specs/2026-11-30-kanal-geliri-silme.md). <paramref name="gelir"/> onay penceresi açılmadan
-    /// alınır; pencere açıkken seçim ya da satır değiştiyse silinmez. Sunucu reddederse (kilitli dönem, sürüm) ileti gösterilir ve
-    /// gelirler yeniden yüklenir; yeniden deneme aynı istek kimliğini kullanır.</summary>
-    public Task GelenSilAsync(GelenDto gelir, string gerekce, int onayOturumu) => YurutAsync(async n =>
+    /// <summary>Dönem gelirini siler (docs/specs/2026-11-30-kanal-geliri-silme.md). <paramref name="satirlar"/> (<see cref="GelenSilinecekler"/>)
+    /// onay penceresi açılmadan alınır; pencere açıkken seçim ya da satırlar değiştiyse silinmez. Eski yinelenen grupta istek ilk satıra
+    /// gider ve grubun bütün kimliklerini taşır; sunucu grubu bütün olarak siler. Sunucu reddederse (kilitli dönem, sürüm, değişmiş grup)
+    /// ileti gösterilir ve gelirler yeniden yüklenir; yeniden deneme aynı istek kimliğini kullanır.</summary>
+    public Task GelenSilAsync(IReadOnlyList<GelenDto> satirlar, string gerekce, int onayOturumu) => YurutAsync(async n =>
     {
         if (!EditorMu || !Gecerli(onayOturumu))
             return;
-        if (GelenSilinecek is not { } guncel || guncel.Id != gelir.Id || guncel.Surum != gelir.Surum || GelenDonem is not { } donem)
+        if (GelenSilinecekler is not { } guncel || !guncel.Select(s => (s.Id, s.Surum)).SequenceEqual(satirlar.Select(s => (s.Id, s.Surum)))
+            || GelenDonem is not { } donem)
         { Hata = "Seçili dönem geliri değişti. Dönemi ve kanalı yeniden seçip tekrar deneyin."; return; }
         if (string.IsNullOrWhiteSpace(gerekce))
         { Hata = "Silme nedenini yazın."; return; }
-        var g = new GelenSilYaz(Guid.Empty, gelir.Surum, gerekce.Trim());
+        var gelir = satirlar[0];
+        var eskiGrup = gelir.EskiYinelenenGrup;
+        var g = new GelenSilYaz(Guid.Empty, gelir.Surum, gerekce.Trim(), eskiGrup ? satirlar.Select(s => s.Id).Order().ToList() : null);
         g = g with { IstekId = _gelenSil.Al(new { gelir.Id, g }) };
         try
         { await _api.GelenSilAsync(gelir.Id, g); }
@@ -246,6 +252,8 @@ public partial class IslemlerViewModel
         await GelenleriYukle();
         if (!Gecerli(n))
             return;
-        GelenBilgi = $"Kanal geliri silindi: {gelir.Kanal} · {donem.Start:dd.MM.yyyy}–{donem.End:dd.MM.yyyy} dönem geliri {Bicim.Tl(gelir.TutarTl)} ₺ kaldırıldı.";
+        GelenBilgi = eskiGrup
+            ? $"Eski gelir grubu silindi: {gelir.Kanal} · {donem.Start:dd.MM.yyyy}–{donem.End:dd.MM.yyyy} {satirlar.Count} kayıt, toplam {Bicim.Tl(satirlar.Sum(s => s.TutarTl))} ₺ kaldırıldı."
+            : $"Kanal geliri silindi: {gelir.Kanal} · {donem.Start:dd.MM.yyyy}–{donem.End:dd.MM.yyyy} dönem geliri {Bicim.Tl(gelir.TutarTl)} ₺ kaldırıldı.";
     });
 }

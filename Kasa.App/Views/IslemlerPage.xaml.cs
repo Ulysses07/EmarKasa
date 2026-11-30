@@ -76,14 +76,18 @@ public partial class IslemlerPage : ContentPage, Controls.IYenilenebilir, Contro
     /// pencere açılmadan alınır; pencere açıkken dönem ya da kanal değişirse silinmez.</summary>
     private async void GelenSilTiklandi(object? sender, EventArgs e)
     {
-        if (sender is not Button dugme || _vm.GelenSilinecek is not { } gelir || _vm.GelenDonem is not { } donem)
+        if (sender is not Button dugme || _vm.GelenSilinecekler is not { } satirlar || _vm.GelenDonem is not { } donem)
             return;
+        var gelir = satirlar[0];
+        var ne = gelir.EskiYinelenenGrup
+            ? $"{satirlar.Count} eski gelir kaydı (toplam {Bicim.Tl(satirlar.Sum(s => s.TutarTl))} ₺) birlikte silinecek."
+            : $"{Bicim.Tl(gelir.TutarTl)} ₺ dönem geliri silinecek.";
         dugme.IsEnabled = false;
         try
         {
             await _vm.GerekceyleAsync(() => DisplayPromptAsync("Dönem gelirini sil",
-                $"{gelir.Kanal} · {donem.Start:dd.MM.yyyy}–{donem.End:dd.MM.yyyy}: {Bicim.Tl(gelir.TutarTl)} ₺ dönem geliri silinecek. Bu işlem geri alınamaz. Silme nedenini yazın.",
-                "Sil", "Vazgeç", maxLength: 1000), (gerekce, oturum) => _vm.GelenSilAsync(gelir, gerekce, oturum));
+                $"{gelir.Kanal} · {donem.Start:dd.MM.yyyy}–{donem.End:dd.MM.yyyy}: {ne} Bu işlem geri alınamaz. Silme nedenini yazın.",
+                "Sil", "Vazgeç", maxLength: 1000), (gerekce, oturum) => _vm.GelenSilAsync(satirlar, gerekce, oturum));
         }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Dönem geliri silinemedi: {ex}"); }
         finally { dugme.IsEnabled = true; }
