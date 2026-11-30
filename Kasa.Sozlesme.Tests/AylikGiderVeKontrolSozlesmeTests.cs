@@ -10,7 +10,8 @@ public class AylikGiderVeKontrolSozlesmeTests : SozlesmeTemeli
 
     [Fact]
     [SozlesmeKapsami(nameof(IAylikGiderApi.AylikGiderSablonKaydetAsync), nameof(IAylikGiderApi.AylikGiderSablonlariAsync), nameof(IAylikGiderApi.AylikGiderlerAsync),
-        nameof(IAylikGiderApi.AylikGiderOdeAsync), nameof(IAylikGiderApi.AylikGiderIptalAsync), nameof(IAylikGiderApi.AyKilidiAsync), nameof(IAylikGiderApi.AyKilidiDegistirAsync))]
+        nameof(IAylikGiderApi.AylikGiderOdeAsync), nameof(IAylikGiderApi.AylikGiderIptalAsync), nameof(IAylikGiderApi.AyKilidiAsync), nameof(IAylikGiderApi.AyKilidiDegistirAsync),
+        nameof(IAylikGiderApi.AylikGiderSablonSilAsync))]
     public async Task Aylik_gider_ve_ay_kilidi_istemci_turlerine_birebir_uyar()
     {
         var o = await Editor();
@@ -29,9 +30,17 @@ public class AylikGiderVeKontrolSozlesmeTests : SozlesmeTemeli
         Assert.Equal(("Odendi", Bugun), (odenen.Durum, odenen.OdemeTarihi));
         Assert.NotNull(odenen.IslemId);
         Assert.Equal(5500.5m, (await o.AylikGider.AylikGiderlerAsync(Bugun.Year, Bugun.Month)).OdenenToplam);
+        // Şablon silme (docs/specs/2026-11-30-aylik-gider-sablonu-silme.md): kaydedilmiş ödemesi olan şablon okunur 409 alır.
+        var silinmez = await Assert.ThrowsAsync<KasaApiException>(() => o.AylikGider.AylikGiderSablonSilAsync(sablon.Id, new AylikGiderSablonSilYaz(Yeni(), sablon.Surum, "Yanlış şablon")));
+        Assert.Equal(HttpStatusCode.Conflict, silinmez.DurumKodu);
+        Assert.Contains("\"Ödemeyi iptal et\"", silinmez.Message);
         var iptal = await o.AylikGider.AylikGiderIptalAsync(odenen.OdemeId!.Value, new AylikGiderIptalYaz(Yeni(), "Yanlış hesap"));
         Assert.Equal("Iptal", iptal.Durum);
         Assert.Null(iptal.IslemId);
+        // Ödeme iptal edilince şablon silinir: 204 yanıtı istemcide hatasız biter, şablon ve ayın planı kalkar.
+        await o.AylikGider.AylikGiderSablonSilAsync(sablon.Id, new AylikGiderSablonSilYaz(Yeni(), sablon.Surum, "Yanlış şablon"));
+        Assert.Empty(await o.AylikGider.AylikGiderSablonlariAsync());
+        Assert.Empty((await o.AylikGider.AylikGiderlerAsync(Bugun.Year, Bugun.Month)).Kayitlar);
 
         var kilit = await o.AylikGider.AyKilidiAsync();
         Assert.Null(kilit.KilitliSonTarih);

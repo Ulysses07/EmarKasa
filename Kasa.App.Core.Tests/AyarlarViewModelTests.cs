@@ -235,6 +235,7 @@ public class AyarlarViewModelTests
             : Task.FromResult(new AyKilidiDto(1, KilitliSonTarih, Array.Empty<AyKilidiOlayDto>()));
         public Task<AyKilidiDto> AyKilidiDegistirAsync(bool kapat, AyKilidiYaz girdi) => throw new NotSupportedException();
         public Task<IReadOnlyList<AylikGiderSablonDto>> AylikGiderSablonlariAsync() => throw new NotSupportedException();
+        public Task AylikGiderSablonSilAsync(int id, AylikGiderSablonSilYaz g) => throw new NotSupportedException();
         public Task<AylikGiderSablonDto> AylikGiderSablonKaydetAsync(int? id, AylikGiderSablonYaz girdi) => throw new NotSupportedException();
         public Task<AylikGiderAyDto> AylikGiderlerAsync(int yil, int ay) => throw new NotSupportedException();
         public Task<AylikGiderSatirDto> AylikGiderOdeAsync(int sablonId, AylikGiderOdemeYaz girdi) => throw new NotSupportedException();

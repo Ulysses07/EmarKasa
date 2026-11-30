@@ -61,7 +61,7 @@ public partial class AylikGiderViewModel(IAylikGiderApi api, IKasaApi finans, Au
         Hata = ListeGuncelDegil;
         return false;
     }
-    private readonly TekrarAnahtari _sablonKey = new(), _odemeKey = new(), _iptalKey = new();
+    private readonly TekrarAnahtari _sablonKey = new(), _odemeKey = new(), _iptalKey = new(), _sablonSilKey = new();
     private AylikGiderAyDto? _ayVerisi;
     private AylikGiderSablonDto? _duzenlenen;
     public IReadOnlyList<GiderSecimi> Turler { get; } = new[] { new GiderSecimi("Kira", "Kira"), new("Maas", "Maaş"), new("Fatura", "Fatura"), new("Diger", "Diğer") };
@@ -93,6 +93,9 @@ public partial class AylikGiderViewModel(IAylikGiderApi api, IKasaApi finans, Au
     public bool OdemeSecili => SeciliOdeme is not null;
     public string OdemeEtkisi => SeciliOdeme is { } s ? $"{s.Baslik}\nGenel kasadan {Bicim.Tl(s.Veri.Tutar)} ₺ çıkar.\n" + (s.Veri.DagilimTuru == DagilimBicimleri.Genel ? "Kanal bakiyeleri değişmez." : TakipMetni.Paylar(s.Veri.Dagilimlar)) : "Ödenecek aylık gideri seçin.";
     public string SablonBasligi => _duzenlenen is null ? "Yeni aylık gider şablonu" : $"Şablonu düzenle: {_duzenlenen.Ad}";
+    /// <summary>Formda düzenlenen var olan şablon; yeni şablonda null. "Şablonu sil" yalnız doluyken görünür ve pencere açılmadan bunu
+    /// yakalar (docs/specs/2026-11-30-aylik-gider-sablonu-silme.md).</summary>
+    public AylikGiderSablonDto? DuzenlenenSablon => _duzenlenen;
     partial void OnDagilimTuruChanged(GiderSecimi? value) { OnPropertyChanged(nameof(EsitDagilim)); OnPropertyChanged(nameof(OzelDagilim)); }
     partial void OnSeciliOdemeChanged(AylikGiderSatiri? value) { OdemeOnay = false; OnPropertyChanged(nameof(OdemeEtkisi)); OnPropertyChanged(nameof(OdemeSecili)); }
     partial void OnOdemeTarihiChanged(DateTime value) => OdemeOnay = false;
@@ -194,6 +197,7 @@ public partial class AylikGiderViewModel(IAylikGiderApi api, IKasaApi finans, Au
         foreach (var k in KanalSecimleri)
             k.Secili = false;
         OnPropertyChanged(nameof(SablonBasligi));
+        OnPropertyChanged(nameof(DuzenlenenSablon));
         SablonHatalari.Temizle();
         FormIzi.Ac();
     }
@@ -228,6 +232,7 @@ public partial class AylikGiderViewModel(IAylikGiderApi api, IKasaApi finans, Au
         foreach (var p in _duzenlenen.Dagilimlar.Where(x => x.KanalId is not null))
             Paylar.Add(new(Kanallar.ToList()) { Kanal = Kanallar.FirstOrDefault(k => k.Id == p.KanalId), Tutar = p.Tutar });
         OnPropertyChanged(nameof(SablonBasligi));
+        OnPropertyChanged(nameof(DuzenlenenSablon));
         FormIzi.Ac();
     }
     public void PayEkle() => Paylar.Add(new(Kanallar.ToList()));
@@ -271,6 +276,35 @@ public partial class AylikGiderViewModel(IAylikGiderApi api, IKasaApi finans, Au
         YeniForm();
         SablonFormuAcik = false;
         Mesaj = "Şablon kaydedildi; ödeme ve kasa hareketi oluşturulmadı.";
+        VeriHazir = false;
+        var ay = AyTarihi;
+        await KayittanSonraAyiYenileAsync(n, ay.Year, ay.Month, () => ay == AyTarihi);
+    });
+
+    /// <summary>Onay penceresinde adı geçen şablonu siler (docs/specs/2026-11-30-aylik-gider-sablonu-silme.md): şablon, sürümleri ve
+    /// iptal edilmiş ödeme kayıtları kalkar, planlanan aylık satırı her ayda kaybolur; gerekçe denetim kaydına yazılır.
+    /// <paramref name="sablon"/> pencere açılmadan yakalanır; pencere açıkken formda başka şablon açıldıysa silinmez. Sunucu reddederse
+    /// (kaydedilmiş ödeme, kilitli ay, sürüm) ileti şablon formunda görünür ve şablon kalır; yeniden deneme aynı istek kimliğini kullanır.
+    /// Silinince şablon listeden kalkar, form kapanır ve ay yeniden yüklenir.</summary>
+    public Task SablonSilAsync(AylikGiderSablonDto sablon, string gerekce, int onayOturumu) => FormIsleAsync(SablonHatalari, async n =>
+    {
+        if (!EditorMu || !Gecerli(onayOturumu))
+            return;
+        if (!SablonFormuAcik || _duzenlenen?.Id != sablon.Id)
+        { SablonHatalari.Genel = "Düzenlenen şablon değişti. Silmek istediğiniz şablonu yeniden açıp tekrar deneyin."; return; }
+        if (string.IsNullOrWhiteSpace(gerekce))
+        { SablonHatalari.Genel = "Silme nedenini yazın."; return; }
+        var g = new AylikGiderSablonSilYaz(Guid.Empty, sablon.Surum, gerekce.Trim());
+        g = g with { IstekId = _sablonSilKey.Al(new { sablon.Id, g }) };
+        await api.AylikGiderSablonSilAsync(sablon.Id, g);
+        if (!Gecerli(n))
+            return;
+        _sablonSilKey.Temizle();
+        if (Sablonlar.FirstOrDefault(x => x.Veri.Id == sablon.Id) is { } satir)
+            Sablonlar.Remove(satir);
+        YeniForm();
+        SablonFormuAcik = false;
+        Mesaj = "Şablon silindi; planlanan aylık gider kalktı.";
         VeriHazir = false;
         var ay = AyTarihi;
         await KayittanSonraAyiYenileAsync(n, ay.Year, ay.Month, () => ay == AyTarihi);
@@ -355,7 +389,7 @@ public partial class AylikGiderViewModel(IAylikGiderApi api, IKasaApi finans, Au
         if (Gecerli(n) && ay == AyTarihi)
         { AyiYansit(a); Tamamlandi(); }
     });
-    protected override void OturumTemizle() { _ayVerisi = null; Kayitlar.Clear(); Iptaller.Clear(); OnPropertyChanged(nameof(IptalVar)); Sablonlar.Clear(); Kanallar.Clear(); KanalSecimleri.Clear(); SeciliOdeme = null; AyOzeti = OdemeNotu = ""; YeniForm(); OdemeHatalari.Temizle(); foreach (var k in new[] { _sablonKey, _odemeKey, _iptalKey }) k.Temizle(); }
+    protected override void OturumTemizle() { _ayVerisi = null; Kayitlar.Clear(); Iptaller.Clear(); OnPropertyChanged(nameof(IptalVar)); Sablonlar.Clear(); Kanallar.Clear(); KanalSecimleri.Clear(); SeciliOdeme = null; AyOzeti = OdemeNotu = ""; YeniForm(); OdemeHatalari.Temizle(); foreach (var k in new[] { _sablonKey, _odemeKey, _iptalKey, _sablonSilKey }) k.Temizle(); }
 }
 public record AylikGiderSatiri(AylikGiderSatirDto Veri) : ITutarliSatir
 {

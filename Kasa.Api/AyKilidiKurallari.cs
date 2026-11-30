@@ -91,7 +91,9 @@ public static class AyKilidiKurallari
                 GelenEntity g => DateLocked(e, nameof(g.DonemStart)),
                 KartOdemeEntity p => DateLocked(e, nameof(p.Tarih)),
                 AylikGiderOdemeEntity p => DateLocked(e, nameof(p.Tarih)) || DateLocked(e, nameof(p.Ay)),
-                AylikGiderRevizyonEntity r => e.State != EntityState.Added || DateLocked(e, nameof(r.GecerliAy)),
+                // Sürüm değiştirilmez; yalnız şablonuyla birlikte silinir (AylikGiderEndpoints.SablonSil). Kilitli aya düşen sürüm (o ayın
+                // planı) eklenemez ve silinemez; geçerliliği kilit sonrasında başlayan sürüm kilitli ayların planına girmez.
+                AylikGiderRevizyonEntity r => e.State == EntityState.Modified || DateLocked(e, nameof(r.GecerliAy)),
                 AyarEntity => Changed(e, "TakipBaslangic", "KasaAcilisDevri"),
                 KrediEntity k => !(e.State == EntityState.Added && db.GecmisEtkisizKrediOlusturma) && DateLocked(e, nameof(k.CekimTarihi)) && Changed(e, "CekilenTutar", "CekimTarihi", "TaksitSayisi", "AylikOdeme", "OdemeGunu", "Kanal", "KanalId", "GerceklesmeTakibi"),
                 KrediKartiEntity => e.State == EntityState.Deleted || e.State == EntityState.Modified && Changed(e, "Borc"),

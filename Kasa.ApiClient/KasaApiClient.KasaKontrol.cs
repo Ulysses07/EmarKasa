@@ -27,6 +27,7 @@ public sealed partial class KasaApiClient : IKasaKontrolApi, IAylikGiderApi
     }
     public Task<IReadOnlyList<AylikGiderSablonDto>> AylikGiderSablonlariAsync() => GetAsync<IReadOnlyList<AylikGiderSablonDto>>("api/aylik-giderler/sablonlar");
     public Task<AylikGiderSablonDto> AylikGiderSablonKaydetAsync(int? id, AylikGiderSablonYaz girdi) => GonderJsonAsync<AylikGiderSablonDto>(id is null ? HttpMethod.Post : HttpMethod.Put, id is null ? "api/aylik-giderler/sablonlar" : $"api/aylik-giderler/sablonlar/{id}", girdi);
+    public Task AylikGiderSablonSilAsync(int id, AylikGiderSablonSilYaz girdi) => GonderJsonAsync(HttpMethod.Delete, $"api/aylik-giderler/sablonlar/{id}", girdi);
     public Task<AylikGiderAyDto> AylikGiderlerAsync(int yil, int ay) => GetAsync<AylikGiderAyDto>($"api/aylik-giderler?yil={yil}&ay={ay}");
     public Task<AylikGiderSatirDto> AylikGiderOdeAsync(int sablonId, AylikGiderOdemeYaz girdi) => GonderJsonAsync<AylikGiderSatirDto>(HttpMethod.Post, $"api/aylik-giderler/{sablonId}/ode", girdi);
     public Task<AylikGiderSatirDto> AylikGiderIptalAsync(int odemeId, AylikGiderIptalYaz girdi) => GonderJsonAsync<AylikGiderSatirDto>(HttpMethod.Post, $"api/aylik-giderler/odemeler/{odemeId}/iptal", girdi);
