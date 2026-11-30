@@ -72,6 +72,9 @@ public static class AyKilidiKurallari
             var link = db.AlisOdemeler.AsNoTracking().SingleOrDefault(p => p.IslemId == expense.Id);
             return link is not null && db.AlisOdemeler.Any(p => p.AlisId == link.AlisId && p.Id > link.Id && p.Islem.Tarih <= end);
         }
+        // Bağlı kayıt sahibiyle aynı kayıtta mı siliniyor (kredi kartı silme, docs/specs/2026-11-30-kredi-karti-silme.md): o zaman
+        // sahibin kendi kuralı (tarihi) denetlenir; bağlı kayıt tek başına silinemez.
+        bool Siliniyor<T>(Func<T, bool> kosul) where T : class => entries.Any(x => x.State == EntityState.Deleted && x.Entity is T t && kosul(t));
         // Çekin kasayı etkileyen (türetilmiş satır üreten) hareketi kilitli dönemde mi (docs/specs/2026-10-01-cekler.md "Ay kilidi").
         bool CekKilitli(int cekId) => db.CekHareketler.AsNoTracking().Where(h => h.CekId == cekId && h.Tarih <= end).Select(h => h.Tur)
             .AsEnumerable().Any(CekKurallari.KasaEtkili);
@@ -94,14 +97,21 @@ public static class AyKilidiKurallari
                 AylikGiderRevizyonEntity r => e.State != EntityState.Added || DateLocked(e, nameof(r.GecerliAy)),
                 AyarEntity => Changed(e, "TakipBaslangic", "KasaAcilisDevri"),
                 KrediEntity k => !(e.State == EntityState.Added && db.GecmisEtkisizKrediOlusturma) && DateLocked(e, nameof(k.CekimTarihi)) && Changed(e, "CekilenTutar", "CekimTarihi", "TaksitSayisi", "AylikOdeme", "OdemeGunu", "Kanal", "KanalId", "GerceklesmeTakibi"),
-                KrediKartiEntity => e.State == EntityState.Deleted || e.State == EntityState.Modified && Changed(e, "Borc"),
+                // Kart yalnız takip kaydıyla birlikte (kredi kartı silme) kilitte silinebilir: takip başlangıcı ve bütün hareketleri
+                // kendi kurallarıyla denetlenir. Eski kart ucunun silmesi (takip kaydı yok) kilitte reddedilmeye devam eder.
+                KrediKartiEntity k => e.State == EntityState.Deleted && !Siliniyor<TakipKartEntity>(t => t.KrediKartiId == k.Id)
+                    || e.State == EntityState.Modified && Changed(e, "Borc"),
                 TakipKartOdemeEntity p => DateLocked(e, nameof(p.Tarih)) || e.State != EntityState.Added
                     && db.TakipKartOdemeler.Any(later => later.KrediKartiId == p.KrediKartiId && later.Id > p.Id && !later.Iptal && later.Tarih <= end),
                 TakipHarcamaEntity h => DateLocked(e, nameof(h.Tarih))
                     || h.KaynakHarcamaId is { } source && ChargePaidBefore(source)
                     || e.State != EntityState.Added && ChargePaidBefore(h.Id),
-                // İade hesabı ve avans dağıtımı bağı yalnız eklenir (iade/dağıtım kaydıyla birlikte, kilit sonrası tarihte).
-                TakipIadeHesabiEntity or TakipAvansTahsisEntity => e.State != EntityState.Added,
+                // İade hesabı ve avans dağıtımı bağı yalnız eklenir (iade/dağıtım kaydıyla birlikte, kilit sonrası tarihte); yalnız bağlı
+                // olduğu iade harcaması ya da dağıtım ve kaynak ödemesiyle birlikte silinir (kredi kartı silme): onların tarih kuralı geçerlidir.
+                TakipIadeHesabiEntity x => e.State != EntityState.Added
+                    && !(e.State == EntityState.Deleted && Siliniyor<TakipHarcamaEntity>(h => h.Id == x.HarcamaId)),
+                TakipAvansTahsisEntity x => e.State != EntityState.Added && !(e.State == EntityState.Deleted
+                    && Siliniyor<TakipKartOdemeEntity>(p => p.Id == x.OdemeId) && Siliniyor<TakipKartOdemeEntity>(p => p.Id == x.KaynakOdemeId)),
                 TakipKartTaksitEntity t => e.State != EntityState.Added && db.TakipHarcamalar.Any(h => h.Id == t.HarcamaId && h.Tarih <= end),
                 TakipKartEntity t => Changed(e, "Baslangic", "EskiKayit", "EskiDusumKurali") && DateLocked(e, nameof(t.Baslangic)),
                 TakipKrediEntity t => Changed(e, "Baslangic", "MevcutKredi", "EskiKayit", "KanalIdleriJson", "CekimPaylariJson") && DateLocked(e, nameof(t.Baslangic)),
