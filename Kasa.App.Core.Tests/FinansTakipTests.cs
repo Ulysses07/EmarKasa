@@ -703,11 +703,20 @@ public class FinansTakipTests
         public KartDevirDto? Devir; public List<KartDevirDuzeltYaz> DevirDuzeltmeleri = new();
         public Task<KartDevirDto> TakipKartDevirAsync(int id) => Task.FromResult(Devir ?? throw new KasaApiException(System.Net.HttpStatusCode.NotFound, "Devir yok."));
         public Task<KartTakipDto> TakipKartDevirDuzeltAsync(int id, KartDevirDuzeltYaz g) { DevirDuzeltmeleri.Add(g); return Task.FromResult(Kart); }
-        public Task<IReadOnlyList<KrediTakipDto>> TakipKredilerAsync() => Task.FromResult<IReadOnlyList<KrediTakipDto>>(new[] { Kredi });
+        public Task<IReadOnlyList<KrediTakipDto>> TakipKredilerAsync() => Task.FromResult<IReadOnlyList<KrediTakipDto>>(KrediSilindi ? [] : new[] { Kredi });
         public Task<KrediTakipDto> TakipKrediKaydetAsync(KrediTakipYaz g) { KrediKayit = g; return Task.FromResult(Kredi); }
         public Task<KrediTakipDto> TakipKrediDurumAsync(int id, TakipDurumYaz g) => Task.FromResult(Kredi);
         public Task<KrediTakipDto> TakipTaksitKaydetAsync(int id, int tid, KrediTaksitYaz g) { Taksit = g; return Task.FromResult(Kredi); }
         public Task<KrediTakipDto> TakipKrediKapatAsync(int id, KrediKapatYaz g) { Kapatma = g; return Task.FromResult(Kredi); }
+        public List<(int Id, KrediSilYaz Govde)> Silmeler = new(); public Exception? SilmeHatasi; public bool KrediSilindi;
+        public Task TakipKrediSilAsync(int id, KrediSilYaz g)
+        {
+            Silmeler.Add((id, g));
+            if (SilmeHatasi is { } hata)
+                return Task.FromException(hata);
+            KrediSilindi = true;
+            return Task.CompletedTask;
+        }
         public Func<KrediGecisYaz, TakipGecisDto>? KrediGecisYaniti; public List<KrediGecisYaz> KrediGecisOnizlemeleri = new();
         public async Task<TakipGecisDto> TakipKrediGecisOnizlemeAsync(int id, KrediGecisYaz g) { KrediGecisOnizlemeleri.Add(g); if (OnizlemeKapisi is { } kapi) await kapi; return KrediGecisYaniti?.Invoke(g) ?? Preview("Kredi", id); }
         public Task<KrediTakipDto> TakipKrediGecisAsync(int id, KrediGecisYaz g) { KrediGecis = g; return Task.FromResult(Kredi with { YeniTakip = true }); }

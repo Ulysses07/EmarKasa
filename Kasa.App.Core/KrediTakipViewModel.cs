@@ -37,7 +37,7 @@ public partial class KrediTakipViewModel(IFinansTakipApi api, IKasaApi finans, A
             YeniForm();
     }
 
-    private readonly TekrarAnahtari _kayit = new(), _taksit = new(), _kapat = new(), _durum = new(), _gecis = new();
+    private readonly TekrarAnahtari _kayit = new(), _taksit = new(), _kapat = new(), _durum = new(), _gecis = new(), _sil = new();
     private readonly OnizlemeOnay<KrediGecisYaz, TakipGecisDto> _gecisOnizlemesi = new();
     public ObservableCollection<KrediTakipSatiri> Krediler { get; } = new();
     public ObservableCollection<TaksitSatiri> Taksitler { get; } = new();
@@ -288,6 +288,25 @@ public partial class KrediTakipViewModel(IFinansTakipApi api, IKasaApi finans, A
         g = g with { IstekId = _durum.Al(new { Secili.Id, g }) };
         if (Uygula(await api.TakipKrediDurumAsync(Secili.Id, g), n))
         { _durum.Temizle(); Mesaj = "Kredinin arşiv durumu değişti; mali geçmiş korundu."; }
+    });
+    /// <summary>Seçili krediyi siler (docs/specs/2026-11-30-kredi-silme.md): kredi, taksit planı ve kasaya etkisi kalkar, gerekçe denetim
+    /// kaydına yazılır. Sunucu reddederse (kilitli ay, sürüm) kredi kalır; yeniden deneme aynı istek kimliğini kullanır.</summary>
+    public Task SilAsync(string gerekce, int onayOturumu) => YurutAsync(async n =>
+    {
+        if (!EditorMu || !Gecerli(onayOturumu) || Secili is not { } kredi)
+            return;
+        if (string.IsNullOrWhiteSpace(gerekce))
+        { Hata = "Silme nedenini yazın."; return; }
+        var g = new KrediSilYaz(Guid.Empty, kredi.Surum, gerekce.Trim());
+        g = g with { IstekId = _sil.Al(new { kredi.Id, g }) };
+        await api.TakipKrediSilAsync(kredi.Id, g);
+        if (!Gecerli(n))
+            return;
+        _sil.Temizle();
+        if (Krediler.FirstOrDefault(k => k.Veri.Id == kredi.Id) is { } satir)
+            Krediler.Remove(satir);
+        YeniForm();
+        Mesaj = "Kredi silindi; kasaya etkisi kalktı.";
     });
     private KrediGecisYaz GecisGovde()
     {

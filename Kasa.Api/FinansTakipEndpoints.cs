@@ -410,7 +410,38 @@ public static partial class FinansTakipEndpoints
                 }
             return id;
         }, gerekce: dto.Aciklama)).RequireAuthorization("Editor");
+        api.MapDelete("/krediler/{id:int}", (int id, [Microsoft.AspNetCore.Mvc.FromBody] KrediSilYaz dto, KasaDbContext db) => KrediSil(db, id, dto))
+            .RequireAuthorization("Editor");
     }
+
+    /// <summary>Kredi silme (docs/specs/2026-11-30-kredi-silme.md): yanlış girilen kredi gerekçeyle silinir; taksit planı, takip kaydı,
+    /// hesap hareketi ve kredi kalkar (kasa etkisi bunlardan türediği için onunla birlikte kalkar), krediye ait bildirimler iptal olur.
+    /// Denetim bağlamı silinen her satırı gerekçeyle yazar. Kilitli döneme etkisi olan kredi ay kilidinde (AyKilidiKurallari) reddedilir.
+    /// Eski sürümden kalan gerçek ödeme kaydı (KrediTaksitOdeme → İşlem) olan kredi silinmez: o ödemeler ayrı gider kayıtlarıdır.</summary>
+    private static IResult KrediSil(KasaDbContext db, int id, KrediSilYaz dto) => Safe(() => AlisEndpoints.Mutate(db, () =>
+    {
+        Require(!string.IsNullOrWhiteSpace(dto.Aciklama) && dto.Aciklama.Length <= 2000, "Silme nedenini yazın.");
+        using var denetim = db.Denetle(dto.Aciklama.Trim(), dto.IstekId);
+        var ozet = FinansHesaplari.Ozet(new { id, dto.Aciklama });
+        if (FinansHesaplari.Tekrar(db, dto.IstekId, "KrediSil", ozet, _ => Results.NoContent()) is { } tekrar)
+            return tekrar;
+        var kredi = db.Krediler.SingleOrDefault(k => k.Id == id);
+        Require(kredi is not null, "Kredi bulunamadı.", 404);
+        var takip = db.TakipKrediler.SingleOrDefault(t => t.KrediId == id);
+        Require(dto.Surum == (takip?.Surum ?? 0), "Kayıt değişmiş. Yenileyip tekrar deneyin.", 409);
+        Require(!db.KrediTaksitOdemeler.Any(o => o.KrediId == id),
+            "Bu kredinin eski sürümden kalan ödeme kayıtları var; silinemez. Krediyi arşivleyin.", 409);
+        db.TakipKrediTaksitler.RemoveRange(db.TakipKrediTaksitler.Where(t => t.KrediId == id).ToList());
+        if (takip is not null)
+            db.TakipKrediler.Remove(takip);
+        db.HesapHareketler.RemoveRange(db.HesapHareketler.Where(h => h.KrediId == id).ToList());
+        foreach (var bildirim in db.Set<BildirimEntity>().Where(b => b.Tur == TakipKaynaklari.Kredi && b.KaynakId == id && !b.Iptal).ToList())
+            bildirim.Iptal = true;
+        db.Krediler.Remove(kredi!);
+        FinansHesaplari.IstekKaydet(db, dto.IstekId, "KrediSil", ozet, id);
+        db.SaveChanges();
+        return Results.NoContent();
+    }));
     private static TakipGecisDto CardPreview(KasaDbContext db, int id, KartGecisYaz d)
     {
         Require(db.KrediKartlari.Any(k => k.Id == id), "Kart bulunamadı.", 404);

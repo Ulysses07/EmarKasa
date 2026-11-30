@@ -30,6 +30,16 @@ public class FinansTakipApiTests
         Assert.True(result.Odemeler.Single().Iptal);
         Assert.Equal(new DateOnly(2026, 9, 23), result.TakipBaslangic);
     }
+    /// <summary>Kredi silme (docs/specs/2026-11-30-kredi-silme.md): DELETE gövdesinde istek kimliği, sürüm ve gerekçe gider; yanıt 204.</summary>
+    [Fact]
+    public async Task Kredi_silme_DELETE_govdesinde_surum_ve_gerekce_gonderir()
+    {
+        var h = new SahteHandler().Kuyrukla(HttpStatusCode.NoContent);
+        var g = new KrediSilYaz(Guid.NewGuid(), 4, "Yanlış tutarla girildi");
+        await Client(h).TakipKrediSilAsync(7, g);
+        Assert.Equal((HttpMethod.Delete, "/api/takip/krediler/7"), (h.SonIstek!.Method, h.SonIstek.RequestUri!.AbsolutePath));
+        Assert.Equal(g, JsonSerializer.Deserialize<KrediSilYaz>(h.SonGovde!, Json));
+    }
     [Fact]
     public async Task Mevcut_kredi_istegi_cift_girisi_engelleyen_bayragi_ve_kanallari_gonderir()
     {
