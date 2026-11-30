@@ -10,6 +10,9 @@ public interface IAlisApi
     Task<AlisDto> AlisOnaylaAsync(int id, AlisDurumYaz g);
     Task<AlisDto> AlisIadeAsync(int id, AlisDurumYaz g);
     Task<AlisDto> AlisOdemeKaydetAsync(int id, AlisOdemeYaz g);
+    /// <summary>Alışı kalemleri, kanal dağılımları ve belgeleriyle siler (yalnız editör; yanıt 204). Etkin ödemesi olan ya da ödemesi
+    /// kilitli döneme düşen alış 409 alır (docs/specs/2026-11-30-alis-silme.md).</summary>
+    Task AlisSilAsync(int id, AlisSilYaz g);
     /// <summary>Ödemeye bağlanabilecek mevcut giderler (yalnız editör): tarih, tutar ve açıklama/not süzgeciyle, imleçli sayfa.
     /// Bütün gider geçmişi çekilmez. <paramref name="aramaTutari"/> arama metninin tutar okumasıdır: gider metne ya da bu tutara
     /// uyarsa gelir (<paramref name="tutar"/> ise kesin süzgeçtir). Eski sunucuda (uç yoksa 404 ya da 405) eski gider listesinden

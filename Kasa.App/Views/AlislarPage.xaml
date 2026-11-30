@@ -188,6 +188,13 @@
                                 <Button Text="Açıklamayla iade et" Command="{Binding IadeCommand}" Style="{StaticResource BtnSecondary}" HorizontalOptions="Start" />
                                 <ctl:Ayrinti Metin="Mevcut ödemeler korunur; yeniden onaya kadar kanal dağılımı bekler." />
                             </VerticalStackLayout>
+                            <!-- Yanlış girilen alış gerekçeyle silinir (docs/specs/2026-11-30-alis-silme.md): ödemesi varsa önce ödemeler iptal edilir. -->
+                            <VerticalStackLayout Spacing="8" IsVisible="{Binding SilmeAlaniGorunur}">
+                                <BoxView Style="{StaticResource RowSeparator}" />
+                                <Button Text="Alışı sil" Clicked="AlisSilTiklandi" IsVisible="{Binding Silinebilir}" Style="{StaticResource BtnDanger}" HorizontalOptions="Start" />
+                                <Label Text="Ödemesi olan alış silinemez; önce ödemeleri iptal edin." Style="{StaticResource LblPageSub}"
+                                       IsVisible="{Binding Silinebilir, Converter={StaticResource TersIse}}" />
+                            </VerticalStackLayout>
                         </VerticalStackLayout>
                     </Border>
 

@@ -503,6 +503,7 @@ public class YeniAkisTests
         public Task<AlisDto> AlisGonderAsync(int id, AlisDurumYaz g) => Task.FromResult(Alis());
         public Task<AlisDto> AlisOnaylaAsync(int id, AlisDurumYaz g) => Task.FromResult(Alis());
         public Task<AlisDto> AlisIadeAsync(int id, AlisDurumYaz g) => Task.FromResult(Alis());
+        public Task AlisSilAsync(int id, AlisSilYaz g) => Task.CompletedTask;
         public Task<AlisDto> AlisOdemeKaydetAsync(int id, AlisOdemeYaz g) { SonOdeme = g; return Task.FromResult(Alis()); }
         public Task<IReadOnlyList<AliciDto>> AlicilarAsync() => Task.FromResult<IReadOnlyList<AliciDto>>(Array.Empty<AliciDto>());
         public IReadOnlyList<IslemDto> Giderler = Array.Empty<IslemDto>();
