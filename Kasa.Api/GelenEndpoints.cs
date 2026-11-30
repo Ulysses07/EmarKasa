@@ -38,17 +38,23 @@ public static class GelenEndpoints
             // olayı açıkça ve upsert'le aynı (ertelenmiş) transaction'da yazılır; yazma kilidini autocommit'teki gibi upsert alır.
             // contract-6: sürüm de burada artar. Yeni satır 1 ile eklenir: satırı görmeden (0) kaydeden istemci, arada eklenmiş satırın
             // üzerine yazamaz. Sürüm gönderilmediyse (eski istemci) koşul yoktur; son yazan kazanır.
+            // Satırı sürümüyle gören istemci (Surum > 0) satır yoksa eklemez: arada başka oturum satırı sildiyse (DELETE /api/gelenler/{id})
+            // eski form geliri sessizce yeniden oluşturmaz, 409 alır. Satır varsa ekleme denemesi çakışıp sürüm koşullu güncellemeye döner.
             var onceki = db.Gelenler.AsNoTracking().SingleOrDefault(g => g.DonemStart == dto.DonemStart && g.KanalId == kanal!.Id && !g.EskiYinelenenGrup);
             using var transaction = KancaDisiOlaylar.ErteliTransaction(db);
             var affected = db.Database.ExecuteSqlInterpolated($"""
                 INSERT INTO "Gelenler" ("DonemStart", "Kanal", "KanalId", "TutarTl", "Surum")
-                VALUES ({dto.DonemStart}, {kanal!.Ad}, {kanal.Id}, {dto.TutarTl}, 1)
+                SELECT {dto.DonemStart}, {kanal!.Ad}, {kanal.Id}, {dto.TutarTl}, 1
+                WHERE {dto.Surum} IS NULL OR {dto.Surum} = 0
+                   OR EXISTS (SELECT 1 FROM "Gelenler" v WHERE v."DonemStart" = {dto.DonemStart} AND v."KanalId" = {kanal.Id} AND v."EskiYinelenenGrup" = 0)
                 ON CONFLICT ("DonemStart", "KanalId") WHERE "EskiYinelenenGrup" = 0
                 DO UPDATE SET "TutarTl" = excluded."TutarTl", "Kanal" = excluded."Kanal", "Surum" = "Gelenler"."Surum" + 1
                 WHERE NOT EXISTS (SELECT 1 FROM "HesapHareketler" h WHERE h."GelenId" = "Gelenler"."Id")
                   AND ({dto.Surum} IS NULL OR "Gelenler"."Surum" = {dto.Surum})
                 """);
-            var e = db.Gelenler.AsNoTracking().Single(g => g.DonemStart == dto.DonemStart && g.KanalId == kanal.Id);
+            var e = db.Gelenler.AsNoTracking().SingleOrDefault(g => g.DonemStart == dto.DonemStart && g.KanalId == kanal.Id);
+            if (e is null)
+                return Results.Conflict(new { hata = CekirdekSurum.GelenIletisi });
             if (affected == 0)
             {
                 if (!db.HesapHareketler.Any(h => h.GelenId == e.Id))

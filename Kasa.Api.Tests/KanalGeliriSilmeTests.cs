@@ -57,6 +57,27 @@ public class KanalGeliriSilmeTests
         Assert.Equal("Yanlış kanala girildi", iz.Gerekce);
     }
 
+    /// <summary>Başka oturum geliri sildiyse, satırı gördüğü sürümle kaydeden eski form geliri yeniden oluşturmaz (409); satır olmadığını
+    /// bilen kayıt (sürüm 0) yeni gelir girer.</summary>
+    [Fact]
+    public async Task Silinen_geliri_eski_surumle_kaydeden_form_yeniden_olusturmaz()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var kasa = (await Panel(c)).GuncelKasa;
+        var (id, surum) = await Gelir(c, Month);
+        Assert.Equal(HttpStatusCode.NoContent, (await Sil(c, id, new GelenSilYaz(Guid.NewGuid(), surum, "Yanlış giriş"))).Durum);
+
+        var r = await c.PutAsJsonAsync("/api/gelenler", new { donemStart = Month, kanal = "MEZAT", tutarTl = 7_000m, surum }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+        Assert.Equal("Bu dönem ve kanalın geliri başka bir oturumda değişti. Güncel toplamı yükleyip tekrar deneyin.", Hata(await r.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)));
+        Assert.Equal(0, await Gelirler(c, Month));
+        Assert.Equal(kasa, (await Panel(c)).GuncelKasa);
+
+        await Gelir(c, Month, tutar: 7_000m);
+        Assert.Equal(kasa + 7_000m, (await Panel(c)).GuncelKasa);
+    }
+
     [Fact]
     public async Task Ayni_istek_204_farkli_icerik_409_eski_surum_409_yok_404_gerekcesiz_400()
     {
