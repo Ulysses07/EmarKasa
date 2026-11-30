@@ -21,7 +21,6 @@ public class EskiGelirTests
     [InlineData("UPDATE Gelenler SET KanalId = 8 WHERE Id = 12;")]
     [InlineData("UPDATE Gelenler SET Id = 99 WHERE Id = 12;")]
     [InlineData("UPDATE Gelenler SET EskiYinelenenGrup = 0 WHERE Id = 12;")]
-    [InlineData("DELETE FROM Gelenler WHERE Id = 12;")]
     [InlineData("INSERT INTO Gelenler (DonemStart, Kanal, KanalId, TutarTl) VALUES ('2026-09-01', 'MEZAT', 7, '2.0');")]
     [InlineData("INSERT INTO Gelenler (DonemStart, Kanal, TutarTl) VALUES ('2026-09-01', 'mezat', '2.0');")]
     [InlineData("INSERT INTO Gelenler (DonemStart, Kanal, KanalId, TutarTl, EskiYinelenenGrup) VALUES ('2026-10-01', 'MEZAT', 7, '2.0', 1);")]
@@ -58,13 +57,13 @@ public class EskiGelirTests
         KasaVeritabaniBaslatici.Baslat(db);
         KasaVeritabaniBaslatici.Baslat(db);
 
-        Assert.Equal(31, db.Database.GetAppliedMigrations().Count());
+        Assert.Equal(32, db.Database.GetAppliedMigrations().Count());
         Assert.Empty(db.Database.GetPendingMigrations());
         Assert.False(db.Database.HasPendingModelChanges());
         AssertOriginalRows(db);
         Assert.Throws<NotSupportedException>(() => db.GetService<IMigrator>().Migrate("20260923000400_Operations"));
-        // En yeni göç (ekstre satır durumu) geri alınmayı reddeder: hiçbir göç geri alınmadan durur.
-        Assert.Equal(31, db.Database.GetAppliedMigrations().Count());
+        // En yeni göç (eski gelir grubu silme) geri alınmayı reddeder: hiçbir göç geri alınmadan durur.
+        Assert.Equal(32, db.Database.GetAppliedMigrations().Count());
         AssertOriginalRows(db);
     }
 

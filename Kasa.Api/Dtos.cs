@@ -9,8 +9,9 @@ public record LoginDto(string? Kullanici, string Sifre);
 /// kanala yeniden girildiyse (sürüm yine 1'den başlar) eski form yeni satırın üzerine yazamaz, 409 alır. Eski istemci göndermez.</param>
 public record GelenUpsertDto(DateOnly DonemStart, string Kanal, decimal TutarTl, int? Surum = null, int? Id = null);
 /// <summary>Kanal geliri silme (docs/specs/2026-11-30-kanal-geliri-silme.md): <paramref name="Surum"/> satırın sürümü, <paramref name="Aciklama"/>
-/// zorunlu gerekçe (denetim kaydına yazılır).</summary>
-public record GelenSilYaz(Guid IstekId, int Surum, string Aciklama);
+/// zorunlu gerekçe (denetim kaydına yazılır). <paramref name="EskiGrup"/>: silinen satır eski yinelenen gruptaysa istemcinin gördüğü
+/// grubun bütün satır kimlikleri; grup bütün olarak silinir, sunucudaki grupla birebir aynı değilse 409. Normal satırda yok sayılır.</summary>
+public record GelenSilYaz(Guid IstekId, int Surum, string Aciklama, IReadOnlyList<int>? EskiGrup = null);
 public record IzleyiciSifreDto(string YeniSifre);
 
 // Yazma istekleri veritabanı kimliklerini ve ilişki nesnelerini değiştiremez.

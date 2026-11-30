@@ -9,8 +9,8 @@ namespace Kasa.Api.Tests;
 
 /// <summary>
 /// Kanal geliri silme (docs/specs/2026-11-30-kanal-geliri-silme.md): yanlış girilen dönem geliri gerekçeyle silinir, kasa ve kanal
-/// etkisi kalkar, denetim kaydında iz kalır. Kilitli dönemdeki gelir, hesap hareketine bağlı gelir ve eski yinelenen grubun satırı
-/// silinmez; sürüm ve istek kimliği korunur; izleyici silemez. Bugün 25 Eylül 2026, takip başlangıcı 1 Haziran 2026.
+/// etkisi kalkar, denetim kaydında iz kalır. Kilitli dönemdeki gelir ve hesap hareketine bağlı gelir silinmez; eski yinelenen grup
+/// yalnız bütün satırlarıyla birlikte silinir; sürüm ve istek kimliği korunur; izleyici silemez. Bugün 25 Eylül 2026, takip başlangıcı 1 Haziran 2026.
 /// </summary>
 public class KanalGeliriSilmeTests
 {
@@ -139,17 +139,68 @@ public class KanalGeliriSilmeTests
         Assert.Equal(1, await Gelirler(c, agustos));
     }
 
-    /// <summary>Eski sürümden kalan aynı dönem ve kanaldaki yinelenen satırlar veritabanında salt okunurdur (TR_Gelenler_EskiGrup_*
-    /// tetikleyicileri); silme açık iletiyle reddedilir, tetikleyici hatasına düşmez.</summary>
+    private static readonly DateOnly EskiDonem = new(2026, 9, 1);
+
+    private static int EskiSurum(EskiGelirTests.EskiGelirFabrikasi f, int id)
+    {
+        using var db = f.Context();
+        return db.Gelenler.Single(g => g.Id == id).Surum;
+    }
+
+    /// <summary>Eski sürümden kalan aynı dönem ve kanaldaki yinelenen satırlar (eski grup) düzenlenemez ama gerekçeyle bütün olarak
+    /// silinebilir (sahip kararı, 30 Kasım 2026): istemci gördüğü grubun bütün satır kimliklerini gönderir; grup kasadan kalkar, her
+    /// satırın denetim izi kalır, dönem ve kanal normal gelir girişine açılır. Aynı istek tekrarlanırsa yine 204 döner.</summary>
     [Fact]
-    public async Task Eski_yinelenen_grubun_satiri_silinmez()
+    public async Task Eski_yinelenen_grup_gerekceyle_butun_olarak_silinir_donem_normal_girise_acilir()
     {
         await using var f = new EskiGelirTests.EskiGelirFabrikasi();
         using var c = await f.EditorClientAsync();
-        var (durum, govde) = await Sil(c, 12, new GelenSilYaz(Guid.NewGuid(), 0, "Yinelenen kayıt"));
-        Assert.Equal(HttpStatusCode.Conflict, durum);
-        Assert.Equal("Bu dönem ve kanalın eski yinelenen gelir kayıtları geçmiş tutarları korumak için silinemez.", Hata(govde));
-        Assert.Equal(2, (await c.GetFromJsonAsync<JsonElement>("/api/gelenler?donemStart=2026-09-01", TestContext.Current.CancellationToken)).GetArrayLength());
+        var istek = new GelenSilYaz(Guid.NewGuid(), EskiSurum(f, 12), "Yinelenen kayıt", [14, 12]);
+
+        var (durum, govde) = await Sil(c, 12, istek);
+        Assert.True(durum == HttpStatusCode.NoContent, $"{durum}: {govde}");
+        Assert.Equal(HttpStatusCode.NoContent, (await Sil(c, 12, istek)).Durum);
+
+        Assert.Equal(0, await Gelirler(c, EskiDonem));
+        using (var db = f.Context())
+        {
+            var izler = db.DenetimOlaylari.Where(o => o.Tur == "Sil" && o.Varlik == "Gelen").OrderBy(o => o.VarlikId).ToList();
+            Assert.Equal(new[] { "12", "14" }, izler.Select(o => o.VarlikId).ToArray());
+            Assert.All(izler, o => Assert.Equal("Yinelenen kayıt", o.Gerekce));
+            Assert.Equal(new[] { 16 }, db.Gelenler.Select(g => g.Id).ToArray());
+        }
+        var yeni = await c.PutAsJsonAsync("/api/gelenler", new { donemStart = EskiDonem, kanal = "MEZAT", tutarTl = 79.90m, surum = 0 },
+            TestContext.Current.CancellationToken);
+        Assert.True(yeni.IsSuccessStatusCode, await yeni.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(1, await Gelirler(c, EskiDonem));
+    }
+
+    /// <summary>Gönderilen kimlikler sunucudaki eski grupla birebir aynı değilse (eksik, fazla ya da hiç gönderilmemiş) hiçbir satır
+    /// silinmez; satırlarından biri hesap hareketine bağlı eski grup da silinmez.</summary>
+    [Fact]
+    public async Task Eski_grup_kimlikleri_uyusmazsa_ya_da_hesaba_bagliysa_silinmez()
+    {
+        await using var f = new EskiGelirTests.EskiGelirFabrikasi();
+        using var c = await f.EditorClientAsync();
+        var surum = EskiSurum(f, 12);
+        foreach (var grup in new int[]?[] { null, [12], [12, 14, 16] })
+        {
+            var (durum, govde) = await Sil(c, 12, new GelenSilYaz(Guid.NewGuid(), surum, "Yinelenen kayıt", grup));
+            Assert.Equal(HttpStatusCode.Conflict, durum);
+            Assert.Equal("Bu dönem ve kanalın eski gelir kayıtları değişmiş. Listeyi yenileyip tekrar deneyin.", Hata(govde));
+        }
+        using (var db = f.Context())
+        {
+            var hesap = new HesapEntity { Ad = "Banka", Tur = "Banka", AcilisTarihi = EskiDonem };
+            db.Hesaplar.Add(hesap);
+            db.SaveChanges();
+            db.HesapHareketler.Add(new HesapHareketEntity { HesapId = hesap.Id, GelenId = 14, Tarih = EskiDonem, Tutar = -20.20m, Aciklama = "Gelir" });
+            db.SaveChanges();
+        }
+        var (bagliDurum, bagliGovde) = await Sil(c, 12, new GelenSilYaz(Guid.NewGuid(), surum, "Yinelenen kayıt", [12, 14]));
+        Assert.Equal(HttpStatusCode.Conflict, bagliDurum);
+        Assert.Equal("Hesap hareketine bağlı gelir buradan silinemez.", Hata(bagliGovde));
+        Assert.Equal(2, await Gelirler(c, EskiDonem));
     }
 
     [Fact]

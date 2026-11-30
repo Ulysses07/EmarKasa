@@ -11,7 +11,7 @@ public static class GelenEndpoints
         // Finansal bilgiler yalnız editör ve izleyiciye açıktır.
         var api = app.MapGroup("/api").RequireAuthorization("Finans");
 
-        // Yeni gelirlerde dönem+kanal başına tek satır; eski yinelenen gruplar salt okunur.
+        // Yeni gelirlerde dönem+kanal başına tek satır; eski yinelenen gruplar düzenlenemez, yalnız bütün olarak silinebilir.
         api.MapGet("/gelenler", (DateOnly? donemStart, KasaDbContext db) =>
         {
             var q = db.Gelenler.AsQueryable();
@@ -33,7 +33,7 @@ public static class GelenEndpoints
                 return hata;
             if (db.Gelenler.Any(g => g.EskiYinelenenGrup && g.DonemStart == dto.DonemStart
                 && (g.KanalId == kanal!.Id || g.Kanal == kanal.Ad)))
-                return Results.Conflict(new { hata = "Bu dönem ve kanalda birden fazla eski gelir kaydı var. Bütün kayıtlar tutarlarıyla korunur; bu eski grup salt okunurdur. Yeni dönemlere gelir girebilirsiniz." });
+                return Results.Conflict(new { hata = "Bu dönem ve kanalda birden fazla eski gelir kaydı var. Bütün kayıtlar tutarlarıyla korunur; bu eski grup salt okunurdur. Düzeltmek için grubu silip dönem toplamını yeniden girebilirsiniz." });
             // Tek SQL ifadesi: eşzamanlı ilk girişler çift gelir kaydı üretemez. Ham SQL SaveChanges kancasından geçmez: denetim
             // olayı açıkça ve upsert'le aynı (ertelenmiş) transaction'da yazılır; yazma kilidini autocommit'teki gibi upsert alır.
             // contract-6: sürüm de burada artar. Yeni satır 1 ile eklenir: satırı görmeden (0) kaydeden istemci, arada eklenmiş satırın
@@ -77,22 +77,32 @@ public static class GelenEndpoints
 
     /// <summary>Kanal geliri silme (docs/specs/2026-11-30-kanal-geliri-silme.md): yanlış girilen dönem geliri gerekçeyle silinir; kasa ve
     /// kanal etkisi satırdan türediği için onunla kalkar. Denetim bağlamı silinen satırı gerekçeyle yazar; kilitli dönemdeki gelir ay
-    /// kilidinde (AyKilidiKurallari) reddedilir. Eski yinelenen grubun satırları veritabanında salt okunurdur (TR_Gelenler_EskiGrup_*)
-    /// ve açık iletiyle reddedilir. Hesap hareketine bağlı gelir burada silinmez (tutarı da burada değiştirilemiyor).</summary>
+    /// kilidinde (AyKilidiKurallari) reddedilir. Eski yinelenen grubun satırı yalnız grubun bütün satırlarıyla birlikte silinir: istemci
+    /// gördüğü grubun kimliklerini gönderir (<see cref="GelenSilYaz.EskiGrup"/>), grup TR_Gelenler_EskiGrup_Insert tanımıyla (aynı dönem,
+    /// aynı ad NOCASE ya da aynı kanal kimliği) bulunur ve birebir aynı değilse 409. Hesap hareketine bağlı gelir burada silinmez (tutarı
+    /// da burada değiştirilemiyor).</summary>
     private static IResult GelirSil(KasaDbContext db, int id, GelenSilYaz dto) => FinansTakipEndpoints.Safe(() => AlisEndpoints.Mutate(db, () =>
     {
         FinansTakipEndpoints.Require(!string.IsNullOrWhiteSpace(dto.Aciklama) && dto.Aciklama.Length <= 2000, "Silme nedenini yazın.");
         using var denetim = db.Denetle(dto.Aciklama.Trim(), dto.IstekId);
-        var ozet = FinansHesaplari.Ozet(new { id, dto.Aciklama });
+        var ozet = dto.EskiGrup is { } gorulen
+            ? FinansHesaplari.Ozet(new { id, dto.Aciklama, EskiGrup = gorulen.Order().ToArray() })
+            : FinansHesaplari.Ozet(new { id, dto.Aciklama });
         if (FinansHesaplari.Tekrar(db, dto.IstekId, "GelenSil", ozet, _ => Results.NoContent()) is { } tekrar)
             return tekrar;
         var gelir = db.Gelenler.SingleOrDefault(g => g.Id == id);
         FinansTakipEndpoints.Require(gelir is not null, "Gelir kaydı bulunamadı.", 404);
-        FinansTakipEndpoints.Require(!gelir!.EskiYinelenenGrup,
-            "Bu dönem ve kanalın eski yinelenen gelir kayıtları geçmiş tutarları korumak için silinemez.", 409);
+        var silinecek = gelir!.EskiYinelenenGrup
+            ? db.Gelenler.Where(g => g.EskiYinelenenGrup && g.DonemStart == gelir.DonemStart
+                && (EF.Functions.Collate(g.Kanal, "NOCASE") == gelir.Kanal || (g.KanalId != null && g.KanalId == gelir.KanalId))).ToList()
+            : [gelir];
+        FinansTakipEndpoints.Require(!gelir.EskiYinelenenGrup
+            || dto.EskiGrup is { } grup && grup.Order().SequenceEqual(silinecek.Select(g => g.Id).Order()),
+            "Bu dönem ve kanalın eski gelir kayıtları değişmiş. Listeyi yenileyip tekrar deneyin.", 409);
         FinansTakipEndpoints.Require(dto.Surum == gelir.Surum, CekirdekSurum.GelenIletisi, 409);
-        FinansTakipEndpoints.Require(!db.HesapHareketler.Any(h => h.GelenId == id), "Hesap hareketine bağlı gelir buradan silinemez.", 409);
-        db.Gelenler.Remove(gelir);
+        var kimlikler = silinecek.Select(g => (int?)g.Id).ToList();
+        FinansTakipEndpoints.Require(!db.HesapHareketler.Any(h => kimlikler.Contains(h.GelenId)), "Hesap hareketine bağlı gelir buradan silinemez.", 409);
+        db.Gelenler.RemoveRange(silinecek);
         FinansHesaplari.IstekKaydet(db, dto.IstekId, "GelenSil", ozet, id);
         db.SaveChanges();
         return Results.NoContent();

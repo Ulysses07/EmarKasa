@@ -71,5 +71,6 @@ public record IslemYaz(DateOnly Tarih, string Cari, decimal TutarTl, string Kana
 public record GelenYaz(DateOnly DonemStart, string Kanal, decimal TutarTl, int Surum = 0, int? Id = null);
 /// <summary>Kanal geliri silme (docs/specs/2026-11-30-kanal-geliri-silme.md): <paramref name="Surum"/> satırın sürümü, <paramref name="Aciklama"/>
 /// zorunlu gerekçe.</summary>
-public record GelenSilYaz(Guid IstekId, int Surum, string Aciklama);
+/// <param name="EskiGrup">Eski yinelenen grubun silinmesinde görülen bütün satır kimlikleri (grup bütün olarak silinir); normal satırda null.</param>
+public record GelenSilYaz(Guid IstekId, int Surum, string Aciklama, IReadOnlyList<int>? EskiGrup = null);
 public record AyarYaz(DateOnly TakipBaslangic, decimal KasaAcilisDevri, int Surum = 0);
