@@ -671,7 +671,18 @@ public class FinansTakipTests
         public KartGecisYaz? KartGecis; public KrediGecisYaz? KrediGecis; public KrediTakipYaz? KrediKayit; public KrediTaksitYaz? Taksit; public KrediKapatYaz? Kapatma; public KartHarcamaYaz? Harcama;
         public int KartKayitSayisi, EkstreKayitSayisi, KartGecisOnizlemeSayisi;
         public (int? Id, KartTakipYaz Govde)? KartKayit;
-        public Task<IReadOnlyList<KartTakipDto>> TakipKartlarAsync() => KartlarYaniti ?? Task.FromResult<IReadOnlyList<KartTakipDto>>(new[] { Kart });
+        public IReadOnlyList<KartTakipDto>? KartListesi;
+        public Task<IReadOnlyList<KartTakipDto>> TakipKartlarAsync() => KartlarYaniti
+            ?? Task.FromResult<IReadOnlyList<KartTakipDto>>((KartListesi ?? new[] { Kart }).Where(k => !SilinenKartlar.Contains(k.Id)).ToList());
+        public List<(int Id, KartSilYaz Govde)> KartSilmeleri = new(); public Exception? KartSilmeHatasi; public HashSet<int> SilinenKartlar = new();
+        public Task TakipKartSilAsync(int id, KartSilYaz g)
+        {
+            KartSilmeleri.Add((id, g));
+            if (KartSilmeHatasi is { } hata)
+                return Task.FromException(hata);
+            SilinenKartlar.Add(id);
+            return Task.CompletedTask;
+        }
         /// <summary>Ayarlanırsa yeni kart kaydı (id null) bunu döner (yeni kimlikli kart); yoksa <see cref="Kart"/>.</summary>
         public KartTakipDto? YeniKartYaniti;
         public Task<KartTakipDto> TakipKartKaydetAsync(int? id, KartTakipYaz g) { KartKayitSayisi++; KartKayit = (id, g); return Task.FromResult(id is null && YeniKartYaniti is { } yeni ? yeni : Kart); }

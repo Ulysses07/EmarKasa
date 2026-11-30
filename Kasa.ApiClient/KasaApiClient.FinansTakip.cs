@@ -5,6 +5,7 @@ public sealed partial class KasaApiClient : IFinansTakipApi
     public Task<IReadOnlyList<KartTakipDto>> TakipKartlarAsync() => GetAsync<IReadOnlyList<KartTakipDto>>("api/takip/kartlar");
     public Task<KartTakipDto> TakipKartKaydetAsync(int? id, KartTakipYaz g) => GonderJsonAsync<KartTakipDto>(id is null ? HttpMethod.Post : HttpMethod.Put, id is null ? "api/takip/kartlar" : $"api/takip/kartlar/{id}", g);
     public Task<KartTakipDto> TakipKartDurumAsync(int id, TakipDurumYaz g) => GonderJsonAsync<KartTakipDto>(HttpMethod.Post, $"api/takip/kartlar/{id}/durum", g);
+    public Task TakipKartSilAsync(int id, KartSilYaz g) => GonderJsonAsync(HttpMethod.Delete, $"api/takip/kartlar/{id}", g);
     public Task<KartTakipDto> TakipHarcamaKaydetAsync(int id, KartHarcamaYaz g) => GonderJsonAsync<KartTakipDto>(HttpMethod.Post, $"api/takip/kartlar/{id}/harcamalar", g);
     public Task<KartTakipDto> TakipHarcamaIptalAsync(int id, int harcamaId, TakipIptalYaz g) => GonderJsonAsync<KartTakipDto>(HttpMethod.Post, $"api/takip/kartlar/{id}/harcamalar/{harcamaId}/iptal", g);
     public Task<KartTakipDto> TakipEkstreKaydetAsync(int id, int ekstreId, KartEkstreYaz g) => GonderJsonAsync<KartTakipDto>(HttpMethod.Put, $"api/takip/kartlar/{id}/ekstreler/{ekstreId}", g);

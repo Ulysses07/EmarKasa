@@ -37,7 +37,7 @@ public static partial class FinansTakipEndpoints
             db.TakipKartlar.Add(new() { KrediKartiId = card.Id, Baslangic = dto.AcilisTarihi });
             db.SaveChanges();
             if (dto.AcilisBorc != 0)
-                HarcamaEkle(db, card, new() { KrediKartiId = card.Id, Tarih = dto.AcilisTarihi, Aciklama = "Açılış borcu", Tutar = dto.AcilisBorc, DagilimJson = Json(dto.AcilisDagilimlari) });
+                HarcamaEkle(db, card, new() { KrediKartiId = card.Id, Tarih = dto.AcilisTarihi, Aciklama = AcilisBorcuAciklamasi, Tutar = dto.AcilisBorc, DagilimJson = Json(dto.AcilisDagilimlari) });
             return card.Id;
         })).RequireAuthorization("Editor");
         api.MapPut("/kartlar/{id:int}", (int id, KartTakipYaz dto, KasaDbContext db) => Change(db, true, id, dto.Surum, dto.IstekId, "KartDuzelt", dto, () =>
@@ -106,6 +106,8 @@ public static partial class FinansTakipEndpoints
             KartGecisiYaz(db, id, dto.Baslangic, dto.KalanBorc, dto.KasadaOncedenSayilanTutar, dto.Dagilimlar, dto.Aciklama);
             return id;
         }, gerekce: dto.Aciklama)).RequireAuthorization("Editor");
+        api.MapDelete("/kartlar/{id:int}", (int id, [Microsoft.AspNetCore.Mvc.FromBody] KartSilYaz dto, KasaDbContext db) => KartSil(db, id, dto))
+            .RequireAuthorization("Editor");
 
         MapLoans(api);
         MapCekEndpoints(api);
@@ -445,6 +447,110 @@ public static partial class FinansTakipEndpoints
         db.SaveChanges();
         return Results.NoContent();
     }));
+
+    /// <summary>Yeni kartla birlikte girilen açılış borcu harcamasının açıklaması (POST /kartlar).</summary>
+    internal const string AcilisBorcuAciklamasi = "Açılış borcu";
+
+    /// <summary>Kredi kartı silme (docs/specs/2026-11-30-kredi-karti-silme.md): yanlış girilen takipteki kart gerekçeyle silinir. Kart,
+    /// takip kaydı, açılış borcu, ekstreler ve iptal edilmiş hareketler (taksitleri, iade hesapları, avans dağıtımları) kalkar; karta
+    /// ait bildirimler iptal olur. Etkin kaydı ya da kullanıcının kaldıramadığı bağı olan kart silinmez (<see cref="KartSilmeEngeli"/>).
+    /// Kartın kasa etkisi yalnız iptal edilmemiş ödemelerden doğar: engel denetiminden geçen kartın silinmesi kasayı değiştirmez.
+    /// Denetim bağlamı silinen her satırı gerekçeyle yazar; takip başlangıcı kilitli döneme düşen kart ay kilidinde (AyKilidiKurallari)
+    /// reddedilir. Takipte olmayan eski kart bu uçtan silinmez (eski kart ucu kendi kurallarıyla durur).</summary>
+    private static IResult KartSil(KasaDbContext db, int id, KartSilYaz dto) => Safe(() => AlisEndpoints.Mutate(db, () =>
+    {
+        Require(!string.IsNullOrWhiteSpace(dto.Aciklama) && dto.Aciklama.Length <= 2000, "Silme nedenini yazın.");
+        using var denetim = db.Denetle(dto.Aciklama.Trim(), dto.IstekId);
+        var ozet = FinansHesaplari.Ozet(new { id, dto.Aciklama });
+        if (FinansHesaplari.Tekrar(db, dto.IstekId, "KartSil", ozet, _ => Results.NoContent()) is { } tekrar)
+            return tekrar;
+        var kart = db.KrediKartlari.SingleOrDefault(k => k.Id == id);
+        Require(kart is not null, "Kart bulunamadı.", 404);
+        var takip = db.TakipKartlar.SingleOrDefault(t => t.KrediKartiId == id);
+        Require(dto.Surum == (takip?.Surum ?? 0), "Kayıt değişmiş. Yenileyip tekrar deneyin.", 409);
+        Require(takip is not null, "Bu kart yeni takipte değil; eski kartlar bu ekrandan silinmez.", 409);
+        var harcamalar = db.TakipHarcamalar.Where(h => h.KrediKartiId == id).ToList();
+        var odemeler = db.TakipKartOdemeler.Where(p => p.KrediKartiId == id).ToList();
+        if (KartSilmeEngeli(db, takip, harcamalar, odemeler) is { } engel)
+            Require(false, engel, 409);
+        var harcamaIds = harcamalar.Select(h => h.Id).ToArray();
+        var odemeIds = odemeler.Select(p => p.Id).ToArray();
+        db.TakipAvansTahsisleri.RemoveRange(db.TakipAvansTahsisleri.Where(t => odemeIds.Contains(t.OdemeId) || odemeIds.Contains(t.KaynakOdemeId)).ToList());
+        db.TakipIadeHesaplari.RemoveRange(db.TakipIadeHesaplari.Where(x => harcamaIds.Contains(x.HarcamaId)).ToList());
+        db.TakipKartTaksitler.RemoveRange(db.TakipKartTaksitler.Where(t => harcamaIds.Contains(t.HarcamaId)).ToList());
+        db.TakipHarcamalar.RemoveRange(harcamalar);
+        db.TakipKartOdemeler.RemoveRange(odemeler);
+        db.TakipEkstreler.RemoveRange(db.TakipEkstreler.Where(e => e.KrediKartiId == id).ToList());
+        db.TakipKartlar.Remove(takip);
+        // Bildirimin Tur'u olay türüdür ("Kesim", "SonOdeme", "Hata"); kartla bağı hedefidir. Günlük yenileme yalnız bugünü
+        // uzlaştırdığından önceki günlerin bildirimleri de burada iptal edilir.
+        var hedef = Servisler.BildirimTakvimi.KartHedefi(id);
+        foreach (var bildirim in db.Set<BildirimEntity>().Where(b => b.Hedef == hedef && !b.Iptal).ToList())
+            bildirim.Iptal = true;
+        db.KrediKartlari.Remove(kart!);
+        FinansHesaplari.IstekKaydet(db, dto.IstekId, "KartSil", ozet, id);
+        db.SaveChanges();
+        return Results.NoContent();
+    }));
+
+    /// <summary>Kartın silinmesini engelleyen neden (409 iletisi); engel yoksa null. Önce kullanıcının kaldıramadığı bağlar (sahibinin
+    /// kararı: eski sürüm kart ödemesi, takip başlangıcından önceki eski gider, PDF İçe Aktarma belgesi ya da satırı; iptal edilmiş
+    /// satır da belgede kalır), sonra önce kaldırılması gereken etkin kayıtlar tek iletide, yapılacak sırayla: ödeme, kartla alış
+    /// ödemesi, kartla girilen gider, eski borç devri, kart hareketi (iade ve faiz/masraf dahil). Açılış borcu kartındır, engel
+    /// değildir: ödenmedikçe kasa etkisi yoktur, ödemesi engeldir. Kilitli avans dağıtımı ayrıca sayılmaz: avansı yatıran ödeme iptal
+    /// edilince birlikte iptal olur.</summary>
+    private static string? KartSilmeEngeli(KasaDbContext db, TakipKartEntity takip, IReadOnlyList<TakipHarcamaEntity> harcamalar, IReadOnlyList<TakipKartOdemeEntity> odemeler)
+    {
+        var id = takip.KrediKartiId;
+        if (db.KartOdemeler.Any(o => o.KrediKartiId == id))
+            return "Bu kartın eski sürümden kalan ödeme kayıtları var; silinemez. Kartı yeni kullanıma kapatın.";
+        var bagliGiderler = harcamalar.Where(h => h.IslemId is not null).Select(h => h.IslemId!.Value).ToArray();
+        var giderler = db.Islemler.AsNoTracking().Where(i => i.KrediKartiId == id || bagliGiderler.Contains(i.Id)).Select(i => new { i.Id, i.Tarih }).ToList();
+        if (giderler.Any(i => i.Tarih < takip.Baslangic))
+            return "Bu kartın takip başlangıcından önceki eski giderleri var; geçmiş kasa etkisi korunduğundan kart silinemez. Kartı yeni kullanıma kapatın.";
+        var harcamaIds = harcamalar.Select(h => h.Id).ToArray();
+        var odemeIds = odemeler.Select(p => p.Id).ToArray();
+        var taksitIds = db.TakipKartTaksitler.Where(t => harcamaIds.Contains(t.HarcamaId)).Select(t => t.Id).ToArray();
+        if (db.EkstreBelgeler.Any(b => b.KartId == id) || db.EkstreKayitlar.Any(k => k.KrediKartiId == id
+                || k.KartHarcamaId != null && harcamaIds.Contains(k.KartHarcamaId.Value) || k.KartOdemeId != null && odemeIds.Contains(k.KartOdemeId.Value)
+                || k.EslesmeId != null && (k.EslesmeTuru == EslesmeTurleri.KartHarcama && harcamaIds.Contains(k.EslesmeId.Value)
+                    || k.EslesmeTuru == EslesmeTurleri.KartTaksidi && taksitIds.Contains(k.EslesmeId.Value)
+                    || k.EslesmeTuru == EslesmeTurleri.KartOdeme && odemeIds.Contains(k.EslesmeId.Value))))
+            return "Bu karta PDF İçe Aktarma'dan ekstre belgesi ya da satırı bağlı; ekstre geçmişi korunduğundan kart silinemez. Yanlış satırları PDF İçe Aktarma bölümünden iptal edip kartı yeni kullanıma kapatın.";
+        var yapilacaklar = new List<string>();
+        var dagitimKaynaklari = db.TakipAvansTahsisleri.Where(t => odemeIds.Contains(t.OdemeId)).ToDictionary(t => t.OdemeId, t => t.KaynakOdemeId);
+        var etkinOdemeler = odemeler.Where(p => !p.Iptal).Select(p => p.Id).ToHashSet();
+        var odemeSayisi = etkinOdemeler.Count(p => !(dagitimKaynaklari.TryGetValue(p, out var kaynak) && etkinOdemeler.Contains(kaynak)));
+        if (odemeSayisi > 0)
+            yapilacaklar.Add($"{odemeSayisi} ödemeyi Ödemeler sekmesinden gerekçeyle iptal edin");
+        var giderIds = giderler.Select(i => i.Id).ToArray();
+        var alisOdemeleri = db.AlisOdemeler.Where(o => giderIds.Contains(o.IslemId)).Select(o => new { o.IslemId, o.AlisId }).ToList();
+        if (alisOdemeleri.Count > 0)
+            yapilacaklar.Add($"{alisOdemeleri.Count} alış ödemesini (Alış {Kimlikler(alisOdemeleri.Select(o => o.AlisId))}) Alışlar ekranından iptal edin");
+        var kartGiderleri = giderIds.Except(alisOdemeleri.Select(o => o.IslemId)).ToList();
+        if (kartGiderleri.Count > 0)
+            yapilacaklar.Add($"{kartGiderleri.Count} gideri (Gider {Kimlikler(kartGiderleri)}) İşlemler ekranından silin");
+        // Gidere bağlı harcama (IslemId) gideriyle birlikte kalkar; yukarıda gider olarak sayıldı.
+        int? acilisId = null;
+        if (!takip.EskiKayit && harcamalar.MinBy(h => h.Id) is { } ilk && AcilisBorcuMu(takip, ilk))
+            acilisId = ilk.Id;
+        var etkin = harcamalar.Where(h => !h.Iptal && h.IslemId is null && h.Id != acilisId).ToList();
+        if (etkin.Any(DevirMi))
+            yapilacaklar.Add("eski borç devrini Kartı düzenle bölümünden kalan borcu 0 yazarak düzeltin");
+        var hareketSayisi = etkin.Count(h => !DevirMi(h));
+        if (hareketSayisi > 0)
+            yapilacaklar.Add($"{hareketSayisi} kart hareketini Harcamalar sekmesinden gerekçeyle iptal edin");
+        return yapilacaklar.Count == 0 ? null : "Kart silinemez; önce " + string.Join("; ", yapilacaklar) + ".";
+
+        static bool AcilisBorcuMu(TakipKartEntity takip, TakipHarcamaEntity h) => h.Aciklama == AcilisBorcuAciklamasi && h.Tarih == takip.Baslangic
+            && h.IslemId is null && h.KaynakHarcamaId is null && h.KasadaOncedenSayilanTutar == 0;
+        static bool DevirMi(TakipHarcamaEntity h) => h.Aciklama == KartGecisHesabi.DevirAciklamasi && h.KaynakHarcamaId is null && h.IslemId is null;
+        static string Kimlikler(IEnumerable<int> ids)
+        {
+            var liste = ids.Distinct().Order().ToList();
+            return string.Join(", ", liste.Take(5).Select(i => $"#{i}")) + (liste.Count > 5 ? ", …" : "");
+        }
+    }
     private static TakipGecisDto CardPreview(KasaDbContext db, int id, KartGecisYaz d)
     {
         Require(db.KrediKartlari.Any(k => k.Id == id), "Kart bulunamadı.", 404);

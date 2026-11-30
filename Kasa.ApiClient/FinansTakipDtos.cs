@@ -9,6 +9,9 @@ public record KartHarcamaYaz(Guid IstekId, int Surum, DateOnly Tarih, string Aci
 public record KartEkstreYaz(Guid IstekId, int Surum, DateOnly SonOdemeTarihi, decimal? AsgariOdeme, string Aciklama);
 public record KartTakipOdemeYaz(Guid IstekId, int Surum, DateOnly Tarih, decimal Tutar, int? EkstreId, string? Not);
 public record KartGecisYaz(Guid IstekId, int Surum, DateOnly Baslangic, decimal KalanBorc, decimal KasadaOncedenSayilanTutar, IReadOnlyList<KanalPayYaz> Dagilimlar, string Aciklama, bool Onay);
+/// <summary>Kredi kartı silme (docs/specs/2026-11-30-kredi-karti-silme.md): <paramref name="Surum"/> kartın takip kaydının sürümü,
+/// <paramref name="Aciklama"/> zorunlu gerekçe.</summary>
+public record KartSilYaz(Guid IstekId, int Surum, string Aciklama);
 public record KartTakipDto(int Id, int Surum, string Ad, bool YeniTakip, bool Aktif, DateOnly? TakipBaslangic, int KesimGunu, int SonOdemeGunu, decimal Limit, decimal Borc, decimal EkstreBorc, IReadOnlyList<KartEkstreDto> Ekstreler, IReadOnlyList<KartHarcamaDto> Harcamalar, IReadOnlyList<KartTakipOdemeDto> Odemeler, IReadOnlyList<TakipKanalPayi>? KanalKartBorclari = null, KartGecisDto? Gecis = null);
 /// <summary>Eski kayıttan geçirilmiş kartın denetim izi ve ilk sürüm kalıntısı (Kural: "EtkiTarihi" ilk sürüm, "IslemTarihi").</summary>
 public record KartGecisDto(string Kural, string? Aciklama, KartGecisKaydi? Onizleme, decimal RaporDisiEskiDusumTutari = 0,
@@ -66,6 +69,9 @@ public interface IFinansTakipApi
     Task<IReadOnlyList<KartTakipDto>> TakipKartlarAsync();
     Task<KartTakipDto> TakipKartKaydetAsync(int? id, KartTakipYaz g);
     Task<KartTakipDto> TakipKartDurumAsync(int id, TakipDurumYaz g);
+    /// <summary>Takipteki kartı, açılış borcunu, ekstrelerini ve iptal edilmiş hareketlerini siler (yanıt 204; etkin hareket, eski
+    /// kayıt ya da ekstre aktarım geçmişi varsa ya da takip başlangıcı kilitli aydaysa 409).</summary>
+    Task TakipKartSilAsync(int id, KartSilYaz g);
     Task<KartTakipDto> TakipHarcamaKaydetAsync(int id, KartHarcamaYaz g);
     Task<KartTakipDto> TakipHarcamaIptalAsync(int id, int harcamaId, TakipIptalYaz g);
     Task<KartTakipDto> TakipEkstreKaydetAsync(int id, int ekstreId, KartEkstreYaz g);
