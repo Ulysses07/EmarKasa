@@ -5,7 +5,9 @@ namespace Kasa.Api;
 public record LoginDto(string? Kullanici, string Sifre);
 /// <param name="Surum">contract-6: istemcinin gördüğü satırın sürümü (satır yoksa 0). Uyuşmazsa 409; eski istemci göndermez (null),
 /// denetlenmez ve son yazan kazanır, sürüm yine artar.</param>
-public record GelenUpsertDto(DateOnly DonemStart, string Kanal, decimal TutarTl, int? Surum = null);
+/// <param name="Id">İstemcinin gördüğü satırın kimliği (satır yoksa null). Verilirse yalnız o satır güncellenir: satır silinip aynı dönem ve
+/// kanala yeniden girildiyse (sürüm yine 1'den başlar) eski form yeni satırın üzerine yazamaz, 409 alır. Eski istemci göndermez.</param>
+public record GelenUpsertDto(DateOnly DonemStart, string Kanal, decimal TutarTl, int? Surum = null, int? Id = null);
 /// <summary>Kanal geliri silme (docs/specs/2026-11-30-kanal-geliri-silme.md): <paramref name="Surum"/> satırın sürümü, <paramref name="Aciklama"/>
 /// zorunlu gerekçe (denetim kaydına yazılır).</summary>
 public record GelenSilYaz(Guid IstekId, int Surum, string Aciklama);

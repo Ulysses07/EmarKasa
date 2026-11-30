@@ -67,7 +67,8 @@ public record KanalYaz(string Ad, bool Aktif, int Sira, decimal AcilisDevri, int
 /// <param name="IlkKesimTarihi">Yalnız oluşturmada, isteğe bağlı ilk taksidin ekstre kesimi.</param>
 public record IslemYaz(DateOnly Tarih, string Cari, decimal TutarTl, string Kanal, GiderTipi Tip, string? Not, int? KrediKartiId = null, Guid? IstekId = null,
     int? TaksitSayisi = null, DateOnly? IlkKesimTarihi = null, int Surum = 0);
-public record GelenYaz(DateOnly DonemStart, string Kanal, decimal TutarTl, int Surum = 0);
+/// <param name="Id">Görülen satırın kimliği (satır yoksa null): silinip yeniden girilen satırın üzerine eski form yazamaz.</param>
+public record GelenYaz(DateOnly DonemStart, string Kanal, decimal TutarTl, int Surum = 0, int? Id = null);
 /// <summary>Kanal geliri silme (docs/specs/2026-11-30-kanal-geliri-silme.md): <paramref name="Surum"/> satırın sürümü, <paramref name="Aciklama"/>
 /// zorunlu gerekçe.</summary>
 public record GelenSilYaz(Guid IstekId, int Surum, string Aciklama);

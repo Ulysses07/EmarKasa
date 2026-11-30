@@ -198,7 +198,7 @@ public partial class IslemlerViewModel
         var kanal = GelenKanal;
         GelenDto sonuc;
         try
-        { sonuc = await _api.GelenKaydetAsync(new GelenYaz(donem.Start, kanal, yeni, secim.Surum)); }
+        { sonuc = await _api.GelenKaydetAsync(new GelenYaz(donem.Start, kanal, yeni, secim.Surum, secim.Id)); }
         // contract-6: dönem ve kanalın geliri arada başka oturumda değiştiyse (ya da eklendiyse) 409: ileti gösterilir, dönemin güncel
         // toplamı yeniden yüklenip forma dolar; kullanıcı onu görerek yeniden kaydeder.
         catch (KasaApiException e) when (e.DurumKodu == HttpStatusCode.Conflict)

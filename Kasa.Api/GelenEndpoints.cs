@@ -40,17 +40,20 @@ public static class GelenEndpoints
             // üzerine yazamaz. Sürüm gönderilmediyse (eski istemci) koşul yoktur; son yazan kazanır.
             // Satırı sürümüyle gören istemci (Surum > 0) satır yoksa eklemez: arada başka oturum satırı sildiyse (DELETE /api/gelenler/{id})
             // eski form geliri sessizce yeniden oluşturmaz, 409 alır. Satır varsa ekleme denemesi çakışıp sürüm koşullu güncellemeye döner.
+            // Gördüğü satırın kimliğini (Id) gönderen istemci yalnız o satırı günceller: silinip yeniden girilen satırın sürümü yine 1'den
+            // başladığı için yalnız sürüm yetmez.
             var onceki = db.Gelenler.AsNoTracking().SingleOrDefault(g => g.DonemStart == dto.DonemStart && g.KanalId == kanal!.Id && !g.EskiYinelenenGrup);
             using var transaction = KancaDisiOlaylar.ErteliTransaction(db);
             var affected = db.Database.ExecuteSqlInterpolated($"""
                 INSERT INTO "Gelenler" ("DonemStart", "Kanal", "KanalId", "TutarTl", "Surum")
                 SELECT {dto.DonemStart}, {kanal!.Ad}, {kanal.Id}, {dto.TutarTl}, 1
-                WHERE {dto.Surum} IS NULL OR {dto.Surum} = 0
+                WHERE ({dto.Surum} IS NULL OR {dto.Surum} = 0) AND {dto.Id} IS NULL
                    OR EXISTS (SELECT 1 FROM "Gelenler" v WHERE v."DonemStart" = {dto.DonemStart} AND v."KanalId" = {kanal.Id} AND v."EskiYinelenenGrup" = 0)
                 ON CONFLICT ("DonemStart", "KanalId") WHERE "EskiYinelenenGrup" = 0
                 DO UPDATE SET "TutarTl" = excluded."TutarTl", "Kanal" = excluded."Kanal", "Surum" = "Gelenler"."Surum" + 1
                 WHERE NOT EXISTS (SELECT 1 FROM "HesapHareketler" h WHERE h."GelenId" = "Gelenler"."Id")
                   AND ({dto.Surum} IS NULL OR "Gelenler"."Surum" = {dto.Surum})
+                  AND ({dto.Id} IS NULL OR "Gelenler"."Id" = {dto.Id})
                 """);
             var e = db.Gelenler.AsNoTracking().SingleOrDefault(g => g.DonemStart == dto.DonemStart && g.KanalId == kanal.Id);
             if (e is null)

@@ -78,6 +78,31 @@ public class KanalGeliriSilmeTests
         Assert.Equal(kasa + 7_000m, (await Panel(c)).GuncelKasa);
     }
 
+    /// <summary>Silinip yeniden girilen gelirin sürümü yine 1'den başlar; eski formu açık kalan istemci gördüğü satırın kimliğini gönderdiği
+    /// için yeni satırın üzerine yazamaz (409). Kimlik göndermeyen eski istemci önceki gibi yalnız sürümle denetlenir.</summary>
+    [Fact]
+    public async Task Silinip_yeniden_girilen_gelirin_ustune_eski_form_yazamaz()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var (eskiId, eskiSurum) = await Gelir(c, Month, tutar: 5_000m);
+        Assert.Equal(HttpStatusCode.NoContent, (await Sil(c, eskiId, new GelenSilYaz(Guid.NewGuid(), eskiSurum, "Yanlış giriş"))).Durum);
+        var (yeniId, yeniSurum) = await Gelir(c, Month, tutar: 6_000m);
+        Assert.Equal(eskiSurum, yeniSurum);
+        Assert.NotEqual(eskiId, yeniId);
+        var kasa = (await Panel(c)).GuncelKasa;
+
+        var r = await c.PutAsJsonAsync("/api/gelenler", new { donemStart = Month, kanal = "MEZAT", tutarTl = 9_000m, surum = eskiSurum, id = eskiId },
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+        Assert.Equal(kasa, (await Panel(c)).GuncelKasa);
+
+        r = await c.PutAsJsonAsync("/api/gelenler", new { donemStart = Month, kanal = "MEZAT", tutarTl = 9_000m, surum = yeniSurum, id = yeniId },
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        Assert.Equal(kasa + 3_000m, (await Panel(c)).GuncelKasa);
+    }
+
     [Fact]
     public async Task Ayni_istek_204_farkli_icerik_409_eski_surum_409_yok_404_gerekcesiz_400()
     {

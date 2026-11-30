@@ -16,6 +16,8 @@ Sahibinin kararı: girilen her kayıt geri alınabilmeli ya da silinebilmeli. Ka
 - Kasa ve kanal etkisi satırdan türediği için onunla kalkar. Kilitli dönemdeki gelir ay kilidinde (AyKilidiKurallari) 409 ile reddedilir.
 - Kayıt (`PUT /api/gelenler`) silinen satırı geri getirmez: satırı sürümüyle (Surum > 0) gören istemci, satır arada silindiyse
   eklemez, 409 alır; satır olmadığını bilen kayıt (sürüm 0) yeni gelir girer.
+  İstemci gördüğü satırın kimliğini de gönderir (`GelenYaz.Id`): silinip aynı dönem ve kanala yeniden girilen satırın sürümü yine 1'den
+  başladığı için yalnız sürüm yetmez; eski form yeni satırın üzerine yazamaz (409). Kimlik göndermeyen eski istemci yalnız sürümle denetlenir.
 - Hesap hareketine bağlı gelir silinmez (409 "Hesap hareketine bağlı gelir buradan silinemez."); tutarı da burada değiştirilemiyor.
 - Eski yinelenen gelir grubunun satırları silinmez (409): veritabanı tetikleyicileri (TR_Gelenler_EskiGrup_*) bu satırları geçmiş
   tutarları korumak için salt okunur tutar. Bu korumayı kaldırmak göç gerektiren ayrı bir karardır; sahibine soruldu.

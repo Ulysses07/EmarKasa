@@ -63,12 +63,12 @@ public class CekirdekSurumVmTests
         vm.SecGelenKanalCommand.Execute(vm.GelenKanallari.First(c => c.Ad == "MEZAT"));
         vm.GelenTutar = 5500m;
         await vm.GelenKaydetCommand.ExecuteAsync(null);
-        Assert.Equal((5500m, 6), (api.SonGelen!.TutarTl, api.SonGelen.Surum));
+        Assert.Equal((5500m, 6, (int?)5), (api.SonGelen!.TutarTl, api.SonGelen.Surum, api.SonGelen.Id));
 
         vm.SecGelenKanalCommand.Execute(vm.GelenKanallari.First(c => c.Ad == "PERAKENDE"));
         vm.GelenTutar = 700m;
         await vm.GelenKaydetCommand.ExecuteAsync(null);
-        Assert.Equal((700m, 0), (api.SonGelen!.TutarTl, api.SonGelen.Surum));
+        Assert.Equal((700m, 0, (int?)null), (api.SonGelen!.TutarTl, api.SonGelen.Surum, api.SonGelen.Id));
     }
 
     [Fact]
