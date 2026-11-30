@@ -22,7 +22,7 @@ public partial class KartTakipViewModel(IFinansTakipApi api, IKasaApi finans, Au
     public BenzerKayitKontrolu OdemeBenzerlik { get; } = new(benzerlikApi ?? finans as IBenzerKayitApi);
     private readonly TekrarAnahtari _kayit = new();
     // Kart başına: başka karta geçiş, bir kartın yanıtı belirsiz kalan isteğinin anahtarını ezmez (KartFormlariniTemizle).
-    private readonly KayitBasinaTekrarAnahtari _harcama = new(), _odeme = new(), _ekstre = new(), _iptal = new(), _durum = new(), _gecis = new(), _devirDuzelt = new();
+    private readonly KayitBasinaTekrarAnahtari _harcama = new(), _odeme = new(), _ekstre = new(), _iptal = new(), _durum = new(), _gecis = new(), _devirDuzelt = new(), _sil = new();
     private readonly OnizlemeOnay<KartTakipOdemeYaz, KartOdemeOnizlemeDto> _odemeOnizlemesi = new();
     private readonly OnizlemeOnay<KartGecisYaz, TakipGecisDto> _gecisOnizlemesi = new();
     private bool _gecisPaylariIzleniyor;
@@ -538,6 +538,33 @@ public partial class KartTakipViewModel(IFinansTakipApi api, IKasaApi finans, Au
         if (Uygula(await api.TakipKartDurumAsync(Secili.Id, g), n))
         { _durum.Temizle(Secili.Id); FormuKapat(KartFormu.KartBilgisi); Mesaj = "Kartın kullanım durumu değiştirildi; geçmiş korundu."; }
     });
+    /// <summary>Onay penceresinde adı geçen takipteki kartı siler (docs/specs/2026-11-30-kredi-karti-silme.md): kart, açılış borcu,
+    /// ekstreleri ve iptal edilmiş hareketleri kalkar, gerekçe denetim kaydına yazılır. <paramref name="kart"/> pencere açılmadan
+    /// yakalanır; pencere açıkken seçim değiştiyse (bildirim başka kartı açtı) silinmez. Sunucu reddederse (etkin hareket, kilitli ay,
+    /// sürüm) kart kalır ve ileti ne yapılacağını söyler; yeniden deneme aynı istek kimliğini kullanır.</summary>
+    public Task SilAsync(KartTakipDto kart, string gerekce, int onayOturumu) => YurutAsync(KartFormu.KartBilgisi, async n =>
+    {
+        if (!EditorMu || !Gecerli(onayOturumu))
+            return;
+        if (Secili?.Id != kart.Id)
+        { Hata = "Seçili kart değişti. Silmek istediğiniz kartı yeniden seçip tekrar deneyin."; return; }
+        if (!kart.YeniTakip)
+        { Hata = "Bu kart yeni takipte değil; eski kartlar bu ekrandan silinmez."; return; }
+        if (string.IsNullOrWhiteSpace(gerekce))
+        { Hata = "Silme nedenini yazın."; return; }
+        var g = new KartSilYaz(Guid.Empty, kart.Surum, gerekce.Trim());
+        g = g with { IstekId = _sil.Al(kart.Id, new { kart.Id, g }) };
+        await api.TakipKartSilAsync(kart.Id, g);
+        if (!Gecerli(n))
+            return;
+        _sil.Temizle(kart.Id);
+        if (Kartlar.FirstOrDefault(k => k.Veri.Id == kart.Id) is { } satir)
+            Kartlar.Remove(satir);
+        // Seçim kalkınca açık form kapanır ve önceki ileti silinir (OnSeciliChanged); ileti ondan sonra yazılır.
+        if (Secili?.Id == kart.Id)
+            Yeni();
+        Mesaj = "Kart silindi.";
+    });
     private KartGecisYaz GecisGovde()
     {
         ParaAyristirici.Dogrula(GecisKalanBorc, OncedenSayilan);
@@ -633,7 +660,7 @@ public partial class KartTakipViewModel(IFinansTakipApi api, IKasaApi finans, Au
         HarcamaTutari = OdemeTutari = OncedenSayilan = GecisKalanBorc = 0;
         _oncedenSayilanElle = false;
         _kayit.Temizle();
-        foreach (var key in new[] { _harcama, _odeme, _ekstre, _iptal, _durum, _gecis, _devirDuzelt })
+        foreach (var key in new[] { _harcama, _odeme, _ekstre, _iptal, _durum, _gecis, _devirDuzelt, _sil })
             key.Temizle();
     }
 }

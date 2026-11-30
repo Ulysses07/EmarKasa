@@ -253,12 +253,28 @@ public sealed class KartTakipPage : TakipSayfasi<KartTakipViewModel>, IQueryAttr
                 Metin(AcilisNotu), Paylar(vm.AcilisPaylari, () => vm.PayEkle(vm.AcilisPaylari)),
             },
         };
-        var durum = AltBolum("Kullanım durumu", Tikla("Durumu değiştir",
+        // Yanlış girilen takipteki kart silinir (docs/specs/2026-11-30-kredi-karti-silme.md): tek pencere hem uyarır hem gerekçe ister.
+        // Kart pencere açılmadan yakalanır: pencere açıkken bildirim başka kartı seçerse uyarıda adı geçmeyen kart silinmez.
+        var sil = Tehlikeli(new Button { Text = "Kartı sil" });
+        sil.Clicked += async (_, _) =>
+        {
+            if (vm.Secili is not { } kart)
+                return;
+            sil.IsEnabled = false;
+            try
+            {
+                await vm.GerekceyleAsync(() => DisplayPromptAsync("Kartı sil",
+                    $"{kart.Ad}: kart, açılış borcu, ekstreleri ve iptal edilmiş hareketleri silinecek. Bu işlem geri alınamaz. Silme nedenini yazın.",
+                    "Sil", "Vazgeç", maxLength: 1000), (gerekce, oturum) => vm.SilAsync(kart, gerekce, oturum));
+            }
+            finally { sil.IsEnabled = true; }
+        };
+        var durum = AltBolum("Kullanım durumu", DugmeSatiri(Tikla("Durumu değiştir",
             () => GerekceyleAsync("Kartın kullanım durumunu değiştir", (gerekce, _) =>
             {
                 vm.Gerekce = gerekce;
                 return vm.DurumDegistirAsync();
-            })));
+            })), Goster(sil, nameof(vm.YeniTakip))));
         var baslik = Bagli(nameof(vm.KartFormuBasligi));
         baslik.Style = (Style)Application.Current!.Resources["LblTakipKartBaslik"];
         var kaydet = Birincil(Dugme("Kartı kaydet", nameof(vm.KaydetCommand)));
