@@ -10,6 +10,7 @@ public sealed partial class KasaApiClient : IAlisApi
     public Task<AlisDto> AlisOnaylaAsync(int id, AlisDurumYaz g) => GonderJsonAsync<AlisDto>(HttpMethod.Post, $"api/alis/{id}/onayla", g);
     public Task<AlisDto> AlisIadeAsync(int id, AlisDurumYaz g) => GonderJsonAsync<AlisDto>(HttpMethod.Post, $"api/alis/{id}/iade", g);
     public Task<AlisDto> AlisOdemeKaydetAsync(int id, AlisOdemeYaz g) => GonderJsonAsync<AlisDto>(HttpMethod.Post, $"api/alis/{id}/odemeler", g);
+    public Task AlisSilAsync(int id, AlisSilYaz g) => GonderJsonAsync(HttpMethod.Delete, $"api/alis/{id}", g);
     /// <summary>Uç bir kez yok yanıtı verdiyse (eski sunucu) sonraki aramalar doğrudan eski gider listesine gider; uygulama
     /// yeniden başlatılınca yeniden denenir.</summary>
     private volatile bool _baglanabilirGiderUcuYok;

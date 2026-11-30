@@ -17,6 +17,7 @@ public partial class IslemlerViewModel
     private readonly SonIstekHatti _gelenHatti;   // son dönem yüklemesi kazanır
     private bool _gelenDonemAtaniyor;    // VM'nin kendi dönem ataması yükleme tetiklemez
     private bool _gelenSifirOnayi;       // kayıtlı toplamı 0'a indirmek ikinci basışta gider
+    private readonly TekrarAnahtari _gelenSil = new();
 
     /// <summary>Gelir formu dönem seçici kaynağı (yeniden eskiye). Filtre seçicisinden ayrıdır: filtre listesi
     /// yenilenirken Picker seçimi boşaltır, gelir formunun dönemi bundan etkilenmemeli.</summary>
@@ -39,6 +40,12 @@ public partial class IslemlerViewModel
     public decimal? GelenMevcutToplam => GelenSecim is { Sayi: > 0 } s ? s.Toplam : null;
     public bool GelenSaltOkunur => GelenSecim.SaltOkunur;
     public bool GelenKaydedilebilir => GelenDonem is not null && GelenKanal.Length > 0 && !GelenYukleniyor && !GelenYuklemeHatasi && !GelenSaltOkunur;
+
+    /// <summary>Silinebilecek dönem geliri (docs/specs/2026-11-30-kanal-geliri-silme.md): editörde, yüklenmiş, seçili dönem ve kanalın
+    /// tek normal satırı; satır yoksa ya da eski salt okunur gruptaysa null.</summary>
+    public GelenDto? GelenSilinecek => EditorMu && GelenKaydedilebilir
+        && GelirSecimi.Satirlar(_gelenler, _kanallar.FirstOrDefault(k => k.Ad == GelenKanal)) is [var tek] ? tek : null;
+    public bool GelenSilinebilir => GelenSilinecek is not null;
 
     /// <summary>Dönem listesini eşitler, seçili dönemi korur (yoksa bugünün dönemi) ve gelirlerini yükler.</summary>
     private Task GelenFormunuHazirlaAsync()
@@ -120,6 +127,8 @@ public partial class IslemlerViewModel
         OnPropertyChanged(nameof(GelenMevcutToplam));
         OnPropertyChanged(nameof(GelenSaltOkunur));
         OnPropertyChanged(nameof(GelenKaydedilebilir));
+        OnPropertyChanged(nameof(GelenSilinecek));
+        OnPropertyChanged(nameof(GelenSilinebilir));
     }
 
     partial void OnGelenDonemChanged(DonemDto? value)
@@ -189,7 +198,7 @@ public partial class IslemlerViewModel
         var kanal = GelenKanal;
         GelenDto sonuc;
         try
-        { sonuc = await _api.GelenKaydetAsync(new GelenYaz(donem.Start, kanal, yeni, secim.Surum)); }
+        { sonuc = await _api.GelenKaydetAsync(new GelenYaz(donem.Start, kanal, yeni, secim.Surum, secim.Id)); }
         // contract-6: dönem ve kanalın geliri arada başka oturumda değiştiyse (ya da eklendiyse) 409: ileti gösterilir, dönemin güncel
         // toplamı yeniden yüklenip forma dolar; kullanıcı onu görerek yeniden kaydeder.
         catch (KasaApiException e) when (e.DurumKodu == HttpStatusCode.Conflict)
@@ -207,5 +216,36 @@ public partial class IslemlerViewModel
             return;
         GelenBilgi = $"Kanal geliri kaydedildi: {kanal} · {donem.Start:dd.MM.yyyy}–{donem.End:dd.MM.yyyy} dönem toplamı {Bicim.Tl(sonuc.TutarTl)} ₺ (önceki {Bicim.Tl(secim.Toplam)} ₺)."
             + (GelenYuklemeHatasi ? " Dönem gelirleri yeniden yüklenemedi; yeni kayıttan önce dönemi yeniden seçin." : "");
+    });
+
+    /// <summary>Dönem gelirini siler (docs/specs/2026-11-30-kanal-geliri-silme.md). <paramref name="gelir"/> onay penceresi açılmadan
+    /// alınır; pencere açıkken seçim ya da satır değiştiyse silinmez. Sunucu reddederse (kilitli dönem, sürüm) ileti gösterilir ve
+    /// gelirler yeniden yüklenir; yeniden deneme aynı istek kimliğini kullanır.</summary>
+    public Task GelenSilAsync(GelenDto gelir, string gerekce, int onayOturumu) => YurutAsync(async n =>
+    {
+        if (!EditorMu || !Gecerli(onayOturumu))
+            return;
+        if (GelenSilinecek is not { } guncel || guncel.Id != gelir.Id || guncel.Surum != gelir.Surum || GelenDonem is not { } donem)
+        { Hata = "Seçili dönem geliri değişti. Dönemi ve kanalı yeniden seçip tekrar deneyin."; return; }
+        if (string.IsNullOrWhiteSpace(gerekce))
+        { Hata = "Silme nedenini yazın."; return; }
+        var g = new GelenSilYaz(Guid.Empty, gelir.Surum, gerekce.Trim());
+        g = g with { IstekId = _gelenSil.Al(new { gelir.Id, g }) };
+        try
+        { await _api.GelenSilAsync(gelir.Id, g); }
+        catch (KasaApiException e) when (e.DurumKodu == HttpStatusCode.Conflict)
+        {
+            if (Gecerli(n))
+                await GelenleriYukle();
+            throw;
+        }
+        if (!Gecerli(n))
+            return;
+        _gelenSil.Temizle();
+        _gelenSifirOnayi = false;
+        await GelenleriYukle();
+        if (!Gecerli(n))
+            return;
+        GelenBilgi = $"Kanal geliri silindi: {gelir.Kanal} · {donem.Start:dd.MM.yyyy}–{donem.End:dd.MM.yyyy} dönem geliri {Bicim.Tl(gelir.TutarTl)} ₺ kaldırıldı.";
     });
 }

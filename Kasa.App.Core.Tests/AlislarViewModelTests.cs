@@ -566,6 +566,14 @@ public class AlislarViewModelTests
         public Task<AlisDto> AlisGonderAsync(int id, AlisDurumYaz g) { SonDurum = g; return Task.FromResult(Kayit with { Durum = "Incelemede", Surum = 4 }); }
         public Task<AlisDto> AlisOnaylaAsync(int id, AlisDurumYaz g) { SonDurum = g; return Task.FromResult(Kayit with { Durum = "Onaylandi", Surum = 4 }); }
         public Task<AlisDto> AlisIadeAsync(int id, AlisDurumYaz g) { SonDurum = g; return Task.FromResult(Kayit with { Durum = "Taslak", EditorNotu = g.Not, Surum = 4 }); }
+        /// <summary>Silme istekleri (sırayla) ve ayarlanırsa isteğin bitirileceği hata (ör. 409).</summary>
+        public List<(int Id, AlisSilYaz Govde)> Silmeler = new();
+        public Exception? SilmeHatasi;
+        public Task AlisSilAsync(int id, AlisSilYaz g)
+        {
+            Silmeler.Add((id, g));
+            return SilmeHatasi is { } hata ? Task.FromException(hata) : Task.CompletedTask;
+        }
         public Task<AlisDto> AlisOdemeKaydetAsync(int id, AlisOdemeYaz g)
         {
             SonOdeme = g;

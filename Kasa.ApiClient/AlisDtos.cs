@@ -8,6 +8,9 @@ public record AlisKalemYaz(string Aciklama, decimal Tutar, IReadOnlyList<AlisDag
 /// <param name="IstekId">Yalnız oluşturmada tekrar anahtarı: aynı kimlik ve gövde ilk taslağı döndürür. Düzenlemede gönderilmez.</param>
 public record AlisYaz(int Surum, DateOnly Tarih, string Tedarikci, string? Not, IReadOnlyList<AlisKalemYaz> Kalemler, int? TedarikciId = null, DateOnly? Vade = null, Guid? IstekId = null);
 public record AlisDurumYaz(int Surum, string? Not = null);
+/// <summary>Alış silme (docs/specs/2026-11-30-alis-silme.md): <paramref name="Surum"/> alışın sürümü, <paramref name="Aciklama"/>
+/// zorunlu gerekçe.</summary>
+public record AlisSilYaz(Guid IstekId, int Surum, string Aciklama);
 public record AlisDagilimDto(int KanalId, string Kanal, decimal Tutar);
 public record AlisKalemDto(int Id, string Aciklama, decimal Tutar, IReadOnlyList<AlisDagilimDto> Dagilimlar, decimal? Miktar = null, decimal? BirimFiyat = null);
 /// <param name="EskiKartHarcamasi">Bağlı gider kartsız eski kredi kartı harcaması; eski sunucu göndermez (false).</param>

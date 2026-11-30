@@ -94,6 +94,20 @@ public class MutasyonTests
         Assert.Equal(9, kaydedilen.Id);
     }
 
+    /// <summary>Kanal geliri silme (docs/specs/2026-11-30-kanal-geliri-silme.md): DELETE gövdesinde istek kimliği, sürüm ve gerekçe.</summary>
+    [Fact]
+    public async Task Gelen_silme_DELETE_govdesinde_surum_ve_gerekce_gonderir()
+    {
+        var (c, h) = Kur();
+        h.Kuyrukla(HttpStatusCode.NoContent);
+        var g = new GelenSilYaz(Guid.NewGuid(), 3, "Yanlış kanala girildi");
+
+        await c.GelenSilAsync(9, g);
+
+        Assert.Equal((HttpMethod.Delete, "/api/gelenler/9"), (h.SonIstek!.Method, h.SonIstek.RequestUri!.AbsolutePath));
+        Assert.Equal(g, JsonSerializer.Deserialize<GelenSilYaz>(h.SonGovde!, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    }
+
     [Fact]
     public async Task IzleyiciSifre_put_yeni_sifre_gonderir()
     {
