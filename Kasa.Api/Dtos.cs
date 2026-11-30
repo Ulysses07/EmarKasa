@@ -6,6 +6,9 @@ public record LoginDto(string? Kullanici, string Sifre);
 /// <param name="Surum">contract-6: istemcinin gördüğü satırın sürümü (satır yoksa 0). Uyuşmazsa 409; eski istemci göndermez (null),
 /// denetlenmez ve son yazan kazanır, sürüm yine artar.</param>
 public record GelenUpsertDto(DateOnly DonemStart, string Kanal, decimal TutarTl, int? Surum = null);
+/// <summary>Kanal geliri silme (docs/specs/2026-11-30-kanal-geliri-silme.md): <paramref name="Surum"/> satırın sürümü, <paramref name="Aciklama"/>
+/// zorunlu gerekçe (denetim kaydına yazılır).</summary>
+public record GelenSilYaz(Guid IstekId, int Surum, string Aciklama);
 public record IzleyiciSifreDto(string YeniSifre);
 
 // Yazma istekleri veritabanı kimliklerini ve ilişki nesnelerini değiştiremez.

@@ -68,4 +68,7 @@ public record KanalYaz(string Ad, bool Aktif, int Sira, decimal AcilisDevri, int
 public record IslemYaz(DateOnly Tarih, string Cari, decimal TutarTl, string Kanal, GiderTipi Tip, string? Not, int? KrediKartiId = null, Guid? IstekId = null,
     int? TaksitSayisi = null, DateOnly? IlkKesimTarihi = null, int Surum = 0);
 public record GelenYaz(DateOnly DonemStart, string Kanal, decimal TutarTl, int Surum = 0);
+/// <summary>Kanal geliri silme (docs/specs/2026-11-30-kanal-geliri-silme.md): <paramref name="Surum"/> satırın sürümü, <paramref name="Aciklama"/>
+/// zorunlu gerekçe.</summary>
+public record GelenSilYaz(Guid IstekId, int Surum, string Aciklama);
 public record AyarYaz(DateOnly TakipBaslangic, decimal KasaAcilisDevri, int Surum = 0);

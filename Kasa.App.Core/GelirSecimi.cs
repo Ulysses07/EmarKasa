@@ -12,12 +12,18 @@ public static class GelirSecimi
 {
     public static GelirSecimSonucu Hesapla(IEnumerable<GelenDto> satirlar, KanalDto? kanal)
     {
-        var kanalAdi = SqliteAdi(kanal?.Ad);
-        var secilen = satirlar.Where(s => s.KanalId is { } id
-            ? kanal is { Id: > 0 } && id == kanal.Id
-            : kanalAdi.Length > 0 && SqliteAdi(s.Kanal) == kanalAdi).ToList();
+        var secilen = Satirlar(satirlar, kanal);
         var saltOkunur = secilen.Count > 1 || secilen.Any(s => s.EskiYinelenenGrup);
         return new(secilen.Sum(s => s.TutarTl), secilen.Count, saltOkunur, secilen.Count == 1 && !saltOkunur ? secilen[0].Surum : 0);
+    }
+
+    /// <summary>Seçili kanalın dönem gelir satırları (kanal kimliğiyle; kimliksiz eski satırda SQLite NOCASE adıyla).</summary>
+    public static IReadOnlyList<GelenDto> Satirlar(IEnumerable<GelenDto> satirlar, KanalDto? kanal)
+    {
+        var kanalAdi = SqliteAdi(kanal?.Ad);
+        return satirlar.Where(s => s.KanalId is { } id
+            ? kanal is { Id: > 0 } && id == kanal.Id
+            : kanalAdi.Length > 0 && SqliteAdi(s.Kanal) == kanalAdi).ToList();
     }
 
     /// <summary>SQLite NOCASE yalnız ASCII A-Z'yi küçültür; Türkçe İ/ı ayrı kalır.</summary>

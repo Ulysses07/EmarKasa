@@ -61,6 +61,31 @@ public static class GelenEndpoints
             transaction.Commit();
             return Results.Ok(e);
         }).RequireAuthorization("Editor");
+        api.MapDelete("/gelenler/{id:int}", (int id, [Microsoft.AspNetCore.Mvc.FromBody] GelenSilYaz dto, KasaDbContext db) => GelirSil(db, id, dto))
+            .RequireAuthorization("Editor");
         return app;
     }
+
+    /// <summary>Kanal geliri silme (docs/specs/2026-11-30-kanal-geliri-silme.md): yanlış girilen dönem geliri gerekçeyle silinir; kasa ve
+    /// kanal etkisi satırdan türediği için onunla kalkar. Denetim bağlamı silinen satırı gerekçeyle yazar; kilitli dönemdeki gelir ay
+    /// kilidinde (AyKilidiKurallari) reddedilir. Eski yinelenen grubun satırları veritabanında salt okunurdur (TR_Gelenler_EskiGrup_*)
+    /// ve açık iletiyle reddedilir. Hesap hareketine bağlı gelir burada silinmez (tutarı da burada değiştirilemiyor).</summary>
+    private static IResult GelirSil(KasaDbContext db, int id, GelenSilYaz dto) => FinansTakipEndpoints.Safe(() => AlisEndpoints.Mutate(db, () =>
+    {
+        FinansTakipEndpoints.Require(!string.IsNullOrWhiteSpace(dto.Aciklama) && dto.Aciklama.Length <= 2000, "Silme nedenini yazın.");
+        using var denetim = db.Denetle(dto.Aciklama.Trim(), dto.IstekId);
+        var ozet = FinansHesaplari.Ozet(new { id, dto.Aciklama });
+        if (FinansHesaplari.Tekrar(db, dto.IstekId, "GelenSil", ozet, _ => Results.NoContent()) is { } tekrar)
+            return tekrar;
+        var gelir = db.Gelenler.SingleOrDefault(g => g.Id == id);
+        FinansTakipEndpoints.Require(gelir is not null, "Gelir kaydı bulunamadı.", 404);
+        FinansTakipEndpoints.Require(!gelir!.EskiYinelenenGrup,
+            "Bu dönem ve kanalın eski yinelenen gelir kayıtları geçmiş tutarları korumak için silinemez.", 409);
+        FinansTakipEndpoints.Require(dto.Surum == gelir.Surum, CekirdekSurum.GelenIletisi, 409);
+        FinansTakipEndpoints.Require(!db.HesapHareketler.Any(h => h.GelenId == id), "Hesap hareketine bağlı gelir buradan silinemez.", 409);
+        db.Gelenler.Remove(gelir);
+        FinansHesaplari.IstekKaydet(db, dto.IstekId, "GelenSil", ozet, id);
+        db.SaveChanges();
+        return Results.NoContent();
+    }));
 }

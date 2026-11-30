@@ -190,6 +190,7 @@ public sealed partial class KasaApiClient : IKasaApi, IIslemSayfalamaApi, IOturu
 
     // Gelen upsert
     public Task<GelenDto> GelenKaydetAsync(GelenYaz g) => GonderJsonAsync<GelenDto>(HttpMethod.Put, "api/gelenler", g);
+    public Task GelenSilAsync(int id, GelenSilYaz g) => GonderJsonAsync(HttpMethod.Delete, $"api/gelenler/{id}", g);
 
     // Ayarlar
     public Task AyarGuncelleAsync(AyarYaz g) => GonderJsonAsync(HttpMethod.Put, "api/ayarlar", g);

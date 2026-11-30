@@ -1,0 +1,142 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Kasa.Api.Data;
+using Microsoft.Extensions.DependencyInjection;
+using static Kasa.Api.Tests.AylikGiderTests;
+
+namespace Kasa.Api.Tests;
+
+/// <summary>
+/// Kanal geliri silme (docs/specs/2026-11-30-kanal-geliri-silme.md): yanlış girilen dönem geliri gerekçeyle silinir, kasa ve kanal
+/// etkisi kalkar, denetim kaydında iz kalır. Kilitli dönemdeki gelir, hesap hareketine bağlı gelir ve eski yinelenen grubun satırı
+/// silinmez; sürüm ve istek kimliği korunur; izleyici silemez. Bugün 25 Eylül 2026, takip başlangıcı 1 Haziran 2026.
+/// </summary>
+public class KanalGeliriSilmeTests
+{
+    private static async Task<(HttpStatusCode Durum, string Govde)> Sil(HttpClient c, int id, GelenSilYaz govde)
+    {
+        using var istek = new HttpRequestMessage(HttpMethod.Delete, $"/api/gelenler/{id}") { Content = JsonContent.Create(govde) };
+        using var yanit = await c.SendAsync(istek, TestContext.Current.CancellationToken);
+        return (yanit.StatusCode, await yanit.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    private static string Hata(string govde) => JsonDocument.Parse(govde).RootElement.GetProperty("hata").GetString()!;
+
+    private static async Task<(int Id, int Surum)> Gelir(HttpClient c, DateOnly donem, string kanal = "MEZAT", decimal tutar = 5_000m)
+    {
+        var r = await c.PutAsJsonAsync("/api/gelenler", new { donemStart = donem, kanal, tutarTl = tutar, surum = 0 }, TestContext.Current.CancellationToken);
+        var govde = await r.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.True(r.IsSuccessStatusCode, $"{r.StatusCode}: {govde}");
+        var kok = JsonDocument.Parse(govde).RootElement;
+        return (kok.GetProperty("id").GetInt32(), kok.GetProperty("surum").GetInt32());
+    }
+
+    private static async Task<int> Gelirler(HttpClient c, DateOnly donem) =>
+        (await c.GetFromJsonAsync<JsonElement>($"/api/gelenler?donemStart={donem:yyyy-MM-dd}", TestContext.Current.CancellationToken)).GetArrayLength();
+
+    [Fact]
+    public async Task Silinen_gelirin_kasa_ve_kanal_etkisi_kalkar_denetimde_iz_kalir()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var once = await Panel(c);
+        var (id, surum) = await Gelir(c, Month);
+        Assert.Equal(once.GuncelKasa + 5_000m, (await Panel(c)).GuncelKasa);
+
+        var (durum, govde) = await Sil(c, id, new GelenSilYaz(Guid.NewGuid(), surum, "Yanlış kanala girildi"));
+        Assert.True(durum == HttpStatusCode.NoContent, $"{durum}: {govde}");
+
+        var sonra = await Panel(c);
+        Assert.Equal(once.GuncelKasa, sonra.GuncelKasa);
+        Assert.Equal(once.Kanallar.Select(k => (k.Kanal, k.Bakiye)), sonra.Kanallar.Select(k => (k.Kanal, k.Bakiye)));
+        Assert.Equal(0, await Gelirler(c, Month));
+        using var kapsam = f.Services.CreateScope();
+        var db = kapsam.ServiceProvider.GetRequiredService<KasaDbContext>();
+        var iz = Assert.Single(db.DenetimOlaylari.Where(o => o.Tur == "Sil" && o.Varlik == "Gelen" && o.VarlikId == id.ToString()));
+        Assert.Equal("Yanlış kanala girildi", iz.Gerekce);
+    }
+
+    [Fact]
+    public async Task Ayni_istek_204_farkli_icerik_409_eski_surum_409_yok_404_gerekcesiz_400()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var (id, surum) = await Gelir(c, Month);
+        var (durum, govde) = await Sil(c, id, new GelenSilYaz(Guid.NewGuid(), surum + 3, "Eski sürüm"));
+        Assert.Equal(HttpStatusCode.Conflict, durum);
+        Assert.Equal("Bu dönem ve kanalın geliri başka bir oturumda değişti. Güncel toplamı yükleyip tekrar deneyin.", Hata(govde));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Sil(c, id, new GelenSilYaz(Guid.NewGuid(), surum, " "))).Durum);
+
+        var istek = new GelenSilYaz(Guid.NewGuid(), surum, "Yanlış giriş");
+        Assert.Equal(HttpStatusCode.NoContent, (await Sil(c, id, istek)).Durum);
+        Assert.Equal(HttpStatusCode.NoContent, (await Sil(c, id, istek)).Durum);
+        Assert.Equal(HttpStatusCode.Conflict, (await Sil(c, id, istek with { Aciklama = "Başka" })).Durum);
+        (durum, govde) = await Sil(c, id, new GelenSilYaz(Guid.NewGuid(), surum, "Yine"));
+        Assert.Equal(HttpStatusCode.NotFound, durum);
+        Assert.Equal("Gelir kaydı bulunamadı.", Hata(govde));
+    }
+
+    [Fact]
+    public async Task Kilitli_donemdeki_gelir_silinemez()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var agustos = Month.AddMonths(-1);
+        var (id, surum) = await Gelir(c, agustos);
+        var kilit = (await c.GetFromJsonAsync<AyKilidiDto>("/api/ay-kilidi", TestContext.Current.CancellationToken))!;
+        await Post<AyKilidiDto>(c, "/api/ay-kilidi/kapat", new AyKilidiYaz(Guid.NewGuid(), kilit.Surum, agustos.Year, agustos.Month, "Ay tamamlandı"));
+
+        var (durum, govde) = await Sil(c, id, new GelenSilYaz(Guid.NewGuid(), surum, "Yanlış giriş"));
+        Assert.Equal(HttpStatusCode.Conflict, durum);
+        Assert.StartsWith($"{agustos.AddMonths(1).AddDays(-1):yyyy-MM-dd} tarihine kadar dönem kilitli.", Hata(govde), StringComparison.Ordinal);
+        Assert.Equal(1, await Gelirler(c, agustos));
+    }
+
+    /// <summary>Eski sürümden kalan aynı dönem ve kanaldaki yinelenen satırlar veritabanında salt okunurdur (TR_Gelenler_EskiGrup_*
+    /// tetikleyicileri); silme açık iletiyle reddedilir, tetikleyici hatasına düşmez.</summary>
+    [Fact]
+    public async Task Eski_yinelenen_grubun_satiri_silinmez()
+    {
+        await using var f = new EskiGelirTests.EskiGelirFabrikasi();
+        using var c = await f.EditorClientAsync();
+        var (durum, govde) = await Sil(c, 12, new GelenSilYaz(Guid.NewGuid(), 0, "Yinelenen kayıt"));
+        Assert.Equal(HttpStatusCode.Conflict, durum);
+        Assert.Equal("Bu dönem ve kanalın eski yinelenen gelir kayıtları geçmiş tutarları korumak için silinemez.", Hata(govde));
+        Assert.Equal(2, (await c.GetFromJsonAsync<JsonElement>("/api/gelenler?donemStart=2026-09-01", TestContext.Current.CancellationToken)).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Hesap_hareketine_bagli_gelir_silinmez()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var (id, surum) = await Gelir(c, Month);
+        using (var kapsam = f.Services.CreateScope())
+        {
+            var db = kapsam.ServiceProvider.GetRequiredService<KasaDbContext>();
+            var hesap = new HesapEntity { Ad = "Banka", Tur = "Banka", AcilisTarihi = Month };
+            db.Hesaplar.Add(hesap);
+            db.SaveChanges();
+            db.HesapHareketler.Add(new HesapHareketEntity { HesapId = hesap.Id, GelenId = id, Tarih = Month, Tutar = 5_000m, Aciklama = "Gelir" });
+            db.SaveChanges();
+        }
+        var (durum, govde) = await Sil(c, id, new GelenSilYaz(Guid.NewGuid(), surum, "Yanlış giriş"));
+        Assert.Equal(HttpStatusCode.Conflict, durum);
+        Assert.Equal("Hesap hareketine bağlı gelir buradan silinemez.", Hata(govde));
+        Assert.Equal(1, await Gelirler(c, Month));
+    }
+
+    [Fact]
+    public async Task Izleyici_geliri_silemez()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var (id, surum) = await Gelir(c, Month);
+        (await c.PutAsJsonAsync("/api/ayarlar/izleyici-sifre", new { yeniSifre = "izleyici-gelir-sifresi" }, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        using var izleyici = f.CreateClient();
+        (await izleyici.PostAsJsonAsync("/api/auth/login", new { kullanici = "", sifre = "izleyici-gelir-sifresi" }, TestContext.Current.CancellationToken)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Sil(izleyici, id, new GelenSilYaz(Guid.NewGuid(), surum, "Deneme"))).Durum);
+        Assert.Equal(1, await Gelirler(c, Month));
+    }
+}
