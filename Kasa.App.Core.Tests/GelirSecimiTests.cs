@@ -12,7 +12,7 @@ public class GelirSecimiTests
     public void KanalId_dolu_satir_id_ile_eslenir_adi_farkli_olsa_bile()
     {
         var s = GelirSecimi.Hesapla(new[] { new GelenDto(1, D, "Eski ad", 100m, KanalId: 1), new GelenDto(2, D, "MEZAT", 50m, KanalId: 2) }, Mezat);
-        Assert.Equal(new GelirSecimSonucu(100m, 1, false), s);
+        Assert.Equal(new GelirSecimSonucu(100m, 1, false, Id: 1), s);
     }
 
     [Theory]

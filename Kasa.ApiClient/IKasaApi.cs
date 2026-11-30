@@ -28,6 +28,8 @@ public interface IKasaApi
     Task<IslemDto> IslemGuncelleAsync(int id, IslemYaz g);
     Task IslemSilAsync(int id, int surum);
     Task<GelenDto> GelenKaydetAsync(GelenYaz g);
+    /// <summary>Dönem gelirini siler (yanıt 204; kilitli dönem, eski yinelenen grup ya da hesap hareketine bağlı gelir 409).</summary>
+    Task GelenSilAsync(int id, GelenSilYaz g);
     Task AyarGuncelleAsync(AyarYaz g);
     Task IzleyiciSifreAsync(string yeniSifre);
 }

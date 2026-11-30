@@ -126,6 +126,16 @@ public sealed class SahteApi : IKasaApi, IIslemSayfalamaApi, IOturumBildirimleri
     }
     public Task IslemSilAsync(int id, int surum) { SonIslemSil = id; SonIslemSilSurum = surum; return Task.CompletedTask; }
     public Task<GelenDto> GelenKaydetAsync(GelenYaz g) { SonGelen = g; GelenKaydetCagri++; return GelenKaydetHatasi is { } hata ? Task.FromException<GelenDto>(hata) : Task.FromResult(new GelenDto(0, g.DonemStart, g.Kanal, g.TutarTl)); }
+    public List<(int Id, GelenSilYaz Govde)> GelenSilmeleri { get; } = [];
+    public Exception? GelenSilmeHatasi;
+    public Task GelenSilAsync(int id, GelenSilYaz g)
+    {
+        GelenSilmeleri.Add((id, g));
+        if (GelenSilmeHatasi is { } hata)
+            return Task.FromException(hata);
+        GelenlerListe = [.. GelenlerListe.Where(x => x.Id != id)];
+        return Task.CompletedTask;
+    }
     /// <summary>Ayarlanırsa ayar kaydı ve izleyici şifre kaydı bu görevlerle biter (bekleyen kayıt testleri için).</summary>
     public Task? AyarGuncelleYaniti, IzleyiciSifreYaniti;
     /// <summary>Gerçek sunucu gibi kayıt, sonraki ayar okumasına yansır ve sürümü artırır (masaüstü kayıttan sonra ayarları yeniden okur).</summary>

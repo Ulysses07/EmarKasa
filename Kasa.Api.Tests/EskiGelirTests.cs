@@ -172,7 +172,7 @@ public class EskiGelirTests
         command.ExecuteNonQuery();
     }
 
-    private sealed class EskiGelirFabrikasi : KasaWebFactory
+    internal sealed class EskiGelirFabrikasi : KasaWebFactory
     {
         private readonly string _path = Path.Combine(Path.GetTempPath(), "kasa-legacy-income-" + Guid.NewGuid().ToString("N") + ".db");
         private string ConnectionString => new SqliteConnectionStringBuilder { DataSource = _path, Pooling = false, ForeignKeys = true }.ToString();

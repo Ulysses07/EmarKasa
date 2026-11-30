@@ -16,7 +16,7 @@ public class CekirdekSurumSozlesmeTests : SozlesmeTemeli
     [Fact]
     [SozlesmeKapsami(nameof(IKasaApi.AyarlarAsync), nameof(IKasaApi.AyarGuncelleAsync), nameof(IKasaApi.KanalOlusturAsync), nameof(IKasaApi.KanalGuncelleAsync),
         nameof(IKasaApi.KanallarAsync), nameof(IKasaApi.IslemOlusturAsync), nameof(IKasaApi.IslemGuncelleAsync), nameof(IKasaApi.IslemlerAsync),
-        nameof(IKasaApi.GelenKaydetAsync), nameof(IKasaApi.GelenlerAsync))]
+        nameof(IKasaApi.GelenKaydetAsync), nameof(IKasaApi.GelenlerAsync), nameof(IKasaApi.GelenSilAsync))]
     public async Task Surum_okunur_ve_gonderilir_yanlis_surum_409_ve_okunur_iletiyle_reddedilir()
     {
         var o = await Editor();
@@ -56,6 +56,12 @@ public class CekirdekSurumSozlesmeTests : SozlesmeTemeli
             "Bu dönem ve kanalın geliri başka bir oturumda değişti. Güncel toplamı yükleyip tekrar deneyin.");
         gelen = await o.Kasa.GelenKaydetAsync(new GelenYaz(Baslangic, "MEZAT", 600m, gelen.Surum));
         Assert.Equal((600m, 2), (gelen.TutarTl, gelen.Surum));
+
+        // Gelir silme (docs/specs/2026-11-30-kanal-geliri-silme.md): eski sürüm 409 ve okunur iletiyle reddedilir; güncel sürüm 204.
+        await Cakisma(() => o.Kasa.GelenSilAsync(gelen.Id, new GelenSilYaz(Guid.NewGuid(), gelen.Surum - 1, "Yanlış giriş")),
+            "Bu dönem ve kanalın geliri başka bir oturumda değişti. Güncel toplamı yükleyip tekrar deneyin.");
+        await o.Kasa.GelenSilAsync(gelen.Id, new GelenSilYaz(Guid.NewGuid(), gelen.Surum, "Yanlış giriş"));
+        Assert.Empty(await o.Kasa.GelenlerAsync(Baslangic));
     }
 
     /// <summary>Güncel istemcinin sürüm alanı taşımayan gövdesi kabul edilir; kayıt yine sürüm artırır.

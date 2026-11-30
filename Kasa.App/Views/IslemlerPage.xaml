@@ -126,8 +126,13 @@
                                     </Border>
                                 </VerticalStackLayout>
                                 <Label Text="{Binding GelenBilgi}" Style="{StaticResource LblPageSub}" />
-                                <Button Text="Dönem toplamını kaydet" Command="{Binding GelenKaydetCommand}"
-                                        IsEnabled="{Binding GelenKaydedilebilir}" />
+                                <!-- Yanlış girilen dönem geliri gerekçeyle silinir (docs/specs/2026-11-30-kanal-geliri-silme.md). -->
+                                <FlexLayout Wrap="Wrap" AlignItems="Center">
+                                    <Button Text="Dönem toplamını kaydet" Command="{Binding GelenKaydetCommand}"
+                                            IsEnabled="{Binding GelenKaydedilebilir}" Margin="0,0,8,8" />
+                                    <Button Text="Dönem gelirini sil" Style="{StaticResource BtnDanger}" Margin="0,0,8,8"
+                                            IsVisible="{Binding GelenSilinebilir}" Clicked="GelenSilTiklandi" />
+                                </FlexLayout>
                             </VerticalStackLayout>
                         </VerticalStackLayout>
                     </Border>
