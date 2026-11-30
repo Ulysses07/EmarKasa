@@ -150,8 +150,57 @@ public static class AlisEndpoints
             using var denetim = db.Denetle(dto.Aciklama, dto.IstekId);
             return AlisOdemeIslemleri.Iptal(db, id, odemeId, dto);
         }, OdemeCakismasi)).RequireAuthorization("Editor");
+        api.MapDelete("/{id:int}", (int id, [Microsoft.AspNetCore.Mvc.FromBody] AlisSilYaz dto, KasaDbContext db) => Mutate(db, () => Sil(db, id, dto)))
+            .RequireAuthorization("Editor");
         return app;
     }
+
+    private const string SilmeTuru = "AlisSil";
+
+    /// <summary>
+    /// Alış silme (docs/specs/2026-11-30-alis-silme.md): yanlış girilen alış gerekçeyle silinir. Alış, kalemleri, kanal dağılımları
+    /// ve belgeleri (kaldırılmışlar dahil; belge satırı alışa bağlıdır) kalkar; denetim bağlamı silinen her satırı bütün alanlarıyla
+    /// ve gerekçeyle yazar. Etkin ödemesi olan alış silinmez (409): ödeme ayrı bir gider ve kasa kaydıdır, önce ödeme iptal edilir
+    /// (iptal gideri, kart harcamasını ve ekstre satırının bağını kendi kurallarıyla geri alır). Ödemesi kilitli döneme düşen alışta
+    /// ay kilidi iletisi döner (o ödemenin iptali de kilide takılır). Ödemesiz alışın raporlara etkisi yoktur; ekstre satırları ve
+    /// bildirimler alışa yalnız ödeme gideri üzerinden bağlandığından ödemesiz alışta bağ kalmaz. Ay kilidi kuralları
+    /// (<see cref="AyKilidiKurallari"/>) kayıtta ayrıca işler.
+    /// </summary>
+    private static IResult Sil(KasaDbContext db, int id, AlisSilYaz dto)
+    {
+        var gerekce = dto.Aciklama?.Trim();
+        if (string.IsNullOrEmpty(gerekce))
+            return Results.BadRequest(new { hata = "Silme nedenini yazın." });
+        if (gerekce.Length > 2000)
+            return Results.BadRequest(new { hata = "Silme nedeni en fazla 2000 karakter olabilir." });
+        if (GirdiDogrulama.GecersizKarakterIletisi(gerekce) is { } gecersiz)
+            return Results.BadRequest(new { hata = $"Silme nedeni: {gecersiz}" });
+        using var denetim = db.Denetle(gerekce, dto.IstekId);
+        var ozet = FinansHesaplari.Ozet(new { id, dto.Surum, aciklama = gerekce });
+        if (FinansHesaplari.Tekrar(db, dto.IstekId, SilmeTuru, ozet, _ => Results.NoContent()) is { } tekrar)
+            return tekrar;
+        var alis = Query(db).SingleOrDefault(a => a.Id == id);
+        if (alis is null)
+            return Results.NotFound(new { hata = "Alış bulunamadı." });
+        if (alis.Surum != dto.Surum)
+            return VersionConflict();
+        if (alis.Odemeler.Count > 0)
+            return Conflict(AyKilidiKurallari.AlisKilitSiniri(db, id) is { } kilitSonu ? AyKilidiKurallari.KilitIletisi(kilitSonu)
+                : "Alışın etkin ödemesi var. Silmeden önce ödemeleri iptal edin; iptal gideri ve kasa etkisini kaldırır.");
+        db.Belgeler.RemoveRange(db.Belgeler.Where(b => b.AlisId == id).ToList());
+        db.AlisDagilimlar.RemoveRange(alis.Kalemler.SelectMany(k => k.Dagilimlar));
+        db.AlisKalemler.RemoveRange(alis.Kalemler);
+        db.Alislar.Remove(alis);
+        FinansHesaplari.IstekKaydet(db, dto.IstekId, SilmeTuru, ozet, id);
+        db.SaveChanges();
+        return Results.NoContent();
+    }
+
+    /// <summary>Tekrar edilen alış isteğinin (ödeme, düzeltme, iptal) yanıtı: güncel alış. Alış sonradan silindiyse
+    /// (docs/specs/2026-11-30-alis-silme.md) ilk yanıt yeniden üretilemez; açık bir 409 döner.</summary>
+    internal static IResult TekrarYaniti(KasaDbContext db, int id) => db.Alislar.Any(a => a.Id == id)
+        ? Results.Ok(ReadDto(db, id))
+        : Conflict("Bu istekle değiştirilen alış silinmiş. Listeyi yenileyin.");
 
     private static IResult Pay(KasaDbContext db, int id, AlisOdemeYaz dto, HttpContext http)
     {
@@ -172,7 +221,7 @@ public static class AlisEndpoints
         var replay = db.FinansIstekler.AsNoTracking().SingleOrDefault(o => o.IstekId == dto.IstekId);
         if (replay is not null)
             return replay.Tur == "AlisOdeme" && replay.SonucId == id && replay.Ozet == digest
-                ? Results.Ok(ReadDto(db, id))
+                ? TekrarYaniti(db, id)
                 : Conflict("Bu istek kimliği farklı bir ödeme için kullanılmış.");
 
         var alis = Query(db).SingleOrDefault(a => a.Id == id);

@@ -97,6 +97,22 @@ public partial class AlislarPage : ContentPage, Controls.IYenilenebilir, IQueryA
             "Ödemeyi iptal et", "Vazgeç"))
             await _vm.OdemeIptalAsync();
     }
+    /// <summary>Yanlış girilen alış silinir (docs/specs/2026-11-30-alis-silme.md): tek pencere hem uyarır hem gerekçe ister. Alış pencere
+    /// açılmadan yakalanır: pencere açıkken bildirim başka alışı açarsa uyarıda adı geçmeyen alış silinmez (model denetler). Boş
+    /// gerekçe modele gider ve "Silme nedenini yazın." gösterilir.</summary>
+    private async void AlisSilTiklandi(object? sender, EventArgs e)
+    {
+        if (_vm.Secili is not { } alis || _vm.Mesgul || sender is not Button dugme)
+            return;
+        dugme.IsEnabled = false;
+        try
+        {
+            await _vm.GerekceyleAsync(() => DisplayPromptAsync("Alışı sil",
+                $"{alis.Tedarikci} ({alis.Tarih:dd.MM.yyyy}): alış, kalemleri ve belgeleri silinecek. Bu işlem geri alınamaz. Silme nedenini yazın.",
+                "Sil", "Vazgeç", placeholder: "Gerekçe", maxLength: 2000), (gerekce, oturum) => _vm.SilAsync(alis, gerekce, oturum), bosGerekceGecerli: true);
+        }
+        finally { dugme.IsEnabled = true; }
+    }
     private async void KartAcTiklandi(object? sender, EventArgs e)
     {
         if (_vm.EditorMu && sender is Button { CommandParameter: AlisOdemeSatiri { Veri.KrediKartiId: { } id } })

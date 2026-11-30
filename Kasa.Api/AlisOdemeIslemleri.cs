@@ -191,7 +191,7 @@ internal static class AlisOdemeIslemleri
         if (v.Sonuc() is { } invalid)
             return invalid;
         var digest = FinansHesaplari.Ozet(new { id, odemeId, dto.Tarih, tutar = dto.Tutar.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), dto.KrediKartiId, dto.HesapId, dto.HedefAlisId, aciklama = dto.Aciklama.Trim() });
-        if (FinansHesaplari.Tekrar(db, dto.IstekId, "OdemeDuzelt", digest, key => Results.Ok(AlisEndpoints.ReadDto(db, key))) is { } replay)
+        if (FinansHesaplari.Tekrar(db, dto.IstekId, "OdemeDuzelt", digest, key => AlisEndpoints.TekrarYaniti(db, key)) is { } replay)
             return replay;
         var source = AlisEndpoints.Query(db).SingleOrDefault(a => a.Id == id);
         var payment = source?.Odemeler.SingleOrDefault(o => o.Id == odemeId);
@@ -298,7 +298,7 @@ internal static class AlisOdemeIslemleri
         // Sonradan eklenen kanal payları yalnız doluyken özete girer: eski isteklerin özeti değişmez.
         var digest = kanallar is null ? FinansHesaplari.Ozet(new { id, odemeId, aciklama = dto.Aciklama.Trim() })
             : FinansHesaplari.Ozet(new { id, odemeId, aciklama = dto.Aciklama.Trim(), kanallar = kanallar.Select(p => $"{p.KanalId}:{p.Tutar.ToString("0.00", CultureInfo.InvariantCulture)}") });
-        if (FinansHesaplari.Tekrar(db, dto.IstekId, "OdemeIptal", digest, key => Results.Ok(AlisEndpoints.ReadDto(db, key))) is { } replay)
+        if (FinansHesaplari.Tekrar(db, dto.IstekId, "OdemeIptal", digest, key => AlisEndpoints.TekrarYaniti(db, key)) is { } replay)
             return replay;
         var alis = AlisEndpoints.Query(db).SingleOrDefault(a => a.Id == id);
         var payment = alis?.Odemeler.SingleOrDefault(o => o.Id == odemeId);

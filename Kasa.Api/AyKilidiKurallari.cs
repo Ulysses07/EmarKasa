@@ -54,19 +54,8 @@ public static class AyKilidiKurallari
         bool DateLocked(EntityEntry e, string property) => e.CurrentValues[property] is DateOnly date && date <= end
             || e.State != EntityState.Added && e.OriginalValues[property] is DateOnly old && old <= end;
         bool Changed(EntityEntry e, params string[] properties) => e.State != EntityState.Modified || properties.Any(p => e.Property(p).IsModified);
-        bool ChargePaidBefore(int charge)
-        {
-            var taxes = db.TakipKartTaksitler.Where(t => t.HarcamaId == charge).Select(t => t.Id).ToHashSet();
-            return db.TakipKartOdemeler.AsNoTracking().Where(p => !p.Iptal && p.Tarih <= end).AsEnumerable()
-                .Any(p => FinansTakipServisi.Read<KartTaksitPayi>(p.PaylarJson).Any(x => taxes.Contains(x.TaksitId)));
-        }
-        bool PurchaseLocked(int id)
-        {
-            var expenseIds = db.AlisOdemeler.AsNoTracking().Where(p => p.AlisId == id).Select(p => p.IslemId).ToList();
-            if (db.Islemler.Any(i => expenseIds.Contains(i.Id) && i.Tarih <= end))
-                return true;
-            return db.TakipHarcamalar.Where(h => h.IslemId != null && expenseIds.Contains(h.IslemId.Value)).Select(h => h.Id).ToList().Any(ChargePaidBefore);
-        }
+        bool ChargePaidBefore(int charge) => KartHarcamasiKilitliDonemdeOdendi(db, charge, end);
+        bool PurchaseLocked(int id) => AlisKilitli(db, id, end);
         bool ExpenseChangesLaterClosedPurchasePayment(IslemEntity expense)
         {
             var link = db.AlisOdemeler.AsNoTracking().SingleOrDefault(p => p.IslemId == expense.Id);
@@ -137,5 +126,31 @@ public static class AyKilidiKurallari
                 Fail(end);
         }
     }
-    private static void Fail(DateOnly end) => throw new KilitliDonemException($"{end:yyyy-MM-dd} tarihine kadar dönem kilitli. Geçmişi etkileyen bu işlem için ilgili ayı gerekçeyle açın.");
+    /// <summary>Alışın kilitli dönem sınırı: ödemelerinden birinin gideri kilit sınırında ya da kart harcamasının taksidi kilitli
+    /// dönemde bir kart ödemesiyle ödenmişse sınır tarihi, değilse null. Ödemesiz alışın kilitli döneme etkisi yoktur (kasa ve kanal
+    /// sonuçları yalnız ödemelerden gelir). Alış silme ucu (docs/specs/2026-11-30-alis-silme.md) ödemeli alışı reddederken kilitli
+    /// dönemi önce söyler: kilitli ödemenin iptali de bu kurala takılır.</summary>
+    internal static DateOnly? AlisKilitSiniri(KasaDbContext db, int alisId) =>
+        db.AyKilidi.AsNoTracking().Select(k => k.KilitliSonTarih).Single() is { } son && AlisKilitli(db, alisId, son) ? son : null;
+
+    /// <summary>Kilitli dönem iletisi (kilit kuralının ve onu önceden denetleyen uçların ortak metni).</summary>
+    internal static string KilitIletisi(DateOnly end) => $"{end:yyyy-MM-dd} tarihine kadar dönem kilitli. Geçmişi etkileyen bu işlem için ilgili ayı gerekçeyle açın.";
+
+    private static bool AlisKilitli(KasaDbContext db, int id, DateOnly end)
+    {
+        var expenseIds = db.AlisOdemeler.AsNoTracking().Where(p => p.AlisId == id).Select(p => p.IslemId).ToList();
+        if (db.Islemler.Any(i => expenseIds.Contains(i.Id) && i.Tarih <= end))
+            return true;
+        return db.TakipHarcamalar.Where(h => h.IslemId != null && expenseIds.Contains(h.IslemId.Value)).Select(h => h.Id).ToList()
+            .Any(h => KartHarcamasiKilitliDonemdeOdendi(db, h, end));
+    }
+
+    private static bool KartHarcamasiKilitliDonemdeOdendi(KasaDbContext db, int charge, DateOnly end)
+    {
+        var taxes = db.TakipKartTaksitler.Where(t => t.HarcamaId == charge).Select(t => t.Id).ToHashSet();
+        return db.TakipKartOdemeler.AsNoTracking().Where(p => !p.Iptal && p.Tarih <= end).AsEnumerable()
+            .Any(p => FinansTakipServisi.Read<KartTaksitPayi>(p.PaylarJson).Any(x => taxes.Contains(x.TaksitId)));
+    }
+
+    private static void Fail(DateOnly end) => throw new KilitliDonemException(KilitIletisi(end));
 }
