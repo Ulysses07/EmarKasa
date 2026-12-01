@@ -75,7 +75,13 @@ export class Element {
       if (child instanceof Element && child.parentNode === this && !kept.includes(child)) child.parentNode = null;
   }
   set value(value) {
-    this.currentValue = String(value);
+    // Gerçek <select>: eşleşen seçenek yoksa değer saklanmaz (seçim boşalır, value ''); seçenekler sonradan eklense de geri gelmez.
+    if (
+      this.tag === 'select' &&
+      !this.children.some(child => child instanceof Element && child.tag === 'option' && child.value === String(value))
+    )
+      this.currentValue = '';
+    else this.currentValue = String(value);
   }
   get value() {
     return this.currentValue || '';

@@ -34,7 +34,10 @@ public static class GelenEndpoints
             v.Para(dto.TutarTl, "tutarTl", negatifOlabilir: true);
             if (dto.WebPosTutarTl is { } girilenWebPos)
             {
-                v.Para(girilenWebPos, "webPosTutarTl");
+                if (girilenWebPos < 0)
+                    v.Kontrol(false, "webPosTutarTl", "Web POS kısmı eksi olamaz.");
+                else
+                    v.Para(girilenWebPos, "webPosTutarTl");
                 if (girilenWebPos > 0)
                     v.Kontrol(girilenWebPos <= Math.Max(dto.TutarTl, 0), "webPosTutarTl", "Web POS kısmı dönem gelirini aşamaz.");
             }

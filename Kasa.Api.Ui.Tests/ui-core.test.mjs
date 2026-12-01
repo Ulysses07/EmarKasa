@@ -8273,6 +8273,22 @@ test('ekstre satırında Web POS oranı yalnız banka Gelir/Gider için seçilir
   );
 });
 
+test('ERP belgesinin Gelir/Gider satırında Web POS oranı seçeneği yoktur; banka belgesinde vardır', async () => {
+  for (const [kaynak, beklenen] of [
+    ['Erp', false],
+    ['Banka', true],
+  ]) {
+    const { app, nodes } = await openApp(false, importResponses(importDocument({ kaynak, satirlar: [webPosRow()] })));
+    await app.navigate('imports', 12);
+    await settle();
+    await chooseImportRow(nodes, 1, null);
+    const mode = importRowNode(nodes).find(n => n.attributes.name === 'dagilimTuru');
+    const values = mode.children.filter(n => n.tag === 'option').map(o => o.value);
+    assert.equal(values.includes('WebPosOrani'), beklenen, kaynak);
+    assert.ok(values.includes('Ozel'), kaynak);
+  }
+});
+
 test('web POS ayında tutar yoksa uyarı, dayanak alınamazsa kayıt engellenmeden bilgi verilir', async () => {
   const { app, nodes } = await openApp(
     false,
@@ -8383,4 +8399,34 @@ test('kural düzenleyicisi Web POS oranı kuralını korur; seçenek yalnız Ban
   assert.equal(update.body.dagilimTuru, 'WebPosOrani');
   assert.deepEqual(update.body.kanalIds, []);
   assert.equal(update.body.surum, 2);
+});
+
+test('Web POS oranlı kuralı açıp hemen kaydetmek oranı korur, kanalsız gönderir', async () => {
+  const rule = {
+    id: 9,
+    surum: 2,
+    ad: 'WEBPOS',
+    kaynak: 'Banka',
+    banka: null,
+    aciklamaIcerir: 'WEBPOS',
+    yon: 'Cikis',
+    islemTuru: 'Gider',
+    dagilimTuru: 'WebPosOrani',
+    kanalIds: [],
+    aktif: true,
+  };
+  const { app, nodes, calls } = await openApp(
+    false,
+    importResponses(importDocument(), {
+      '/api/ekstre-aktar/kurallar': [rule],
+      '/api/ekstre-aktar/kurallar/9': { ...rule, surum: 3 },
+    })
+  );
+  await app.navigate('imports', 12);
+  await settle();
+  await clickView(nodes, 'Düzenle');
+  await submitDialog(nodes);
+  const update = calls.find(c => c.method === 'PUT' && c.path === '/api/ekstre-aktar/kurallar/9');
+  assert.equal(update.body.dagilimTuru, 'WebPosOrani');
+  assert.deepEqual(update.body.kanalIds, []);
 });

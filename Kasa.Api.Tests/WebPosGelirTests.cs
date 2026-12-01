@@ -82,8 +82,7 @@ public class WebPosGelirTests
         await using var f = Fabrika();
         using var c = await Editor(f);
         var r = await Yaz(c, Gelir(Donem, "MEZAT", 1000m, -1m));
-        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
-        Assert.True((await Govde(r)).GetProperty("errors").TryGetProperty("webPosTutarTl", out _));
+        await HataBekle(r, "webPosTutarTl", "Web POS kısmı eksi olamaz.");
     }
 
     [Fact]

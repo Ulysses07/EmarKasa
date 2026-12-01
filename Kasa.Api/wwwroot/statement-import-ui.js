@@ -277,7 +277,7 @@ export function createStatementImportUi() {
   // Ekstre satırının kanal dağılımı: ortak dağıtım düzenleyicisi (distribution) bu ekranın adları, iletileri ve seçenekleriyle.
   // Seçenekler işlem türüne göre değişir (setKind); kart ödemesi ve iadesinde dağılım otomatiktir. Paylar kanal listesi
   // sırasıyla gider, gizli liste boşaltılır, dağılım değişikliği önizlemeyi geçersiz kılar (changed).
-  function allocationEditor(channels, changed) {
+  function allocationEditor(channels, changed, bank) {
     const allocation = distribution(channels, null, {
       prefix: 'pay',
       choices: [],
@@ -308,8 +308,8 @@ export function createStatementImportUi() {
               ...(['Gelir', 'Gider'].includes(kind) ? [{ value: 'Genel', label: 'Yalnız genel kasa' }] : []),
               { value: 'Esit', label: 'Seçilen kanallara eşit' },
               { value: 'Ozel', label: 'Kanal tutarlarını gir' },
-              // Banka belgesinin giriş/çıkış satırı: kanal seçilmez, paylar sunucuda o ayın web POS tutarlarından hesaplanır.
-              ...(['Gelir', 'Gider'].includes(kind) ? [{ value: 'WebPosOrani', label: 'Web POS oranına göre' }] : []),
+              // Yalnız banka belgesinin giriş/çıkış satırı (ERP12 belgesinde sunucu da reddeder): kanal seçilmez, paylar sunucuda o ayın web POS tutarlarından hesaplanır.
+              ...(bank && ['Gelir', 'Gider'].includes(kind) ? [{ value: 'WebPosOrani', label: 'Web POS oranına göre' }] : []),
             ];
         const previous = mode.value;
         mode.replaceChildren(...options.map(option => h('option', { value: option.value }, option.label)));
@@ -414,7 +414,7 @@ export function createStatementImportUi() {
       const match = select(`eslesme-${source.no}`, [{ value: '', label: 'Önce eşleşme adaylarını getir' }], '');
       const matchField = field('Eşleşecek mevcut kayıt', match);
       let matchSequence = 0;
-      const allocation = allocationEditor(channels, changed);
+      const allocation = allocationEditor(channels, changed, document.kaynak === 'Banka');
       // Web POS oranında seçilen dayanak: satırın tarihinin ayında kanalların web POS tutarları (ya da eksikliği).
       const webPosNote = h('p', { class: 'help', role: 'status', hidden: true });
       let webPosSequence = 0;

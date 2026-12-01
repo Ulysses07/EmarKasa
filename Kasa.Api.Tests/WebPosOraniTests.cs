@@ -14,6 +14,8 @@ public class WebPosOraniTests
     private static readonly DateOnly Bugun = new(2026, 12, 1);
     private static readonly DateOnly Aralik = new(2026, 12, 1);
     private static readonly DateOnly Kasim = new(2026, 11, 23);
+    // 1 Aralık'tan hemen önceki dönem: 30 Kasım Pazartesi tek günlük bir dönemdir (23–29 Kasım haftası ondan önce biter).
+    private static readonly DateOnly Kasim30 = new(2026, 11, 30);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static KasaWebFactory Fabrika() => KasaWebFactory.Sabit(Bugun);
@@ -148,12 +150,45 @@ public class WebPosOraniTests
         var kanallar = await Kanallar(c);
         var (a, b) = (kanallar[0], kanallar[1]);
         await WebPos(c, Kasim, a.Ad, 1_000_000m);
+        await WebPos(c, Kasim30, a.Ad, 1_000_000m);
         await WebPos(c, Aralik, b.Ad, 1_000_000m);
         var belge = await Belge(f, c, EkstreKaynaklari.Banka, Okunan(1, Bugun, 100m));
 
         var (istek, _) = await OnizleOk(c, belge, Satir(1, Bugun, 100m));
         var kayit = (await KaydetOk(c, belge, istek)).Kayitlar.Single();
         Assert.Equal([new TakipKanalPayi(b.Id, b.Ad, 100m)], kayit.Dagilimlar);
+    }
+
+    [Fact]
+    public async Task Web_pos_orani_kasa_ve_kanal_bakiyesine_ozel_dagilimla_ayni_etki_eder_ve_tekrar_uygulanmaz()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var kanallar = await Kanallar(c);
+        var (a, b) = (kanallar[0], kanallar[1]);
+        await WebPos(c, Aralik, a.Ad, 1_500m);
+        await WebPos(c, Aralik, b.Ad, 500m);
+        var once = (await c.GetFromJsonAsync<PanelDto>("/api/rapor/panel", Ct))!;
+        var belge = await Belge(f, c, EkstreKaynaklari.Banka,
+            Okunan(1, Bugun, 100m), Okunan(2, Bugun, 40m, yon: "Giris", tur: EkstreIslemTurleri.Gelir));
+
+        var (istek, _) = await OnizleOk(c, belge, Satir(1, Bugun, 100m), Satir(2, Bugun, 40m, EkstreIslemTurleri.Gelir));
+        await KaydetOk(c, belge, istek);
+
+        async Task Dogrula()
+        {
+            var sonra = (await c.GetFromJsonAsync<PanelDto>("/api/rapor/panel", Ct))!;
+            decimal Fark(int id) => sonra.Kanallar.Single(k => k.KanalId == id).Bakiye - once.Kanallar.Single(k => k.KanalId == id).Bakiye;
+            Assert.Equal(-75m + 30m, Fark(a.Id));
+            Assert.Equal(-25m + 10m, Fark(b.Id));
+            Assert.Equal(-100m + 40m, sonra.GuncelKasa - once.GuncelKasa);
+        }
+        await Dogrula();
+
+        // Aynı istek (aynı IstekId) yeniden gönderilirse etkisi ikinci kez uygulanmaz.
+        await KaydetOk(c, belge, istek);
+        await Dogrula();
+        Assert.Equal(2, await KayitSayisi(c, belge));
     }
 
     [Fact]
