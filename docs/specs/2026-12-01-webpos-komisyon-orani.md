@@ -63,8 +63,9 @@ gelirinde sayılıyor, ekstreden de alınırsa iki kez gelir yazılır.
     biçimde 409: "Hesaba bağlı gelirin web POS kısmı buradan değiştirilemez."
   - Denetim izi (KancaDisiOlaylar.GelenUpsert) web POS değişikliğini de kaydeder.
 - `GelenDto` (istemci) ve `GET /api/gelenler` yanıtı: `WebPosTutarTl`.
-- Yeni okuma ucu (editör): `GET /api/gelenler/webpos?yil=2026&ay=12` → `[{ KanalId, Kanal, WebPosTutarTl }]` (yalnız > 0 olanlar,
-  kanal kimliğine göre sıralı). Ekstre ekranı oranın dayanağını göstermek için kullanır. Uç envanteri altın dosyası yenilenir.
+- Yeni okuma ucu (editör): `GET /api/gelenler/webpos?yil=2026&ay=12` → `{ Yil, Ay, Toplam, GirilenDonem, DonemSayisi,
+  Kanallar: [{ KanalId, Kanal, WebPosTutarTl }] }` (kanallar yalnız > 0 olanlar, kanal kimliğine göre sıralı). Ekstre ekranı
+  oranın dayanağını göstermek için kullanır; geçersiz ay/yıl 400. Uç envanteri altın dosyası yenilenir.
 - Ekstre satırı (`EkstreSatirYaz`): `DagilimTuru = "WebPosOrani"` ve `Dagilimlar = []` (kanal ya da tutar gönderilirse 400:
   "Web POS oranında kanal ve tutar sunucuda hesaplanır."). `ResolveShares` payları kural 1–4 ile hesaplar; önizleme ve kayıt
   aynı yoldan geçtiği için önizleme hesaplanan payları gösterir. Önizleme ile kayıt arasında haftalık gelir değişirse önizleme
@@ -81,7 +82,8 @@ gelirinde sayılıyor, ekstreden de alınırsa iki kez gelir yazılır.
   gelir. Eski yinelenen grupta salt okunur. Bilgi satırı web POS kısmını da söyler (ör. "… 1.200.000 ₺, bunun 1.000.000 ₺'si
   web POS").
 - **Ekstre satırı dağılım seçimi:** banka belgesinin Gelir/Gider satırında yeni seçenek "Web POS oranına göre". Seçilince kanal
-  listesi gizlenir; altında dayanak gösterilir: "Aralık 2026 web POS: TOPTAN 1.000.000 ₺ · MEZAT 1.000.000 ₺ → %50 / %50".
+  listesi gizlenir; altında dayanak gösterilir: "Aralık 2026 web POS (girilen dönem 3/5): TOPTAN 1.000.000,00 ₺ · MEZAT
+  1.000.000,00 ₺ → %50 / %50" (yüzde en çok bir ondalık, sondaki sıfır yazılmaz: %33,3 / %66,7).
   O ay için tutar yoksa bu satırda uyarı: kural 2 iletisi (kayıt denemesinden önce görünür). Tablo sütununda "Web POS oranı".
   Kaydedilmiş satırın özeti hesaplanan kanal paylarını gösterir (bugünkü gibi).
 - **Toplu dağılım (banka):** seçeneklere "Web POS oranına göre" eklenir.
@@ -100,7 +102,7 @@ WebPosOrani'yi ilk seçeneğe ("Genel") düşürüp kaydeder, ekstre ekranı Web
 
 ### Ayın tamamlanmamış olması (uygulayıcının kararı)
 Ekstre ayın ortasında yüklenebilir; o zaman oran o ana kadar girilmiş haftalardan hesaplanır ve (yaklaşım A) öyle kalır.
-Engellenmez; dayanak satırı kaç dönemin girildiğini de söyler: "Aralık 2026 web POS (5 dönemin 3'ü girildi): …".
+Engellenmez; dayanak satırı kaç dönemin girildiğini de söyler: "Aralık 2026 web POS (girilen dönem 3/5): …".
 Sahibi isterse ay tamamlanınca kaydeder. Kayıtlı satırların sonradan işaretlenmesi kapsam dışıdır (yaklaşım B'ye yakın).
 "Girilmiş dönem" = o ayın bitmiş ya da süren dönemlerinden (takip başlangıcından itibaren) web POS tutarı > 0 olan sayısı;
 payda o ayın takip başlangıcı ile bugün arasında başlayan dönem sayısıdır.
