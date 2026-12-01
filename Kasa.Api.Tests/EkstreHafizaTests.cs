@@ -135,6 +135,24 @@ public class EkstreHafizaTests
     }
 
     [Fact]
+    public async Task Web_pos_orani_karari_kanalsiz_hazir_oneri_olur()
+    {
+        await using var f = new Fabrika();
+        using var c = await Editor(f);
+        var kanal = (await c.GetFromJsonAsync<List<JsonElement>>("/api/kanallar", Ct))![0].GetProperty("ad").GetString();
+        // Web POS tutarı komisyon ayında (24 Ağustos haftası) girilmiş olmalı.
+        (await c.PutAsJsonAsync("/api/gelenler", new { donemStart = new DateOnly(2026, 8, 24), kanal, tutarTl = 1000m, webPosTutarTl = 1000m }, Ct)).EnsureSuccessStatusCode();
+        var ilk = await Yukle(f, c, 30, ["WEBPOS KOMISYON REF 11223344 -100,00"]);
+        var s = Satir(ilk, 1);
+        await Kaydet(c, ilk, s with { DagilimTuru = DagilimBicimleri.WebPosOrani, Dagilimlar = [] });
+
+        var d = await Yukle(f, c, 29, ["WEBPOS KOMISYON REF 99887766 -250,00"]);
+        var o = await Oneri(c, d);
+        Assert.Equal((EkstreHafizaDurumlari.Hazir, EkstreIslemTurleri.Gider, DagilimBicimleri.WebPosOrani), (o.Durum, o.IslemTuru, o.DagilimTuru));
+        Assert.Empty(o.KanalIds);
+    }
+
+    [Fact]
     public async Task Son_iki_karar_farkliysa_doldurmaz_ayniysa_yeni_karar_gecer()
     {
         await using var f = new Fabrika();

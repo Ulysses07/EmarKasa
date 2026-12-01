@@ -65,7 +65,9 @@ public static partial class EkstreAktarmaEndpoints
         Require(dto.Yon == null || dto.IslemTuru == EkstreIslemTurleri.Atla || dto.Yon == (dto.IslemTuru == EkstreIslemTurleri.Gelir ? "Giris" : "Cikis"), "Kuralın işlem türü ve yönü çelişiyor.");
         Require(dto.KanalIds is not null && dto.KanalIds.Count <= 20 && dto.KanalIds.Distinct().Count() == dto.KanalIds.Count, "En fazla 20 farklı kanal seçin.");
         Require(dto.DagilimTuru == DagilimBicimleri.Genel && dto.KanalIds.Count == 0 && (dto.IslemTuru == EkstreIslemTurleri.Atla || dto.Kaynak == EkstreKaynaklari.Banka)
-            || dto.IslemTuru != EkstreIslemTurleri.Atla && dto.DagilimTuru == DagilimBicimleri.Esit && dto.KanalIds.Count > 0, "Dağılım genel kasa veya seçilen kanallara eşit olmalı.");
+            || dto.IslemTuru != EkstreIslemTurleri.Atla && dto.DagilimTuru == DagilimBicimleri.Esit && dto.KanalIds.Count > 0
+            || dto.DagilimTuru == DagilimBicimleri.WebPosOrani && dto.KanalIds.Count == 0 && dto.Kaynak == EkstreKaynaklari.Banka
+                && dto.IslemTuru is EkstreIslemTurleri.Gelir or EkstreIslemTurleri.Gider, "Dağılım genel kasa, seçilen kanallara eşit ya da web POS oranı olmalı.");
         var k = id is { } value ? db.EkstreKurallar.SingleOrDefault(k => k.Id == value) : new EkstreKuralEntity();
         Require(k is not null, "Kural bulunamadı.", 404);
         // Kullanılamayan hedefi olan mevcut kural da kapatılabilmeli; yeni/değişmiş hedefler ve etkinleştirme aktif kanal ister.

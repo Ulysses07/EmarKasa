@@ -64,6 +64,52 @@ public class EkstreKuralTests
         Assert.Equal(docBefore, await c.GetStringAsync($"/api/ekstre-aktar/{id}", Ct));
     }
 
+    private static object WebPosKurali(string kaynak = "Banka", string tur = "Gider", string dagilim = "WebPosOrani", int[]? kanalIds = null, string? yon = "Cikis") => new
+    {
+        istekId = Guid.NewGuid(),
+        surum = 0,
+        ad = "Web POS komisyonu",
+        kaynak,
+        banka = "Akbank",
+        aciklamaIcerir = "YURTİÇİ KARGO",
+        yon,
+        islemTuru = tur,
+        dagilimTuru = dagilim,
+        kanalIds = kanalIds ?? [],
+        aktif = true
+    };
+
+    [Fact]
+    public async Task Web_pos_orani_kurali_banka_gelir_giderinde_kanalsiz_kaydedilir()
+    {
+        await using var f = new KasaWebFactory();
+        using var c = await f.EditorClientAsync();
+        var gider = await Post(c, WebPosKurali());
+        Assert.Equal("WebPosOrani", gider["dagilimTuru"]!.GetValue<string>());
+        Assert.Empty(gider["kanalIds"]!.AsArray());
+        var gelir = await Post(c, WebPosKurali(tur: "Gelir", yon: "Giris"));
+        Assert.Equal("WebPosOrani", gelir["dagilimTuru"]!.GetValue<string>());
+        // Öneri kanalsız gelir ve satır doldurulabilir.
+        var id = Belge(f, Satir(1));
+        var oneri = (await Oneriler(c, id))[0]!;
+        Assert.Equal("Oneri", oneri["durum"]!.GetValue<string>());
+        Assert.Equal("WebPosOrani", oneri["dagilimTuru"]!.GetValue<string>());
+        Assert.Empty(oneri["kanalIds"]!.AsArray());
+    }
+
+    [Theory]
+    [InlineData("Kart", "KartHarcama", "WebPosOrani", false)]
+    [InlineData("Banka", "Atla", "WebPosOrani", false)]
+    [InlineData("Banka", "Gider", "WebPosOrani", true)]
+    public async Task Web_pos_orani_kurali_kanalli_kart_kaynakli_ya_da_atla_turunde_reddedilir(string kaynak, string tur, string dagilim, bool kanalli)
+    {
+        await using var f = new KasaWebFactory();
+        using var c = await f.EditorClientAsync();
+        var r = await c.PostAsJsonAsync("/api/ekstre-aktar/kurallar", WebPosKurali(kaynak, tur, dagilim, kanalli ? [1] : null, kaynak == "Kart" ? null : "Cikis"), Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Contains("Dağılım genel kasa, seçilen kanallara eşit ya da web POS oranı olmalı.", await r.Content.ReadAsStringAsync(Ct));
+    }
+
     [Fact]
     public async Task Farkli_hedefler_celisir_ayni_hedefler_tek_oneri_olur()
     {
