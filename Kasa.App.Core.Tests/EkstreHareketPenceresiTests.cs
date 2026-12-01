@@ -1,3 +1,4 @@
+using Kasa.App.Views;
 using Kasa.ApiClient;
 using Kasa.Core.Kodlar;
 
@@ -217,5 +218,83 @@ public partial class EkstreAktarmaTests
         s.DagilimTuru = s.DagilimTurleri.Single(d => d.Kod == DagilimBicimleri.Esit);
         Assert.True(PayVar());
         Assert.Null(Dayanak());
+    }
+
+    // ---- Kural formu: web POS oranı seçeneği (docs/specs/2026-12-01-webpos-komisyon-orani.md) ----
+
+    private const string WebPosAdi = "Web POS oranına göre";
+    private static EkstreKuralDto WebPosKurali() => new(7, 3, "Banka komisyonu", "Banka", null, "komisyon", "Cikis", EkstreIslemTurleri.Gider, DagilimBicimleri.WebPosOrani, [], true);
+    private static Picker[] FormSecicileri(Page sayfa) => [.. sayfa.GetVisualTreeDescendants().OfType<Picker>().Where(p => p.Title != "Düzenlenecek kural")];
+    private static Picker DagilimSecici(Page sayfa) => FormSecicileri(sayfa).Single(p => p.ItemsSource is EkstreSecenek[] o && o.Any(x => x.Kod == DagilimBicimleri.Genel || x.Kod == DagilimBicimleri.Esit));
+    private static Picker TurSecici(Page sayfa) => FormSecicileri(sayfa).Single(p => p.ItemsSource is EkstreSecenek[] o && o.Any(x => x.Kod == EkstreIslemTurleri.Atla) && o.All(x => x.Kod != DagilimBicimleri.Genel));
+    private static bool WebPosVar(Page sayfa) => ((EkstreSecenek[])DagilimSecici(sayfa).ItemsSource).Any(o => (o.Kod, o.Ad) == (DagilimBicimleri.WebPosOrani, WebPosAdi));
+
+    private static async Task<EkstreKuralYaz> Kaydet(Page sayfa, Sahte api)
+    {
+        ((IButtonController)sayfa.GetVisualTreeDescendants().OfType<Button>().Single(b => b.Text == "Kuralı kaydet")).SendClicked();
+        for (var i = 0; i < 100 && api.KuralYazilari.Count == 0; i++)
+            await Task.Delay(10);
+        return Assert.Single(api.KuralYazilari).Yaz;
+    }
+
+    private static async Task<(EkstreAktarmaPage Sayfa, Sahte Api)> KuralSayfasi(params EkstreKuralDto[] kurallar)
+    {
+        GorunumOrtami.Kur();
+        var (vm, api, _) = await Hazir(new() { Kuralar = [.. kurallar] });
+        Assert.True(vm.KurallarDestekleniyor);
+        return (new EkstreAktarmaPage(vm), api);
+    }
+
+    [Fact]
+    public async Task Kural_formunda_web_pos_secenegi_yalniz_banka_gelir_ve_gider_icin_gorunur()
+    {
+        var (sayfa, _) = await KuralSayfasi();
+        sayfa.KuralFormunuAc(new(Guid.Empty, 0, "Kural", "Banka", null, "komisyon", "Cikis", EkstreIslemTurleri.Gider, DagilimBicimleri.Genel, []));
+        var tur = TurSecici(sayfa);
+        EkstreSecenek Tur(string kod) => ((EkstreSecenek[])tur.ItemsSource).Single(o => o.Kod == kod);
+
+        Assert.True(WebPosVar(sayfa));
+        tur.SelectedItem = Tur(EkstreIslemTurleri.Gelir);
+        Assert.True(WebPosVar(sayfa));
+        tur.SelectedItem = Tur(EkstreIslemTurleri.Atla);
+        Assert.False(WebPosVar(sayfa));
+
+        var kaynak = FormSecicileri(sayfa).Single(p => p.ItemsSource is string[] k && k.Contains("Kart"));
+        kaynak.SelectedItem = "Kart";
+        Assert.False(WebPosVar(sayfa));
+        kaynak.SelectedItem = "Banka";
+        ((Picker)tur).SelectedItem = ((EkstreSecenek[])TurSecici(sayfa).ItemsSource).Single(o => o.Kod == EkstreIslemTurleri.Gider);
+        Assert.True(WebPosVar(sayfa));
+    }
+
+    /// <summary>Düzeltilen gerileme: kayıtlı web POS kuralı düzenlenirken seçenek korunur (Genel'e düşmez) ve kayıt kanalsız gider.</summary>
+    [Fact]
+    public async Task Kayitli_web_pos_kurali_duzenlenirken_secenek_korunur_ve_kanalsiz_kaydedilir()
+    {
+        var kural = WebPosKurali();
+        var (sayfa, api) = await KuralSayfasi(kural);
+        sayfa.GetVisualTreeDescendants().OfType<Picker>().Single(p => p.Title == "Düzenlenecek kural").SelectedItem = kural;
+        ((IButtonController)sayfa.GetVisualTreeDescendants().OfType<Button>().Single(b => b.Text == "Seçili kuralı düzenle")).SendClicked();
+
+        var dagilim = DagilimSecici(sayfa);
+        Assert.Equal(DagilimBicimleri.WebPosOrani, ((EkstreSecenek)dagilim.SelectedItem).Kod);
+        var yaz = await Kaydet(sayfa, api);
+        Assert.Equal(7, api.KuralYazilari.Single().Id);
+        Assert.Equal((DagilimBicimleri.WebPosOrani, EkstreIslemTurleri.Gider), (yaz.DagilimTuru, yaz.IslemTuru));
+        Assert.Empty(yaz.KanalIds);
+    }
+
+    [Fact]
+    public async Task Yeni_kural_web_pos_secenegiyle_kanalsiz_kaydedilir()
+    {
+        var (sayfa, api) = await KuralSayfasi();
+        sayfa.KuralFormunuAc(new(Guid.Empty, 0, "Yeni komisyon", "Banka", null, "komisyon", "Cikis", EkstreIslemTurleri.Gider, DagilimBicimleri.Esit, [1, 2]));
+        var dagilim = DagilimSecici(sayfa);
+        dagilim.SelectedItem = ((EkstreSecenek[])dagilim.ItemsSource).Single(o => o.Kod == DagilimBicimleri.WebPosOrani);
+
+        var yaz = await Kaydet(sayfa, api);
+        Assert.Null(api.KuralYazilari.Single().Id);
+        Assert.Equal(DagilimBicimleri.WebPosOrani, yaz.DagilimTuru);
+        Assert.Empty(yaz.KanalIds);
     }
 }
