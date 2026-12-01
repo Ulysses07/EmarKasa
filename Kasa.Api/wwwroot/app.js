@@ -73,7 +73,7 @@ import {
   registerScreens,
   navigate,
 } from './ui-shell.js';
-import { backupDiskLines, restoreReport } from './ui-core.js';
+import { backupDiskLines, restoreReport, incomeWebPos, webPosInput } from './ui-core.js';
 
 let monthlyRequest = 0;
 let transactionsRequest = 0;
@@ -929,6 +929,9 @@ async function incomeDialog(periodStart = null) {
     required: true,
   });
   const total = signedAmountField('tutarTl', 0, 'Bu dönem için toplam gelir (₺)');
+  // Dönem gelirinin web POS ile gelen kısmı (ekstredeki web POS komisyonunun kanallara bölünmesine dayanak). Boş bırakılırsa
+  // gönderilmez: sunucu mevcut değeri korur.
+  const webPos = input('webPosTutarTl', '', { inputmode: 'decimal' });
   const notice = h('div', { class: 'notice', role: 'status', 'aria-live': 'polite' });
   let incomes = [];
   let loading = false;
@@ -941,6 +944,9 @@ async function incomeDialog(periodStart = null) {
     const locked = loading || loadError || !channel.value || selected.readOnly;
     total.set(selected.total);
     total.setReadOnly(locked);
+    const savedWebPos = incomeWebPos(incomes, selectedChannel());
+    webPos.value = savedWebPos > 0 ? String(savedWebPos) : '';
+    webPos.readOnly = locked;
     if (form) form.querySelector('button[type="submit"]').disabled = locked;
     notice.textContent = loading
       ? 'Dönem gelirleri yükleniyor…'
@@ -974,17 +980,33 @@ async function incomeDialog(periodStart = null) {
   await refresh();
   form = formDialog(
     'Kanal geliri gir',
-    h('div', { class: 'stack' }, field('Kasa dönemi', period), field('Kanal', channel), total.node, notice),
+    h(
+      'div',
+      { class: 'stack' },
+      field('Kasa dönemi', period),
+      field('Kanal', channel),
+      total.node,
+      field('Web POS ile gelen (₺)', webPos),
+      notice
+    ),
     'Dönem toplamını kaydet',
     async () => {
       if (loading || loadError) throw new Error('Dönem gelirleri yüklenmeden kayıt yapılamaz. Lütfen yeniden deneyin.');
       const selected = incomeSelection(incomes, selectedChannel());
       if (selected.readOnly) throw new Error('Bu eski gelir grubu geçmiş tutarları korumak için değiştirilemez.');
+      const amountTl = total.read();
+      const webPosTl = webPosInput(webPos.value, amountTl);
       await refreshOnConflict(
         () =>
           api('/api/gelenler', {
             method: 'PUT',
-            body: { donemStart: period.value, kanal: channel.value, tutarTl: total.read(), surum: selected.surum },
+            body: {
+              donemStart: period.value,
+              kanal: channel.value,
+              tutarTl: amountTl,
+              surum: selected.surum,
+              ...(webPosTl === undefined ? {} : { webPosTutarTl: webPosTl }),
+            },
           }),
         refresh
       );

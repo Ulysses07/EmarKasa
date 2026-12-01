@@ -53,7 +53,7 @@ export function createStatementRulesUi({ channels, banks, active, documentId = n
                     `${rule.kaynak === 'Kart' ? 'Kart' : 'Banka'} · ${banks.find(b => b.kod === rule.banka)?.ad || 'Tüm bankalar'} · ${rule.aciklamaIcerir} · ${rule.yon === 'Giris' ? 'Giriş' : rule.yon === 'Cikis' ? 'Çıkış' : 'Her yön'}`
                   )
                 ),
-                `${names[rule.islemTuru] || rule.islemTuru} · ${rule.dagilimTuru === 'Genel' ? 'Genel kasa' : (rule.kanalIds || []).map(id => channels.find(c => c.id === id)?.ad || `Silinmiş kanal #${id}`).join(', ')}`,
+                `${names[rule.islemTuru] || rule.islemTuru} · ${rule.dagilimTuru === 'Genel' ? 'Genel kasa' : rule.dagilimTuru === 'WebPosOrani' ? 'Web POS oranı' : (rule.kanalIds || []).map(id => channels.find(c => c.id === id)?.ad || `Silinmiş kanal #${id}`).join(', ')}`,
                 rule.aktif ? 'Etkin' : 'Kapalı',
                 h(
                   'div',
@@ -128,15 +128,21 @@ export function createStatementRulesUi({ channels, banks, active, documentId = n
       {
         prefix: 'kural',
         choices: [],
-        note: 'Kuralda yalnız genel kasa veya seçtiğin kanallara eşit dağılım saklanır. Sabit tutar saklanmaz.',
+        note: 'Kuralda yalnız genel kasa, seçtiğin kanallara eşit dağılım ya da web POS oranı saklanır. Sabit tutar saklanmaz.',
       }
     );
+    const webPosAllowed = () => source.value === 'Banka' && ['Gelir', 'Gider'].includes(kind.value);
     const updateAllocation = () => {
       const general = kind.value === 'Atla' || source.value === 'Banka';
       const options =
         kind.value === 'Atla'
           ? [{ value: 'Genel', label: 'Dağılım yok (atla)' }]
-          : [...(general ? [{ value: 'Genel', label: 'Yalnız genel kasa' }] : []), { value: 'Esit', label: 'Seçilen kanallara eşit' }];
+          : [
+              ...(general ? [{ value: 'Genel', label: 'Yalnız genel kasa' }] : []),
+              { value: 'Esit', label: 'Seçilen kanallara eşit' },
+              // Kanalsız kural: paylar kayıtta o ayın web POS tutarlarından hesaplanır; yalnız banka girişi/çıkışında.
+              ...(webPosAllowed() ? [{ value: 'WebPosOrani', label: 'Web POS oranına göre' }] : []),
+            ];
       const previous = allocation.mode.value;
       allocation.mode.replaceChildren(...options.map(o => h('option', { value: o.value }, o.label)));
       allocation.mode.value = options.some(o => o.value === previous) ? previous : options[0].value;
@@ -153,7 +159,11 @@ export function createStatementRulesUi({ channels, banks, active, documentId = n
     kind.addEventListener('change', updateAllocation);
     updateSource();
     // Gerçek select, seçenekler henüz yokken verilen değeri saklamaz; hatırlanan dağılımı seçeneklerden sonra kur.
-    if ((initial.dagilimTuru === 'Esit' && kind.value !== 'Atla') || (initial.dagilimTuru === 'Genel' && source.value === 'Banka')) {
+    if (
+      (initial.dagilimTuru === 'Esit' && kind.value !== 'Atla') ||
+      (initial.dagilimTuru === 'Genel' && source.value === 'Banka') ||
+      (initial.dagilimTuru === 'WebPosOrani' && webPosAllowed())
+    ) {
       allocation.mode.value = initial.dagilimTuru;
       allocation.redraw();
     }
