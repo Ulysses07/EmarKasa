@@ -20,8 +20,9 @@ public partial class EkstreAktarmaViewModel
         WebPosAyDto? sonuc = null;
         try
         { sonuc = await istek; }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or KasaApiException)
+        catch (Exception)
         {
+            // Dayanak yalnız gösterimdir (zaman aşımı, bozuk gövde dahil her hata): satır bunu söyler, kayıt engellenmez.
             // Hatalı yanıt önbellekte kalmaz: bir sonraki satır değişikliği yeniden dener.
             if (_webPosAylari.TryGetValue((yil, ay), out var kayitli) && kayitli == istek)
                 _webPosAylari.Remove((yil, ay));

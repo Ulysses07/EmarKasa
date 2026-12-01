@@ -197,7 +197,10 @@ public partial class IslemlerViewModel
         { Hata = ParaAyristirici.GecersizMesaji; return; }
         var yeni = GelenTutar;
         var webPos = GelenWebPos;
-        if (webPos > yeni)
+        // Değişmez: 0 ≤ web POS ≤ max(toplam, 0); eksi toplam (düzeltme) web POS 0 ile kaydedilebilir.
+        if (webPos < 0)
+        { Hata = "Web POS kısmı eksi olamaz."; return; }
+        if (webPos > Math.Max(yeni, 0))
         { Hata = "Web POS kısmı dönem gelirini aşamaz."; return; }
         if (secim.Sayi == 0 && yeni == 0)
         { Hata = "Dönem toplam gelirini girin."; return; }

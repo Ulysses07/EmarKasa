@@ -88,6 +88,7 @@ public partial class EkstreSatirEditor : ObservableObject
         OnPropertyChanged(nameof(IadeMi));
         OnPropertyChanged(nameof(EslesmeMi));
         OnPropertyChanged(nameof(DagilimGorunur));
+        OnPropertyChanged(nameof(PayGorunur));
         if (!EslesmeMi)
             AdaylariTemizle();
     }

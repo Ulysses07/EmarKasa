@@ -63,6 +63,46 @@ public class WebPosTests
     }
 
     [Fact]
+    public async Task Eksi_donem_geliri_web_pos_sifirken_kaydedilir()
+    {
+        var (vm, api) = await GelirFormu();
+        vm.GelenTutar = -500m;
+        vm.GelenWebPos = 0m;
+
+        await vm.GelenKaydetCommand.ExecuteAsync(null);
+
+        Assert.Null(vm.Hata);
+        Assert.Equal((-500m, 0m), (api.SonGelen!.TutarTl, api.SonGelen.WebPosTutarTl));
+    }
+
+    [Theory]
+    [InlineData(-500, 100)]
+    [InlineData(0, 1)]
+    public async Task Eksi_ya_da_sifir_toplamda_web_pos_toplami_asamaz(int tutar, int webPos)
+    {
+        var (vm, api) = await GelirFormu(new GelenDto(5, Hafta.Start, "PERAKENDE", 1m, KanalId: 2));
+        vm.GelenTutar = tutar;
+        vm.GelenWebPos = webPos;
+
+        await vm.GelenKaydetCommand.ExecuteAsync(null);
+
+        Assert.Equal(0, api.GelenKaydetCagri);
+    }
+
+    [Fact]
+    public async Task Eksi_web_pos_api_cagrilmadan_reddedilir()
+    {
+        var (vm, api) = await GelirFormu();
+        vm.GelenTutar = 1_000m;
+        vm.GelenWebPos = -1m;
+
+        await vm.GelenKaydetCommand.ExecuteAsync(null);
+
+        Assert.Equal("Web POS kısmı eksi olamaz.", vm.Hata);
+        Assert.Equal(0, api.GelenKaydetCagri);
+    }
+
+    [Fact]
     public async Task Yalniz_web_pos_degisince_kayit_yapilir_ikisi_de_ayniysa_tutar_degismedi_denir()
     {
         var (vm, api) = await GelirFormu(new GelenDto(5, Hafta.Start, "MEZAT", 5000m, KanalId: 1, Surum: 3, WebPosTutarTl: 1000m));
@@ -251,6 +291,40 @@ public partial class EkstreAktarmaTests
 
         Assert.Equal("Web POS dayanağı alınamadı; kayıtta sunucu oranı hesaplar.", vm.Satirlar[0].WebPosDayanagi);
         Assert.NotNull(vm.Satirlar[0].Hazirla().Yaz);
+    }
+
+    [Theory]
+    [InlineData(typeof(TimeoutException))]
+    [InlineData(typeof(System.Text.Json.JsonException))]
+    public async Task Web_pos_ayi_beklenmeyen_hatayla_alinamazsa_dayanak_bunu_soyler_sonraki_cagri_yeniden_dener(Type hata)
+    {
+        var (vm, finans, _) = await WebPosVm(BankaBelgesi("Banka", AralikSatiri(1)), Ay((1, "TOPTAN", 1m)));
+        finans.YuklemeHatasi = (Exception)Activator.CreateInstance(hata)!;
+        WebPosSec(vm.Satirlar[0]);
+        await vm.WebPosAyiniYukleAsync(vm.Satirlar[0]);
+        Assert.Equal("Web POS dayanağı alınamadı; kayıtta sunucu oranı hesaplar.", vm.Satirlar[0].WebPosDayanagi);
+
+        var once = finans.WebPosIstekleri.Count;
+        finans.YuklemeHatasi = null;
+        await vm.WebPosAyiniYukleAsync(vm.Satirlar[0]);
+
+        Assert.StartsWith("Aralık 2026 web POS", vm.Satirlar[0].WebPosDayanagi);
+        Assert.Equal(once + 1, finans.WebPosIstekleri.Count);
+    }
+
+    [Fact]
+    public async Task Islem_turu_eslestire_donunce_pay_gorunurlugu_bildirilir()
+    {
+        var (vm, _, _) = await WebPosVm(BankaBelgesi("Banka", AralikSatiri(1)));
+        var s = vm.Satirlar[0];
+        s.DagilimTuru = null;
+        var olaylar = new List<string?>();
+        s.PropertyChanged += (_, e) => olaylar.Add(e.PropertyName);
+
+        s.IslemTuru = s.IslemTurleri.Single(t => t.Kod == EkstreIslemTurleri.Eslestir);
+
+        Assert.Contains(nameof(EkstreSatirEditor.PayGorunur), olaylar);
+        Assert.False(s.PayGorunur);
     }
 
     [Fact]
