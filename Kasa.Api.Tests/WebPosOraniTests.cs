@@ -49,9 +49,14 @@ public class WebPosOraniTests
             var db = scope.ServiceProvider.GetRequiredService<KasaDbContext>();
             var d = new EkstreBelgeEntity
             {
-                Kaynak = kaynak, Banka = "Akbank", HesapAdi = kaynak == EkstreKaynaklari.Banka ? "İş hesabı" : "", DosyaAdi = "test.pdf",
-                DosyaOzeti = Guid.NewGuid().ToString(), Yuklendi = f.Saat!.GetUtcNow().ToUnixTimeMilliseconds(),
-                SatirlarJson = JsonSerializer.Serialize(satirlar), UyarilarJson = "[]"
+                Kaynak = kaynak,
+                Banka = "Akbank",
+                HesapAdi = kaynak == EkstreKaynaklari.Banka ? "İş hesabı" : "",
+                DosyaAdi = "test.pdf",
+                DosyaOzeti = Guid.NewGuid().ToString(),
+                Yuklendi = f.Saat!.GetUtcNow().ToUnixTimeMilliseconds(),
+                SatirlarJson = JsonSerializer.Serialize(satirlar),
+                UyarilarJson = "[]"
             };
             db.EkstreBelgeler.Add(d);
             db.SaveChanges();
