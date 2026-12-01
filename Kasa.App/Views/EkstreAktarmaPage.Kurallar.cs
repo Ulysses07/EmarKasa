@@ -78,7 +78,9 @@ public sealed partial class EkstreAktarmaPage
             EkstreSecenek[] options = (kind.SelectedItem as EkstreSecenek)?.Kod == EkstreIslemTurleri.Atla
                 ? [new(DagilimBicimleri.Genel, "Dağılım yok (atla)")]
                 : general
-                    ? [new(DagilimBicimleri.Genel, "Yalnız genel kasa"), new(DagilimBicimleri.Esit, "Seçilen kanallara eşit")]
+                    ? [new(DagilimBicimleri.Genel, "Yalnız genel kasa"), new(DagilimBicimleri.Esit, "Seçilen kanallara eşit"),
+                        .. (kind.SelectedItem as EkstreSecenek)?.Kod is EkstreIslemTurleri.Gelir or EkstreIslemTurleri.Gider
+                            ? [new EkstreSecenek(DagilimBicimleri.WebPosOrani, "Web POS oranına göre")] : Array.Empty<EkstreSecenek>()]
                     : [new(DagilimBicimleri.Esit, "Seçilen kanallara eşit")];
             allocation.ItemsSource = options;
             allocation.SelectedItem = options.FirstOrDefault(o => o.Kod == previous) ?? options[0];

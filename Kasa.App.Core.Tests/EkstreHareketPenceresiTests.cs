@@ -192,4 +192,30 @@ public partial class EkstreAktarmaTests
         s.Paylar[0].Kanal = s.Kanallar[0];
         Assert.Equal("Gider · MEZAT", s.TurKanalMetni);
     }
+
+    /// <summary>Web POS oranında kanal payı düzenleyicileri görünmez, dayanak etiketi görünür ve dayanak metnine bağlıdır; Eşit'e dönünce tersi.</summary>
+    [Fact]
+    public async Task Web_pos_oraninda_kanal_paylari_gizlenir_dayanak_gorunur()
+    {
+        GorunumOrtami.Kur();
+        var (vm, _, _) = await WebPosVm(BankaBelgesi("Banka", AralikSatiri(1)), Ay((1, "TOPTAN", 1m), (2, "MEZAT", 1m)));
+        var pencere = Pencere(vm);
+        var s = vm.Satirlar[0];
+        vm.SatiriAcKapat(s);
+        bool PayVar() => pencere.GetVisualTreeDescendants().OfType<Label>().Any(l => l.Text?.StartsWith("Eşit: kanalları seçin") == true && Gorunur(l));
+        Label? Dayanak() => pencere.GetVisualTreeDescendants().OfType<Label>().FirstOrDefault(l => l.Text?.Contains("web POS (girilen dönem") == true && Gorunur(l));
+
+        s.DagilimTuru = s.DagilimTurleri.Single(d => d.Kod == DagilimBicimleri.Esit);
+        Assert.True(PayVar());
+        Assert.Null(Dayanak());
+
+        WebPosSec(s);
+        await vm.WebPosAyiniYukleAsync(s);
+        Assert.False(PayVar());
+        Assert.Equal(s.WebPosDayanagi, Assert.IsType<Label>(Dayanak()).Text);
+
+        s.DagilimTuru = s.DagilimTurleri.Single(d => d.Kod == DagilimBicimleri.Esit);
+        Assert.True(PayVar());
+        Assert.Null(Dayanak());
+    }
 }
