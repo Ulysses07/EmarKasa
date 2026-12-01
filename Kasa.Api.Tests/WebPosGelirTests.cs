@@ -228,6 +228,34 @@ public class WebPosGelirTests
         Assert.Equal(("MEZAT", 10m), (kanal.Kanal, kanal.WebPosTutarTl));
     }
 
+    /// <summary>Girilen dönem payda ile aynı aralıktan sayılır (takip başlangıcı ile bugün arası): ileri tarihli dönem GirilenDonem'e girmez,
+    /// ama Toplam ve Kanallar'da kalır (spec kural 1).</summary>
+    [Fact]
+    public async Task Ileri_tarihli_donemin_web_pos_tutari_girilen_donem_sayisina_girmez_toplama_girer()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var ileri = new DateOnly(2026, 12, 7); // bugün 1 Aralık 2026 (Salı): 1-6 Aralık süren dönem, 7 Aralık ileride
+        Assert.Equal(HttpStatusCode.OK, (await Yaz(c, Gelir(ileri, "MEZAT", 5_000m, 5_000m))).StatusCode);
+
+        var ay = (await c.GetFromJsonAsync<WebPosAyDto>("/api/gelenler/webpos?yil=2026&ay=12", TestContext.Current.CancellationToken))!;
+        Assert.Equal(5_000m, ay.Toplam);
+        Assert.Equal("MEZAT", Assert.Single(ay.Kanallar).Kanal);
+        Assert.Equal(1, ay.DonemSayisi);
+        Assert.Equal(0, ay.GirilenDonem);
+
+        Assert.Equal(HttpStatusCode.OK, (await Yaz(c, Gelir(new DateOnly(2026, 12, 1), "MEZAT", 1_000m, 1_000m))).StatusCode);
+        ay = (await c.GetFromJsonAsync<WebPosAyDto>("/api/gelenler/webpos?yil=2026&ay=12", TestContext.Current.CancellationToken))!;
+        Assert.Equal(6_000m, ay.Toplam);
+        Assert.Equal(1, ay.GirilenDonem);
+        Assert.True(ay.GirilenDonem <= ay.DonemSayisi);
+
+        // Gelecek ay: aralık boş, payda 0, girilen 0.
+        Assert.Equal(HttpStatusCode.OK, (await Yaz(c, Gelir(new DateOnly(2027, 1, 4), "MEZAT", 700m, 700m))).StatusCode);
+        var gelecek = (await c.GetFromJsonAsync<WebPosAyDto>("/api/gelenler/webpos?yil=2027&ay=1", TestContext.Current.CancellationToken))!;
+        Assert.Equal((700m, 0, 0), (gelecek.Toplam, gelecek.GirilenDonem, gelecek.DonemSayisi));
+    }
+
     [Fact]
     public async Task Pasif_kanalin_o_ayki_web_pos_tutari_ayda_kalir()
     {

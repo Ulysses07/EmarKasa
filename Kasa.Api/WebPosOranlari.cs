@@ -37,7 +37,10 @@ internal static class WebPosOranlari
         var bugun = db.Bugunu();
         var son = bugun < aySonu ? bugun : aySonu;
         var donemSayisi = bas > son ? 0 : DonemUretici.Uret(bas, son).Count;
-        return new WebPosAyDto(yil, ay, kanallar.Sum(k => k.WebPosTutarTl), satirlar.Select(g => g.DonemStart).Distinct().Count(), donemSayisi, kanallar);
+        // Girilen dönem payda ile aynı aralıktan sayılır ([bas, son]; aralık boşsa 0): ileri tarihli ya da takip başlangıcından önceki dönem
+        // Toplam ve Kanallar'da kalır (kural 1) ama "girilen dönem"e girmez.
+        var girilenDonem = bas > son ? 0 : satirlar.Where(g => g.DonemStart >= bas && g.DonemStart <= son).Select(g => g.DonemStart).Distinct().Count();
+        return new WebPosAyDto(yil, ay, kanallar.Sum(k => k.WebPosTutarTl), girilenDonem, donemSayisi, kanallar);
     }
 
     /// <summary>tr-TR "MMMM yyyy" (ör. "Aralık 2026"): kullanıcıya dönük ay adı.</summary>
