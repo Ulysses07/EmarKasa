@@ -7,7 +7,10 @@ public record LoginDto(string? Kullanici, string Sifre);
 /// denetlenmez ve son yazan kazanır, sürüm yine artar.</param>
 /// <param name="Id">İstemcinin gördüğü satırın kimliği (satır yoksa null). Verilirse yalnız o satır güncellenir: satır silinip aynı dönem ve
 /// kanala yeniden girildiyse (sürüm yine 1'den başlar) eski form yeni satırın üzerine yazamaz, 409 alır. Eski istemci göndermez.</param>
-public record GelenUpsertDto(DateOnly DonemStart, string Kanal, decimal TutarTl, int? Surum = null, int? Id = null);
+public record GelenUpsertDto(DateOnly DonemStart, string Kanal, decimal TutarTl, int? Surum = null, int? Id = null, decimal? WebPosTutarTl = null);
+/// <summary>Bir ayın web POS ile gelen gelir toplamı kanal başına (yalnız &gt; 0 olanlar, kanal kimliğine göre sıralı); ekstre oranının dayanağı.</summary>
+public record WebPosKanalDto(int KanalId, string Kanal, decimal WebPosTutarTl);
+public record WebPosAyDto(int Yil, int Ay, decimal Toplam, int GirilenDonem, int DonemSayisi, IReadOnlyList<WebPosKanalDto> Kanallar);
 /// <summary>Kanal geliri silme (docs/specs/2026-11-30-kanal-geliri-silme.md): <paramref name="Surum"/> satırın sürümü, <paramref name="Aciklama"/>
 /// zorunlu gerekçe (denetim kaydına yazılır). <paramref name="EskiGrup"/>: silinen satır eski yinelenen gruptaysa istemcinin gördüğü
 /// grubun bütün satır kimlikleri; grup bütün olarak silinir, sunucudaki grupla birebir aynı değilse 409. Normal satırda yok sayılır.</summary>

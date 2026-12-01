@@ -50,6 +50,9 @@ public class GelenEntity
     [JsonIgnore]
     public KanalEntity? KanalKaydi { get; set; }
     public decimal TutarTl { get; set; }
+    /// <summary>TutarTl'nin web POS ile gelen kısmı (docs/specs/2026-12-01-webpos-komisyon-orani.md): kasaya giren toplamı değiştirmez, yalnız
+    /// ekstre web POS komisyonunun kanallara oranlı bölünmesinde ağırlıktır. Değişmez: 0 ≤ WebPosTutarTl ≤ max(TutarTl, 0).</summary>
+    public decimal WebPosTutarTl { get; set; }
     /// <summary>Eski aynı dönem/kanal grubunun bütün satırları korunur ve tutarları değiştirilemez.</summary>
     public bool EskiYinelenenGrup { get; set; }
     /// <summary>İyimser eşzamanlılık belirteci (bkz. <see cref="KanalEntity.Surum"/>). Migration öncesi satırlar 0; PUT /api/gelenler

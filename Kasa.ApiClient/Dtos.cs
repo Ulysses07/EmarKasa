@@ -10,7 +10,7 @@ public record LoginYanit(string Rol, string Token, string? Cihaz = null);
 public record KanalDto(int Id, string Ad, bool Aktif, int Sira, decimal AcilisDevri, int Surum = 0);
 public record IslemDto(int Id, DateOnly Tarih, string Cari, decimal TutarTl, string Kanal, GiderTipi Tip, string? Not, int? KrediKartiId = null, int? AlisId = null, bool DagilimBekliyor = false, int? AylikGiderOdemeId = null, int? EkstreKayitId = null,
     int Surum = 0, string? ErpCari = null);
-public record GelenDto(int Id, DateOnly DonemStart, string Kanal, decimal TutarTl, int? KanalId = null, bool EskiYinelenenGrup = false, int Surum = 0);
+public record GelenDto(int Id, DateOnly DonemStart, string Kanal, decimal TutarTl, int? KanalId = null, bool EskiYinelenenGrup = false, int Surum = 0, decimal WebPosTutarTl = 0);
 /// <summary>YeniTakip/Aktif: kart yeni takipte ve yeni kullanıma açık; yeni kredi kartı gideri yalnız böyle bir karta bağlanabilir
 /// (K3). Eski sunucu göndermez: varsayılanlar eski kart gibidir (seçilemez).</summary>
 public record KrediKartiDto(int Id, string Ad, DateOnly KesimTarihi, DateOnly SonOdemeTarihi, decimal Limit, decimal Borc, decimal GuncelBorc = 0m, decimal AcilisBorc = 0m, decimal HarcamaToplam = 0m, decimal OdemeToplam = 0m, decimal EkstreBorc = 0m,
@@ -68,7 +68,10 @@ public record KanalYaz(string Ad, bool Aktif, int Sira, decimal AcilisDevri, int
 public record IslemYaz(DateOnly Tarih, string Cari, decimal TutarTl, string Kanal, GiderTipi Tip, string? Not, int? KrediKartiId = null, Guid? IstekId = null,
     int? TaksitSayisi = null, DateOnly? IlkKesimTarihi = null, int Surum = 0);
 /// <param name="Id">Görülen satırın kimliği (satır yoksa null): silinip yeniden girilen satırın üzerine eski form yazamaz.</param>
-public record GelenYaz(DateOnly DonemStart, string Kanal, decimal TutarTl, int Surum = 0, int? Id = null);
+public record GelenYaz(DateOnly DonemStart, string Kanal, decimal TutarTl, int Surum = 0, int? Id = null, decimal? WebPosTutarTl = null);
+/// <summary>Bir ayın web POS ile gelen gelir toplamı kanal başına (GET /api/gelenler/webpos); ekstre web POS oranının dayanağı.</summary>
+public record WebPosKanalDto(int KanalId, string Kanal, decimal WebPosTutarTl);
+public record WebPosAyDto(int Yil, int Ay, decimal Toplam, int GirilenDonem, int DonemSayisi, IReadOnlyList<WebPosKanalDto> Kanallar);
 /// <summary>Kanal geliri silme (docs/specs/2026-11-30-kanal-geliri-silme.md): <paramref name="Surum"/> satırın sürümü, <paramref name="Aciklama"/>
 /// zorunlu gerekçe.</summary>
 /// <param name="EskiGrup">Eski yinelenen grubun silinmesinde görülen bütün satır kimlikleri (grup bütün olarak silinir); normal satırda null.</param>

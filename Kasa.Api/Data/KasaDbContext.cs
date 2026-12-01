@@ -72,6 +72,7 @@ public partial class KasaDbContext : DbContext
             .OnDelete(DeleteBehavior.Restrict);
 
         b.Entity<GelenEntity>().Property(g => g.EskiYinelenenGrup).HasDefaultValue(false);
+        b.Entity<GelenEntity>().Property(g => g.WebPosTutarTl).HasDefaultValue(0m);
         b.Entity<GelenEntity>().HasIndex(g => new { g.DonemStart, g.KanalId }).IsUnique()
             .HasFilter("\"EskiYinelenenGrup\" = 0");
         // Eski JSON sözleşmesindeki metin alanını da korur; NULL KanalId taşıyan

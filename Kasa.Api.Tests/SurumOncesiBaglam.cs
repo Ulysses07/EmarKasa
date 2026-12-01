@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 namespace Kasa.Api.Tests;
 
 /// <summary>
-/// Çekirdek sürüm sütunlarından (CekirdekSurumleri, contract-6) önceki şemada çalışan bağlam. Çalışma modeli Islemler, Gelenler,
+/// Çekirdek sürüm sütunlarından (CekirdekSurumleri, contract-6) ve Gelenler.WebPosTutarTl'den (GelirWebPos) önceki şemada çalışan bağlam. Çalışma modeli Islemler, Gelenler,
 /// Kanallar ve Ayarlar'da Surum sütununu okur ve yazar; o sütun henüz yokken (önceki sürümün şeması) göç testleri önceki sürümün
 /// verisini ve göç öncesi raporunu bu bağlamla kurar ve okur, göçü ve sonrasını olağan bağlamla. Aynı seçeneklerle (bağlantı,
 /// saat) kurulur; sütun yoksayılmış kendi modeli vardır. Migration uygulamaz ve bekleyen migration'ları göremez (EF migration'ları
@@ -21,6 +21,7 @@ public sealed class SurumOncesiBaglam(DbContextOptions<KasaDbContext> secenekler
         base.OnModelCreating(b);
         b.Entity<IslemEntity>().Ignore(x => x.Surum);
         b.Entity<GelenEntity>().Ignore(x => x.Surum);
+        b.Entity<GelenEntity>().Ignore(x => x.WebPosTutarTl); // GelirWebPos göçünden önceki şemada da yok
         b.Entity<KanalEntity>().Ignore(x => x.Surum);
         b.Entity<AyarEntity>().Ignore(x => x.Surum);
     }
