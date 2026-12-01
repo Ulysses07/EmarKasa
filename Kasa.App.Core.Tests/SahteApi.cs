@@ -93,6 +93,15 @@ public sealed class SahteApi : IKasaApi, IIslemSayfalamaApi, IOturumBildirimleri
     public int? SonIslemSil;
     public int? SonIslemSilSurum;
     public GelenYaz? SonGelen;
+    public WebPosAyDto? WebPosAyi;
+    public List<(int Yil, int Ay)> WebPosIstekleri = new();
+    public Task<WebPosAyDto> WebPosAyAsync(int yil, int ay)
+    {
+        WebPosIstekleri.Add((yil, ay));
+        if (YuklemeHatasi is { } hata)
+            return Task.FromException<WebPosAyDto>(hata);
+        return Task.FromResult(WebPosAyi ?? new WebPosAyDto(yil, ay, 0m, 0, 0, []));
+    }
     public int GelenKaydetCagri;
     public Exception? GelenKaydetHatasi;
     public AyarYaz? SonAyar;

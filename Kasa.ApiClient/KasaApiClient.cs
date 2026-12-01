@@ -157,6 +157,7 @@ public sealed partial class KasaApiClient : IKasaApi, IIslemSayfalamaApi, IOturu
 
     public Task<IReadOnlyList<GelenDto>> GelenlerAsync(DateOnly? donemStart = null)
         => GetAsync<IReadOnlyList<GelenDto>>(donemStart is { } d ? $"api/gelenler?donemStart={d:yyyy-MM-dd}" : "api/gelenler");
+    public Task<WebPosAyDto> WebPosAyAsync(int yil, int ay) => GetAsync<WebPosAyDto>($"api/gelenler/webpos?yil={yil}&ay={ay}");
 
     public Task<IReadOnlyList<IslemDto>> IslemlerAsync(
         DateOnly? baslangic = null, DateOnly? bitis = null, string? kanal = null, string? cari = null)

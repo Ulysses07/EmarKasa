@@ -189,7 +189,7 @@ public class IslemEditorTests
 
         await vm.GelenKaydetCommand.ExecuteAsync(null);
 
-        Assert.Equal(new GelenYaz(Hafta39.Start, "MEZAT", 8000m, Id: 5), api.SonGelen);
+        Assert.Equal(new GelenYaz(Hafta39.Start, "MEZAT", 8000m, Id: 5, WebPosTutarTl: 0m), api.SonGelen);
         Assert.Null(vm.Hata);
         Assert.Equal("Kanal geliri kaydedildi: MEZAT · 21.09.2026–27.09.2026 dönem toplamı 8.000,00 ₺ (önceki 5.000,00 ₺).", vm.GelenBilgi);
         Assert.Equal("MEZAT", vm.GelenKanal);                       // kanal seçili kalır
@@ -210,7 +210,7 @@ public class IslemEditorTests
 
         vm.GelenTutar = 5000m;
         await vm.GelenKaydetCommand.ExecuteAsync(null);
-        Assert.Equal(new GelenYaz(Hafta39.Start, "PERAKENDE", 5000m), api.SonGelen);
+        Assert.Equal(new GelenYaz(Hafta39.Start, "PERAKENDE", 5000m, WebPosTutarTl: 0m), api.SonGelen);
         Assert.Contains("(önceki 0,00 ₺)", vm.GelenBilgi);
     }
 
@@ -285,7 +285,7 @@ public class IslemEditorTests
         Assert.Equal(0, api.GelenKaydetCagri);
 
         await vm.GelenKaydetCommand.ExecuteAsync(null);
-        Assert.Equal(new GelenYaz(Hafta39.Start, "MEZAT", 0m, Id: 5), api.SonGelen);
+        Assert.Equal(new GelenYaz(Hafta39.Start, "MEZAT", 0m, Id: 5, WebPosTutarTl: 0m), api.SonGelen);
     }
 
     [Fact]

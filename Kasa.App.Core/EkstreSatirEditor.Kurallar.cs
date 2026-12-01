@@ -70,7 +70,10 @@ public partial class EkstreSatirEditor
                 throw new DogrulamaHatasi("Özel kanal tutarları başka hareketlere kopyalanamaz. Kurallar bölümünden genel kasa veya eşit kanal dağılımı tanımlayın.");
             dagilim = DagilimBicimleri.Esit;
         }
-        if (dagilim is not (DagilimBicimleri.Genel or DagilimBicimleri.Esit))
+        // Web POS oranı kanalsız bir kuraldır; yalnız banka belgesinin Gelir/Gider satırı (sunucu da böyle kabul eder).
+        if (dagilim == DagilimBicimleri.WebPosOrani && tur is not (EkstreIslemTurleri.Gelir or EkstreIslemTurleri.Gider))
+            throw new DogrulamaHatasi("Web POS oranı yalnız gelir ve gider kuralında kullanılır.");
+        if (dagilim is not (DagilimBicimleri.Genel or DagilimBicimleri.Esit or DagilimBicimleri.WebPosOrani))
             throw new DogrulamaHatasi("Hatırlamadan önce genel kasa veya eşit kanal dağılımını seçin.");
         var ids = dagilim == DagilimBicimleri.Esit ? Paylar.Where(p => p.Kanal is not null).Select(p => p.Kanal!.Id).Distinct().ToArray() : [];
         if (dagilim == DagilimBicimleri.Esit && (ids.Length == 0 || ids.Length != Paylar.Count))

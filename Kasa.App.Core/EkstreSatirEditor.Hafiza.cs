@@ -24,6 +24,7 @@ public partial class EkstreSatirEditor
     private string? DagilimNotu(Kasa.ApiClient.EkstreKuralOnerisi o) => o.IslemTuru == EkstreIslemTurleri.Atla ? null : o.DagilimTuru switch
     {
         DagilimBicimleri.Genel => "Yalnız genel kasa",
+        DagilimBicimleri.WebPosOrani => "Web POS oranı",
         DagilimBicimleri.Esit or DagilimBicimleri.Ozel => string.Join(", ", o.KanalIds.Select(id => Kanallar.FirstOrDefault(k => k.Id == id)?.Ad).OfType<string>()),
         _ => o.Hafiza?.KrediKartiId is { } kart ? Kartlar.FirstOrDefault(k => k.Id == kart)?.Ad : null
     };

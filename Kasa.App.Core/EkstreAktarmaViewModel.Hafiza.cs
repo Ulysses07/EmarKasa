@@ -139,6 +139,7 @@ public partial class EkstreAktarmaViewModel
         {
             DagilimBicimleri.Esit => $"{tur} · Eşit: {kanallar}",
             DagilimBicimleri.Ozel => $"{tur} · Özel tutarlar: {kanallar}",
+            DagilimBicimleri.WebPosOrani => $"{tur} · Web POS oranı",
             DagilimBicimleri.Genel when h.IslemTuru != EkstreIslemTurleri.Atla => $"{tur} · Yalnız genel kasa",
             _ => tur
         };

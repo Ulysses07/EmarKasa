@@ -18,6 +18,8 @@ public interface IKasaApi
     Task<IReadOnlyList<IslemDto>> IslemlerAsync(DateOnly? baslangic = null, DateOnly? bitis = null, string? kanal = null, string? cari = null);
     Task<IReadOnlyList<KrediKartiDto>> KrediKartlariAsync();
     Task<IReadOnlyList<GelenDto>> GelenlerAsync(DateOnly? donemStart = null);
+    /// <summary>Ayın web POS dayanağı (editör): kanal başına web POS tutarı, toplam ve girilen dönem sayısı.</summary>
+    Task<WebPosAyDto> WebPosAyAsync(int yil, int ay);
     Task<AyarlarDto> AyarlarAsync();
 
     // Editör mutasyonları (KasaApiClient bunları zaten uyguluyor)

@@ -3,8 +3,9 @@ using Kasa.ApiClient;
 namespace Kasa.App.Core;
 
 /// <summary>Seçili dönem + kanalın kayıtlı gelir satırları: toplam, satır sayısı, salt okunur mu. Surum (contract-6): tek normal satırın
-/// sürümü, satır yoksa 0; kayıtla gönderilir, satır arada başka oturumda değiştiyse (ya da eklendiyse) sunucu 409 verir.</summary>
-public readonly record struct GelirSecimSonucu(decimal Toplam, int Sayi, bool SaltOkunur, int Surum = 0, int? Id = null);
+/// sürümü, satır yoksa 0; kayıtla gönderilir, satır arada başka oturumda değiştiyse (ya da eklendiyse) sunucu 409 verir.
+/// WebPos: seçili satırların web POS ile gelen kısmının toplamı (Toplam'ın içindedir).</summary>
+public readonly record struct GelirSecimSonucu(decimal Toplam, int Sayi, bool SaltOkunur, int Surum = 0, int? Id = null, decimal WebPos = 0);
 
 /// <summary>Web ui-core.js incomeSelection / currentPeriod aynası. PUT /api/gelenler dönem+kanal toplamını
 /// yerine koyduğu için form önce bu seçimle mevcut toplamı gösterir.</summary>
@@ -15,7 +16,7 @@ public static class GelirSecimi
         var secilen = Satirlar(satirlar, kanal);
         var saltOkunur = secilen.Count > 1 || secilen.Any(s => s.EskiYinelenenGrup);
         var tek = secilen.Count == 1 && !saltOkunur ? secilen[0] : null;
-        return new(secilen.Sum(s => s.TutarTl), secilen.Count, saltOkunur, tek?.Surum ?? 0, tek?.Id);
+        return new(secilen.Sum(s => s.TutarTl), secilen.Count, saltOkunur, tek?.Surum ?? 0, tek?.Id, secilen.Sum(s => s.WebPosTutarTl));
     }
 
     /// <summary>Seçili kanalın dönem gelir satırları (kanal kimliğiyle; kimliksiz eski satırda SQLite NOCASE adıyla).</summary>
