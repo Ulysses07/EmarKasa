@@ -191,12 +191,12 @@ public class WebPosOraniTests
         var a = (await Kanallar(c))[0];
         await WebPos(c, Aralik, a.Ad, 1_000m);
 
+        const string Ileti = "Satır 1: Web POS oranı yalnız banka gelir/giderinde kullanılır.";
         var kart = await Belge(f, c, EkstreKaynaklari.Kart, Okunan(1, Bugun, 100m, tur: EkstreIslemTurleri.KartHarcama));
-        // Kart belgesinde KartHarcama + WebPosOrani (belge kartı yok: kaynak denetimi kart denetiminden önce gelmeli).
-        Assert.Equal(HttpStatusCode.BadRequest, (await Onizle(c, kart, Satir(1, Bugun, 100m, EkstreIslemTurleri.KartHarcama))).StatusCode);
+        Assert.Equal(Ileti, await Hata(await Onizle(c, kart, Satir(1, Bugun, 100m, EkstreIslemTurleri.KartHarcama)), HttpStatusCode.BadRequest));
 
         var erp = await Belge(f, c, EkstreKaynaklari.Erp, Okunan(1, Bugun, 100m));
-        Assert.Equal(HttpStatusCode.BadRequest, (await Onizle(c, erp, Satir(1, Bugun, 100m))).StatusCode);
+        Assert.Equal(Ileti, await Hata(await Onizle(c, erp, Satir(1, Bugun, 100m)), HttpStatusCode.BadRequest));
     }
 
     [Fact]
