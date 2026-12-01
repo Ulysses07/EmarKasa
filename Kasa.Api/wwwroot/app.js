@@ -929,8 +929,8 @@ async function incomeDialog(periodStart = null) {
     required: true,
   });
   const total = signedAmountField('tutarTl', 0, 'Bu dönem için toplam gelir (₺)');
-  // Dönem gelirinin web POS ile gelen kısmı (ekstredeki web POS komisyonunun kanallara bölünmesine dayanak). Boş bırakılırsa
-  // gönderilmez: sunucu mevcut değeri korur.
+  // Dönem gelirinin web POS ile gelen kısmı (ekstredeki web POS komisyonunun kanallara bölünmesine dayanak). Kayıtlı değerle
+  // dolar; boş bırakılırsa 0 gönderilir.
   const webPos = input('webPosTutarTl', '', { inputmode: 'decimal' });
   const notice = h('div', { class: 'notice', role: 'status', 'aria-live': 'polite' });
   let incomes = [];
@@ -1005,7 +1005,7 @@ async function incomeDialog(periodStart = null) {
               kanal: channel.value,
               tutarTl: amountTl,
               surum: selected.surum,
-              ...(webPosTl === undefined ? {} : { webPosTutarTl: webPosTl }),
+              webPosTutarTl: webPosTl,
             },
           }),
         refresh

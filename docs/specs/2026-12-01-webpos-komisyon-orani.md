@@ -94,7 +94,7 @@ gelirinde sayılıyor, ekstreden de alınırsa iki kez gelir yazılır.
 ### Telefona uyumlu web arayüzü (Kasa.Api/wwwroot) — aynı kapsamda (uygulayıcının kararı)
 README'ye göre web arayüzü aktif ve aynı API'yi kullanıyor; dokunulmazsa veri bozulur: kural düzenleyicisi tanımadığı
 WebPosOrani'yi ilk seçeneğe ("Genel") düşürüp kaydeder, ekstre ekranı WebPosOrani önerisini düşürür. Bu yüzden:
-- Gelir penceresi (`app.js`): "Web POS ile gelen" alanı; boş bırakılırsa alan gönderilmez (sunucu mevcut değeri korur).
+- Gelir penceresi (`app.js`): "Web POS ile gelen" alanı; kayıtlı değerle dolar, boş bırakılırsa 0 gönderilir (alanı hiç göndermeyen eski istemcide sunucu mevcut değeri korur).
 - Ekstre ekranı (`statement-import-ui.js`): banka Gelir/Gider satırında "Web POS oranına göre" seçeneği ve dayanak satırı.
 - Kural düzenleyicisi (`statement-rules-ui.js`): "Web POS oranına göre" seçeneği; kanal seçimi gizlenir.
 - Eski masaüstü sürümleri aynı düşürmeyi yapar (`EkstreAktarmaPage.Kurallar.cs`): bu sürüm yayımlanırken masaüstü en düşük

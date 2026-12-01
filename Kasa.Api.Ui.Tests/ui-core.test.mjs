@@ -4431,6 +4431,7 @@ test('dönem geliri ± seçiciyle eksi girilir ve eski eksi toplam işaretle gö
     kanal: 'Normal',
     tutarTl: -15,
     surum: 0,
+    webPosTutarTl: 0,
   });
 });
 test('eski gelir grubu kilitliyken işaret seçici de kilitlidir', async () => {
@@ -8145,8 +8146,8 @@ test('satır tarihinden web POS ayı ve gelir penceresi değeri doğrulanır', (
   assert.equal(webPosMonth('2026-13-05'), null);
   assert.equal(webPosMonth('05.12.2026'), null);
   assert.equal(webPosMonth(''), null);
-  assert.equal(webPosInput('', 100), undefined, 'boş alan gönderilmez');
-  assert.equal(webPosInput('  ', 100), undefined);
+  assert.equal(webPosInput('', 100), 0, 'boş alan 0 gönderilir');
+  assert.equal(webPosInput('  ', 100), 0);
   assert.equal(webPosInput('40,5', 100), 40.5);
   assert.equal(webPosInput('0', 100), 0);
   assert.equal(webPosInput('100', 100), 100);
@@ -8164,7 +8165,7 @@ test('satır tarihinden web POS ayı ve gelir penceresi değeri doğrulanır', (
   assert.equal(incomeWebPos([{ kanalId: 7, kanal: 'A', tutarTl: 5 }], { id: 7, ad: 'A' }), 0);
 });
 
-test('dönem geliri penceresi web POS kısmını doldurur, doluysa gönderir, boşsa göndermez ve değişmezi korur', async () => {
+test('dönem geliri penceresi web POS kısmını doldurur, doluysa gönderir, boşsa 0 gönderir ve değişmezi korur', async () => {
   const period = '2026-09-14';
   const { app, nodes, calls } = await openApp(false, {
     '/api/rapor/haftalik': [{ donem: { start: period, end: '2026-09-20' } }],
@@ -8185,14 +8186,21 @@ test('dönem geliri penceresi web POS kısmını doldurur, doluysa gönderir, bo
   await submitDialog(nodes);
   const put = () => calls.filter(call => call.path === '/api/gelenler' && call.method === 'PUT');
   assert.deepEqual(put()[0].body, { donemStart: period, kanal: 'Mağaza', tutarTl: 100, surum: 3, webPosTutarTl: 40 });
-  // Boş alan: gönderilmez (sunucu mevcut değeri korur).
+  // Boş alan: 0 gönderilir (alan kayıtlı değerle dolar; boşaltmak silmektir).
   await app.incomeDialog(period);
   formField(nodes, 'kanal').value = 'Normal';
   formField(nodes, 'kanal').listeners.change();
   assert.equal(formField(nodes, 'webPosTutarTl').value, '', 'satırı olmayan kanalda alan boş');
   formField(nodes, 'tutarTl').value = '50';
   await submitDialog(nodes);
-  assert.equal('webPosTutarTl' in put()[1].body, false);
+  assert.equal(put()[1].body.webPosTutarTl, 0);
+  // Dolu alan temizlenip kaydedilince de 0 gider.
+  await app.incomeDialog(period);
+  formField(nodes, 'kanal').value = 'Mağaza';
+  formField(nodes, 'kanal').listeners.change();
+  formField(nodes, 'webPosTutarTl').value = '';
+  await submitDialog(nodes);
+  assert.equal(put()[2].body.webPosTutarTl, 0);
   // Toplamı aşan ve eksi değer sunucuya gitmeden reddedilir.
   await app.incomeDialog(period);
   formField(nodes, 'kanal').value = 'Normal';
@@ -8204,7 +8212,7 @@ test('dönem geliri penceresi web POS kısmını doldurur, doluysa gönderir, bo
   formField(nodes, 'webPosTutarTl').value = '-1';
   await submitDialog(nodes);
   assert.match(nodes.get('#modal-content').textContent, /Web POS kısmı eksi olamaz\./);
-  assert.equal(put().length, 2);
+  assert.equal(put().length, 3);
 });
 
 test('eski gelir grubu kilitliyken web POS alanı da kilitlidir', async () => {

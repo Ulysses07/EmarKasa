@@ -82,11 +82,11 @@ export function incomeSelection(rows, channel) {
 export function incomeWebPos(rows, channel) {
   return sumCents(incomeRows(rows, channel).map(row => row.webPosTutarTl)) / 100;
 }
-// Gelir penceresindeki "Web POS ile gelen (₺)" alanı: boş alan gönderilmez (undefined; sunucu mevcut değeri korur). Değişmez
+// Gelir penceresindeki "Web POS ile gelen (₺)" alanı: alan kayıtlı değerle dolar, boş bırakılırsa 0 gönderilir. Değişmez
 // 0 ≤ web POS ≤ max(toplam, 0) sunucudaki ve masaüstündeki iletilerle istemcide de denetlenir.
 export function webPosInput(text, total) {
   const typed = String(text ?? '').trim();
-  if (!typed) return undefined;
+  if (!typed) return 0;
   if (typed.startsWith('-')) {
     if (cents(typed.slice(1).trim()) > 0) throw new Error('Web POS kısmı eksi olamaz.');
     return 0;
