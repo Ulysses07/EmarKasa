@@ -100,6 +100,28 @@
                     </ctl:UyumluIzgara>
                 </VerticalStackLayout>
             </Border>
+
+            <!-- Gider türleri: türler satırda, kanallar ve Ortak/Genel/Dağılım bekleyen sütunlarda (docs/specs/2026-12-02-gider-turleri.md). Tür
+                 dağılımı aylık rapordan bağımsız yüklenir (kendi hata metni); tablo sütunları rapora göre değiştiğinden kodla kurulur. Tür yalnız
+                 sınıflandırmadır: ay sonucunu değiştirmez. -->
+            <Border x:Name="GiderTuruKarti" Style="{StaticResource Card}" IsVisible="False">
+                <VerticalStackLayout Spacing="0">
+                    <Label Text="Gider türleri" Style="{StaticResource LblSection}" Padding="18,16,18,8"
+                           SemanticProperties.HeadingLevel="Level2" />
+                    <Border Style="{StaticResource ErrorBox}" Margin="18,0,18,8"
+                            IsVisible="{Binding GiderTuruHatasi, Converter={StaticResource DoluIse}}">
+                        <Label Text="{Binding GiderTuruHatasi}" Style="{StaticResource LblError}" />
+                    </Border>
+                    <Border BackgroundColor="{StaticResource UyariZemin}" StrokeThickness="0" Padding="18,12" IsVisible="{Binding GiderTuruUyarisiVar}">
+                        <Label Text="{Binding GiderTuruUyarisi}" TextColor="{StaticResource UyariMetin}" />
+                    </Border>
+                    <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Default">
+                        <ContentView x:Name="GiderTuruTablosu" />
+                    </ScrollView>
+                    <Label Text="{Binding PosOzetiMetni}" Style="{StaticResource LblRowSecondary}" Padding="18,12"
+                           IsVisible="{Binding PosOzetiMetni, Converter={StaticResource DoluIse}}" />
+                </VerticalStackLayout>
+            </Border>
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

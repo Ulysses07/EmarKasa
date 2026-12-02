@@ -54,13 +54,16 @@ public partial class IslemlerPage : ContentPage, Controls.IYenilenebilir, Contro
     {
         if (sender is not Button { CommandParameter: IslemDto islem } dugme || !_vm.EditorMu)
             return;
-        var secenekler = new List<string> { "Düzenle", "Sil" };
+        var secenekler = new List<string> { "Düzenle", "Türünü değiştir", "Sil" };
         if (islem.EkstreKayitId is not null)
             secenekler.Add("Kaynak PDF");
         switch (await DisplayActionSheetAsync($"{islem.Cari} · {Bicim.Tl(islem.TutarTl)} ₺", "Vazgeç", null, [.. secenekler]))
         {
             case "Düzenle":
                 await DuzenleAsync(islem);
+                break;
+            case "Türünü değiştir":
+                await TuruDegistirAsync(islem);
                 break;
             case "Sil":
                 await SilmeOnayi.GosterAsync(this, dugme, $"{islem.Tarih:dd.MM.yyyy} · {islem.Cari} · {Bicim.Tl(islem.TutarTl)} ₺",
@@ -70,6 +73,25 @@ public partial class IslemlerPage : ContentPage, Controls.IYenilenebilir, Contro
                 await Shell.Current.GoToAsync($"//ekstreaktar?KayitId={id}");
                 break;
         }
+    }
+
+    /// <summary>Türü süzgeç seçicisi: seçim listeyi komutla yeniler. Görünüm modeli seçimi kendisi yazdığında (ör. kayıt sonrası) yinelenmez.</summary>
+    private async void SuzgecTuruDegisti(object? sender, EventArgs e)
+    {
+        if (sender is Picker { SelectedItem: GiderTuruSecenegi secim } && secim != _vm.SeciliFiltreGiderTuru)
+            await _vm.SecFiltreGiderTuruCommand.ExecuteAsync(secim);
+    }
+
+    /// <summary>"Türünü değiştir": seçenek listesi açılır; yalnız türü yazar (tutar, kanal ve tarih değişmez), ekstreden ya da krediden gelen
+    /// kayıtta da çalışır. Ad listesi görünüm modelindeki tek listeden gelir.</summary>
+    private async Task TuruDegistirAsync(IslemDto islem)
+    {
+        if (!_vm.EditorMu)
+            return;
+        var secenekler = GiderTuruSecimi.Secenekler;
+        var ad = await DisplayActionSheetAsync($"Gider türü · {islem.Cari}", "Vazgeç", null, [.. secenekler.Select(s => s.Ad)]);
+        if (secenekler.FirstOrDefault(s => s.Ad == ad) is { } secim)
+            await _vm.GiderTuruDegistirCommand.ExecuteAsync(new GiderTuruDegisimi(islem, secim));
     }
 
     /// <summary>Dönem gelirini sil (docs/specs/2026-11-30-kanal-geliri-silme.md): tek pencere uyarır ve gerekçe ister. Silinecek satır
