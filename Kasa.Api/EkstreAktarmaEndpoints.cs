@@ -79,7 +79,7 @@ public static partial class EkstreAktarmaEndpoints
         })));
         api.MapPost("/{id:int}/kaydet", (int id, EkstreKaydetYaz dto, KasaDbContext db) => Safe(() => AlisEndpoints.Mutate(db, () =>
         {
-            var digest = FinansHesaplari.Ozet(new { id, dto.Satirlar, dto.OnizlemeOzeti, dto.TekrarOnay });
+            var digest = FinansHesaplari.Ozet(new { id, Satirlar = SatirOzetleri(dto.Satirlar), dto.OnizlemeOzeti, dto.TekrarOnay });
             if (FinansHesaplari.Tekrar(db, dto.IstekId, "EkstreKaydet", digest, key => Results.Ok(Document(db, key))) is { } old)
                 return old;
             // Sıra korunmalı: önce kalıcı Sync, sonra önizleme. Önizleme ucu Sync'i geri alınan kayıt noktasında çalıştırır;
@@ -90,10 +90,11 @@ public static partial class EkstreAktarmaEndpoints
             Require(preview.OnizlemeOzeti == dto.OnizlemeOzeti, "Bilgiler değişmiş. Yeniden önizleyip onaylayın.", 409);
             Require(!preview.TekrarOnayGerekli || dto.TekrarOnay, "Önizlemedeki benzer kayıt ve belirsizlik uyarılarını kontrol edip ayrıca onaylayın.", 409);
             var document = GetDocument(db, id);
+            var sourceRows = Read<EkstreOkunanSatir>(document.SatirlarJson).ToDictionary(r => r.No);
             db.EkstreDegisikligi = true;
             try
             {
-                var applied = dto.Satirlar.Select(row => Apply(db, document, row)).ToList();
+                var applied = dto.Satirlar.Select(row => Apply(db, document, row, sourceRows[row.SatirNo])).ToList();
                 RefreshPaymentSnapshots(db, applied);
                 document.Surum++;
                 FinansHesaplari.IstekKaydet(db, dto.IstekId, "EkstreKaydet", digest, id);
@@ -348,7 +349,7 @@ public static partial class EkstreAktarmaEndpoints
                     notices.AddRange(Duplicates(db, similar, document, row, batch, sameDocument));
                 }
                 EkstreKayitEntity applied = null!;
-                if (RowError(row.SatirNo, () => applied = Apply(db, document, row)) is { } failed)
+                if (RowError(row.SatirNo, () => applied = Apply(db, document, row, original)) is { } failed)
                     throw new ImportException(failed.Metin, failed.Durum);
                 batch[applied.Id] = row.SatirNo;
                 sameDocument.Add(applied.Id);
@@ -386,7 +387,7 @@ public static partial class EkstreAktarmaEndpoints
         }
         if (confirm)
             warnings.Add("İşaretli satırların yönünü, tutarını ve benzer kayıtlarını kontrol edin; ayrı kayıt olarak işleneceğini ayrıca onaylayın.");
-        var digest = FinansHesaplari.Ozet(new { id, dto.Surum, dto.Satirlar, output, warnings, confirm, cardVersions, locked });
+        var digest = FinansHesaplari.Ozet(new { id, dto.Surum, Satirlar = SatirOzetleri(dto.Satirlar), output, warnings, confirm, cardVersions, locked });
         return new(digest, output.Sum(r => r.KasaEtkisi), output, warnings, confirm);
     }
 
@@ -417,6 +418,10 @@ public static partial class EkstreAktarmaEndpoints
         Require(doc.Kaynak == EkstreKaynaklari.Erp ? row.IslemTuru is EkstreIslemTurleri.Gelir or EkstreIslemTurleri.Gider or EkstreIslemTurleri.Eslestir
             : doc.Kaynak == EkstreKaynaklari.Banka ? row.IslemTuru is EkstreIslemTurleri.Gelir or EkstreIslemTurleri.Gider or EkstreIslemTurleri.KartOdemesi or EkstreIslemTurleri.Eslestir : row.IslemTuru is EkstreIslemTurleri.KartHarcama or EkstreIslemTurleri.KartIade or EkstreIslemTurleri.KartOdemesi or EkstreIslemTurleri.Eslestir, "Bu belge kaynağı için geçerli işlem türü seçin.");
         Require(row.Dagilimlar is not null && row.Dagilimlar.All(p => p is not null), "Kanal dağılımı geçersiz.");
+        // Boş dize "türsüz" demektir; başka satır türünde de zararsızdır, yalnız dolu tür gider satırına aittir.
+        Require(string.IsNullOrEmpty(row.GiderTuru) || row.IslemTuru == EkstreIslemTurleri.Gider, "Gider türü yalnız gider satırında seçilir.");
+        var turHatasi = GiderTuruGirdisi.Coz(row.GiderTuru, null, yeniKayit: true).Hata;
+        Require(turHatasi is null, turHatasi!);
         if (row.IslemTuru == EkstreIslemTurleri.Eslestir)
         { ValidateMatch(db, doc, row, original); return; }
         Require(row.EslesenKayitTuru is null && row.EslesenKayitId is null, "Mevcut kayıt yalnız 'Mevcut kayıtla eşleştir' türünde seçilir.");
@@ -620,7 +625,9 @@ public static partial class EkstreAktarmaEndpoints
         return card.Value;
     }
 
-    private static EkstreKayitEntity Apply(KasaDbContext db, EkstreBelgeEntity doc, EkstreSatirYaz row)
+    /// <param name="original">Belgeden okunan satır: alanı göndermeyen (eski) istemcinin gider satırına türü bankanın açıklamasından
+    /// (<see cref="GiderTuruOnerisi.Aciklamadan"/>; kullanıcının düzenlediği açıklama kalıbı taşımayabilir) verilir.</param>
+    private static EkstreKayitEntity Apply(KasaDbContext db, EkstreBelgeEntity doc, EkstreSatirYaz row, EkstreOkunanSatir original)
     {
         var aciklama = Aciklama(row);
         var result = new EkstreKayitEntity
@@ -650,6 +657,8 @@ public static partial class EkstreAktarmaEndpoints
             result.DagilimJson = Json(shares);
             if (row.IslemTuru == EkstreIslemTurleri.Gider)
             {
+                // Tür yalnız sınıflandırmadır: tutar, kanal ve kasa etkisi türden bağımsızdır.
+                result.GiderTuru = GiderTuruGirdisi.Coz(row.GiderTuru, null, yeniKayit: true, GiderTuruOnerisi.Aciklamadan(original.Aciklama, -row.Tutar)).Deger;
                 var expense = new IslemEntity
                 {
                     Tarih = row.Tarih,
@@ -658,6 +667,7 @@ public static partial class EkstreAktarmaEndpoints
                     Kanal = shares.Count == 1 ? shares[0].Kanal : KanalEtiketleri.GenelKasa,
                     KanalId = shares.Count == 1 ? shares[0].KanalId : null,
                     Tip = GiderTipi.Cari,
+                    GiderTuru = result.GiderTuru,
                     Not = doc.Kaynak == EkstreKaynaklari.Erp ? "ERP12 cari hareketi" : BelgeTuru(doc) + " hesap hareketi · " + doc.Banka + " · " + doc.HesapAdi
                 };
                 db.Islemler.Add(expense);
@@ -760,6 +770,11 @@ public static partial class EkstreAktarmaEndpoints
     // Satır açıklaması PDF'ten okunur (düzenlenmiş olabilir): kullanıcı girdisi olarak reddedilmez, okuyucuyla
     // aynı kuralla temizlenir. Bu sürümden önce yüklenmiş belgelerin temizlenmemiş açıklamaları da böylece kaydedilebilir.
     private static string Aciklama(EkstreSatirYaz row) => GirdiDogrulama.Temizle(row.Aciklama ?? "").Trim();
+
+    /// <summary>Tekrar ve önizleme özetindeki satırlar: gider türü yalnız doluyken katılır; türsüz satır, alan eklenmeden önceki biçimle
+    /// (aynı alanlar, aynı sıra) özetlenir. Böylece eski istemcinin yeniden denediği isteğin özeti değişmez.</summary>
+    internal static object? SatirOzetleri(IReadOnlyList<EkstreSatirYaz>? satirlar) => satirlar?.Select(r => r is null || r.GiderTuru is not null ? (object?)r
+        : new { r.SatirNo, r.Tarih, r.Aciklama, r.Tutar, r.IslemTuru, r.DagilimTuru, r.Dagilimlar, r.KrediKartiId, r.KaynakHarcamaId, r.EslesenKayitTuru, r.EslesenKayitId }).ToList();
 
     internal static EkstreBelgeDto Document(KasaDbContext db, int id)
     {

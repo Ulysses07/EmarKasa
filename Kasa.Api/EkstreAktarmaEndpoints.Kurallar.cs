@@ -44,6 +44,9 @@ public static partial class EkstreAktarmaEndpoints
     {
         Require(dto is not null, "Kural bilgilerini girin.");
         var digest = FinansHesaplari.Ozet(new { id, dto.Surum, dto.Ad, dto.Kaynak, dto.Banka, dto.AciklamaIcerir, dto.Yon, dto.IslemTuru, dto.DagilimTuru, dto.KanalIds, dto.Aktif });
+        // Tür yalnız doluyken katılır: alanı göndermeyen (eski) istemcinin özeti öncekiyle aynıdır.
+        if (dto.GiderTuru is not null)
+            digest = FinansHesaplari.Ozet(new { digest, dto.GiderTuru });
         if (FinansHesaplari.Tekrar(db, dto.IstekId, "EkstreKural", digest, key =>
         {
             var existing = db.EkstreKurallar.AsNoTracking().SingleOrDefault(k => k.Id == key);
@@ -68,8 +71,12 @@ public static partial class EkstreAktarmaEndpoints
             || dto.IslemTuru != EkstreIslemTurleri.Atla && dto.DagilimTuru == DagilimBicimleri.Esit && dto.KanalIds.Count > 0
             || dto.DagilimTuru == DagilimBicimleri.WebPosOrani && dto.KanalIds.Count == 0 && dto.Kaynak == EkstreKaynaklari.Banka
                 && dto.IslemTuru is EkstreIslemTurleri.Gelir or EkstreIslemTurleri.Gider, "Dağılım genel kasa, seçilen kanallara eşit ya da web POS oranı olmalı.");
+        Require(string.IsNullOrEmpty(dto.GiderTuru) || dto.IslemTuru == EkstreIslemTurleri.Gider, "Gider türü yalnız gider kuralında seçilir.");
         var k = id is { } value ? db.EkstreKurallar.SingleOrDefault(k => k.Id == value) : new EkstreKuralEntity();
         Require(k is not null, "Kural bulunamadı.", 404);
+        // Alan yoksa (eski istemci) kayıtlı tür korunur; gider olmaktan çıkan kural türünü bırakır.
+        var (giderTuru, turHatasi) = GiderTuruGirdisi.Coz(dto.GiderTuru, k.GiderTuru, yeniKayit: id is null);
+        Require(turHatasi is null, turHatasi!);
         // Kullanılamayan hedefi olan mevcut kural da kapatılabilmeli; yeni/değişmiş hedefler ve etkinleştirme aktif kanal ister.
         var hedefleriKoruyarakKapat = id is not null && !dto.Aktif && dto.KanalIds.Order().SequenceEqual(Read<int>(k.KanalIdsJson).Order());
         Require(hedefleriKoruyarakKapat || db.Kanallar.Count(c => c.Aktif && dto.KanalIds.Contains(c.Id)) == dto.KanalIds.Count, "Kural için aktif kanalları seçin.");
@@ -93,6 +100,7 @@ public static partial class EkstreAktarmaEndpoints
         k.DagilimTuru = dto.DagilimTuru;
         k.KanalIdsJson = Json(dto.KanalIds.Order().ToList());
         k.Aktif = dto.Aktif;
+        k.GiderTuru = dto.IslemTuru == EkstreIslemTurleri.Gider ? giderTuru : null;
         db.SaveChanges();
         FinansHesaplari.IstekKaydet(db, dto.IstekId, "EkstreKural", digest, k.Id);
         db.SaveChanges();

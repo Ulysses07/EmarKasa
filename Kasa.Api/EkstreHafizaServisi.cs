@@ -14,12 +14,13 @@ namespace Kasa.Api;
 public static class EkstreHafizaServisi
 {
     /// <summary>Verilmiş bir karar: kaynak satırın anahtarı ve yönü ile kullanıcının yaptığı işlem. <paramref name="Aciklama"/> yalnız yeniden
-    /// kullanılabilir düzeltilmiş açıklamadır. <see cref="EkstreIslemTurleri.Atla"/> yok sayma kararıdır.</summary>
+    /// kullanılabilir düzeltilmiş açıklamadır. <see cref="EkstreIslemTurleri.Atla"/> yok sayma kararıdır. <paramref name="GiderTuru"/> gider satırının
+    /// kayıtlı türüdür (kayıtlı işlemin türü değiştirilince ekstre kaydı da güncellenir; hafıza düzeltmeyi böyle öğrenir).</summary>
     internal sealed record Karar(string Kaynak, string Banka, string HesapAdi, int? KartId, string Anahtar, string Yon, DateOnly Tarih, int BelgeId, int SatirNo,
-        string IslemTuru, string DagilimTuru, IReadOnlyList<int> KanalIds, int? KrediKartiId, string? Aciklama)
+        string IslemTuru, string DagilimTuru, IReadOnlyList<int> KanalIds, int? KrediKartiId, string? Aciklama, string? GiderTuru = null)
     {
         /// <summary>İki kararın aynı sayıldığı alanlar.</summary>
-        public string Imza { get; } = $"{IslemTuru}|{DagilimTuru}|{string.Join(',', KanalIds)}|{KrediKartiId}";
+        public string Imza { get; } = $"{IslemTuru}|{DagilimTuru}|{string.Join(',', KanalIds)}|{KrediKartiId}|{GiderTuru}";
     }
 
     // Normalize edilmiş (büyük harf, Türkçe harfsiz) sözcükler. Yalnız bunlardan oluşan açıklama karşı tarafı söylemez.
@@ -56,7 +57,7 @@ public static class EkstreHafizaServisi
     {
         var unutulan = db.EkstreHafizaUnutulanlar.AsNoTracking().ToDictionary(u => (u.Kaynak, u.Anahtar, u.Yon));
         var kayitlar = db.EkstreKayitlar.AsNoTracking().Where(k => !k.Iptal)
-            .Select(k => new { k.Id, k.BelgeId, k.SatirNo, k.Aciklama, k.IslemTuru, k.DagilimTuru, k.DagilimJson, k.KrediKartiId }).ToList().ToLookup(k => k.BelgeId);
+            .Select(k => new { k.Id, k.BelgeId, k.SatirNo, k.Aciklama, k.IslemTuru, k.DagilimTuru, k.DagilimJson, k.KrediKartiId, k.GiderTuru }).ToList().ToLookup(k => k.BelgeId);
         var yokSayilan = db.EkstreYokSayilanlar.AsNoTracking().ToList().ToLookup(y => y.BelgeId);
         var sonuc = new List<Karar>();
         foreach (var b in db.EkstreBelgeler.AsNoTracking().Where(b => db.EkstreKayitlar.Any(k => k.BelgeId == b.Id && !k.Iptal) || db.EkstreYokSayilanlar.Any(y => y.BelgeId == b.Id))
@@ -71,7 +72,8 @@ public static class EkstreHafizaServisi
                 var (dagilim, kanallar) = Dagilim(k.IslemTuru, k.DagilimTuru, k.DagilimJson);
                 var aciklama = k.Aciklama != GirdiDogrulama.Temizle(r.Aciklama).Trim() && Tasinabilir(k.Aciklama) ? k.Aciklama : null;
                 sonuc.Add(new(b.Kaynak, b.Banka, b.HesapAdi, b.KartId, anahtar, r.Yon, r.Tarih ?? default, b.Id, k.SatirNo, k.IslemTuru, dagilim, kanallar,
-                    b.Kaynak == EkstreKaynaklari.Banka && k.IslemTuru == EkstreIslemTurleri.KartOdemesi ? k.KrediKartiId : null, aciklama));
+                    b.Kaynak == EkstreKaynaklari.Banka && k.IslemTuru == EkstreIslemTurleri.KartOdemesi ? k.KrediKartiId : null, aciklama,
+                    k.IslemTuru == EkstreIslemTurleri.Gider ? k.GiderTuru : null));
             }
             foreach (var y in yokSayilan[b.Id])
             {
@@ -139,7 +141,8 @@ public static class EkstreHafizaServisi
         {
             var kanalVar = k.KanalIds.All(_kanallar.Contains);
             return new(row.No, durum, [], doldur ? k.IslemTuru : null, doldur && kanalVar ? k.DagilimTuru : null, doldur && kanalVar ? k.KanalIds : [], ileti,
-                new EkstreHafizaOnerisi(k.Anahtar, adet, k.Tarih, doldur && k.KrediKartiId is { } kart && _kartlar.Contains(kart) ? kart : null, doldur ? aciklama : null));
+                new EkstreHafizaOnerisi(k.Anahtar, adet, k.Tarih, doldur && k.KrediKartiId is { } kart && _kartlar.Contains(kart) ? kart : null, doldur ? aciklama : null,
+                    doldur ? k.GiderTuru : null));
         }
 
         /// <summary>Toplu onaya neden girmez (boşsa hazır). Yok sayma kararı mali etkisiz ve geri alınabilir olduğundan hep hazırdır.</summary>

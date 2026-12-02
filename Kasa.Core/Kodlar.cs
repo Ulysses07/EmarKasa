@@ -410,3 +410,17 @@ public static class GiderTurleri
 
     public static bool SecilebilirMi(string? kod) => kod is not null && Secilebilir.Contains(kod);
 }
+
+/// <summary>Ekstre satırına önerilen gider türünün dayanağı (EkstreKuralOnerisi.GiderTuruKaynagi; docs/specs/2026-12-02-gider-turleri.md
+/// "Tür nereden gelir" 3–6, öncelik bu sırayla).</summary>
+public static class GiderTuruKaynaklari
+{
+    /// <summary>Eşleşen ekstre kuralının gider türü.</summary>
+    public const string Kural = "Kural";
+    /// <summary>Aynı açıklamalı son kararın gider türü (işlem hafızası).</summary>
+    public const string Hafiza = "Hafiza";
+    /// <summary>Yapay zekâ önerisinin listedeki tür kodu.</summary>
+    public const string YapayZeka = "YapayZeka";
+    /// <summary>Bankanın satır kalıbına göre açıklamadan varsayılan.</summary>
+    public const string Aciklama = "Aciklama";
+}
