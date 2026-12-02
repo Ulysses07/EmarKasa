@@ -1,3 +1,4 @@
+using Kasa.Core;
 using Kasa.Core.Kodlar;
 
 namespace Kasa.Api;
@@ -22,6 +23,6 @@ internal static class GiderTuruGirdisi
             return (yeniKayit ? varsayilan : mevcut, null);
         if (gelen.Length == 0)
             return (null, null);
-        return GiderTurleri.SecilebilirMi(gelen) ? (gelen, null) : (null, ListedeYok);
+        return GiderTuruListesi.SecilebilirMi(gelen) ? (gelen, null) : (null, ListedeYok);
     }
 }

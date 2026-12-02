@@ -27,7 +27,7 @@ public record CariYazDto(string Ad, bool Aktif = true);
 /// (gap-coklu-giris-cift-sayim-mutabakat-6). Eski istemci göndermez; düzenlemede gönderilmez.</param>
 /// <param name="IlkKesimTarihi">Yalnız oluşturmada, isteğe bağlı ilk taksidin ekstre kesimi (<see cref="AlisOdemeYaz.IlkKesimTarihi"/>).</param>
 /// <param name="Surum">Yalnız düzenlemede (PUT) istemcinin okuduğu giderin sürümü (contract-6; bkz. <see cref="KanalYazDto"/>).</param>
-/// <param name="GiderTuru">Gider türü kodu (<see cref="Kasa.Core.Kodlar.GiderTurleri.Secilebilir"/>). Alan yoksa (eski istemci) kayıtlı tür korunur,
+/// <param name="GiderTuru">Gider türü kodu (<see cref="Kasa.Core.GiderTuruListesi.Secilebilir"/>). Alan yoksa (eski istemci) kayıtlı tür korunur,
 /// yeni kayıtta kaynağın varsayılanı yazılır; boş dize türü temizler (<see cref="GiderTuruGirdisi"/>).</param>
 public record IslemYazDto(DateOnly Tarih, string Cari, decimal TutarTl, string Kanal,
     GiderTipi Tip, string? Not = null, int? KrediKartiId = null, Guid? IstekId = null, int? TaksitSayisi = null, DateOnly? IlkKesimTarihi = null,

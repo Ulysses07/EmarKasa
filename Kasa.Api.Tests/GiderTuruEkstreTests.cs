@@ -1,3 +1,4 @@
+using Kasa.Core;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -337,8 +338,8 @@ public class GiderTuruEkstreTests
         // Yanıt şemasında kategori yalnız seçilebilir tür kodları ve boş olabilir; yönerge kodları ve görünen adları söyler.
         var istek = Assert.Single(f.Istemci.Istekler);
         var kategori = JsonNode.Parse(istek.Sema)!["properties"]!["satirlar"]!["items"]!["properties"]!["kategori"]!;
-        Assert.Equal(GiderTurleri.Secilebilir.Append(""), kategori["enum"]!.AsArray().Select(x => x!.GetValue<string>()));
-        Assert.All(GiderTurleri.Secilebilir, k => Assert.Contains($"{k} = {GiderTurleri.Ad(k)}", istek.Yonerge));
+        Assert.Equal(GiderTuruListesi.Secilebilir.Append(""), kategori["enum"]!.AsArray().Select(x => x!.GetValue<string>()));
+        Assert.All(GiderTuruListesi.Secilebilir, k => Assert.Contains($"{k} = {GiderTuruListesi.Ad(k)}", istek.Yonerge));
 
         var o = await Oneriler(c, d.Id);
         Assert.All(o, x => Assert.Equal(YapayZekaDurumlari.Oneri, x.Durum));

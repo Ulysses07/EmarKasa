@@ -1,3 +1,4 @@
+using Kasa.Core;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -145,7 +146,7 @@ public sealed partial class YapayZekaServisi(YapayZekaAyarlari ayarlar, IYapayZe
         düzeltmeye gerek yoksa boş bırak. Her satır numarası için tam bir yanıt ver.
 
         Gider türleri:
-        {string.Join('\n', GiderTurleri.Secilebilir.Select(k => $"{k} = {GiderTurleri.Ad(k)}"))}
+        {string.Join('\n', GiderTuruListesi.Secilebilir.Select(k => $"{k} = {GiderTuruListesi.Ad(k)}"))}
         """;
 
     private static string Sema(string kaynak, IReadOnlyList<(int Id, string Ad)> kanallar)
@@ -163,7 +164,7 @@ public sealed partial class YapayZekaServisi(YapayZekaAyarlari ayarlar, IYapayZe
             },
             ["guven"] = Metin(YapayZekaGuvenleri.Yuksek, YapayZekaGuvenleri.Orta, YapayZekaGuvenleri.Dusuk),
             // Gider türü kodu ya da boş (gider değil ya da emin değil); kaynaktan gelen türler kullanıcıya da modele de seçtirilmez.
-            ["kategori"] = Metin([.. GiderTurleri.Secilebilir, ""]),
+            ["kategori"] = Metin([.. GiderTuruListesi.Secilebilir, ""]),
             ["aciklama"] = new JsonObject { ["type"] = "string" },
         };
         JsonObject Nesne(JsonObject alanlar) => new() { ["type"] = "object", ["properties"] = alanlar, ["required"] = new JsonArray(alanlar.Select(a => (JsonNode)a.Key).ToArray()), ["additionalProperties"] = false };
@@ -223,7 +224,7 @@ public sealed partial class YapayZekaServisi(YapayZekaAyarlari ayarlar, IYapayZe
                 : y.Guven is YapayZekaGuvenleri.Yuksek ? s.Uyarili ? YapayZekaGuvenleri.Orta : YapayZekaGuvenleri.Yuksek
                 : y.Guven is YapayZekaGuvenleri.Orta ? YapayZekaGuvenleri.Orta : YapayZekaGuvenleri.Dusuk;
             // Kategori seçilebilir gider türü kodudur; listede olmayan (serbest metin, kaynaktan gelen tür) boş sayılır.
-            sonuc[y.No] = new(y.No, y.Tur, dagilim, ids, guven, GiderTurleri.SecilebilirMi(y.Kategori) ? y.Kategori! : "", YapayZekaMaskesi.GeriCevir(y.Aciklama, s.Metin));
+            sonuc[y.No] = new(y.No, y.Tur, dagilim, ids, guven, GiderTuruListesi.SecilebilirMi(y.Kategori) ? y.Kategori! : "", YapayZekaMaskesi.GeriCevir(y.Aciklama, s.Metin));
         }
         return [.. sonuc.Values];
     }
@@ -273,8 +274,8 @@ public sealed partial class YapayZekaServisi(YapayZekaAyarlari ayarlar, IYapayZe
         var doldur = o.IslemTuru != EkstreIslemTurleri.Atla && row.Yon is "Giris" or "Cikis";
         var neden = KontrolNedeni(row, o, ids, hafiza);
         // Bu sürümden önce saklanan serbest metin kategori kod değildir: gösterilmez.
-        var kategori = GiderTurleri.SecilebilirMi(o.Kategori) ? o.Kategori : "";
-        var bas = $"Yapay zekâ ({o.Guven switch { YapayZekaGuvenleri.Yuksek => "yüksek", YapayZekaGuvenleri.Orta => "orta", _ => "düşük" }} güven){(kategori.Length > 0 ? ": " + GiderTurleri.Ad(kategori) : "")}.";
+        var kategori = GiderTuruListesi.SecilebilirMi(o.Kategori) ? o.Kategori : "";
+        var bas = $"Yapay zekâ ({o.Guven switch { YapayZekaGuvenleri.Yuksek => "yüksek", YapayZekaGuvenleri.Orta => "orta", _ => "düşük" }} güven){(kategori.Length > 0 ? ": " + GiderTuruListesi.Ad(kategori) : "")}.";
         var son = o.IslemTuru == EkstreIslemTurleri.Atla ? " Kasa hareketi olmayabilir; öyleyse yok sayın."
             : !doldur ? $" Olası tür: {TurAdi(o.IslemTuru)}; yönü belgeden kontrol edip kendiniz seçin."
             : neden is null ? "" : $" Kontrol edin: {neden}.";

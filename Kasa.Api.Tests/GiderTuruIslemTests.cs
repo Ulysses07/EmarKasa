@@ -1,3 +1,4 @@
+using Kasa.Core;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -404,8 +405,8 @@ public class GiderTuruIslemTests
         var csv = await c.GetStringAsync($"/api/disari-aktar?baslangic={Gun:yyyy-MM-dd}&bitis={Bugun:yyyy-MM-dd}&bicim=csv", Ct);
 
         Assert.Contains("Gider türü", csv.Split('\n')[0]);
-        Assert.Contains(GiderTurleri.Ad(GiderTurleri.PosKomisyonu), csv);
-        Assert.Contains(GiderTurleri.Ad(null), csv);
+        Assert.Contains(GiderTuruListesi.Ad(GiderTurleri.PosKomisyonu), csv);
+        Assert.Contains(GiderTuruListesi.Ad(null), csv);
     }
 
     // ---- ekstre kurulumu (EkstreHafizaTests ile aynı yol) ----

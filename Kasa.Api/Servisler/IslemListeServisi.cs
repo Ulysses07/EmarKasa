@@ -24,7 +24,7 @@ public class IslemListeServisi
 
     /// <summary>Liste süzgecindeki tür kodu geçerli mi: boş (süzgeç yok), <see cref="GiderTurleri.BelirlenmemisSuzgeci"/> ya da bilinen bir tür.</summary>
     public static bool GiderTuruSuzgeciGecerli(string? giderTuru) =>
-        string.IsNullOrEmpty(giderTuru) || giderTuru == GiderTurleri.BelirlenmemisSuzgeci || GiderTurleri.Tumu.Contains(giderTuru);
+        string.IsNullOrEmpty(giderTuru) || giderTuru == GiderTurleri.BelirlenmemisSuzgeci || GiderTuruListesi.Tumu.Contains(giderTuru);
 
     private static IQueryable<IslemEntity> TureGore(IQueryable<IslemEntity> query, string? giderTuru) =>
         string.IsNullOrEmpty(giderTuru) ? query

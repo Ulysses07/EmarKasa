@@ -1,6 +1,6 @@
 namespace Kasa.Api;
 
-/// <param name="GiderTuru">Yalnız gider kuralında: eşleşen satıra önerilecek gider türü (Kasa.Core.Kodlar.GiderTurleri.Secilebilir). Alan yoksa (eski
+/// <param name="GiderTuru">Yalnız gider kuralında: eşleşen satıra önerilecek gider türü (Kasa.Core.GiderTuruListesi.Secilebilir). Alan yoksa (eski
 /// istemci) kayıtlı tür korunur, boş dize türü kaldırır (<see cref="GiderTuruGirdisi"/>).</param>
 public record EkstreKuralYaz(Guid IstekId, int Surum, string Ad, string Kaynak, string? Banka, string AciklamaIcerir,
     string? Yon, string IslemTuru, string DagilimTuru, IReadOnlyList<int> KanalIds, bool Aktif = true, string? GiderTuru = null);
@@ -16,7 +16,7 @@ public record EkstreKuralOnerisi(int SatirNo, string Durum, IReadOnlyList<string
     string? DagilimTuru, IReadOnlyList<int> KanalIds, string Aciklama, EkstreHafizaOnerisi? Hafiza = null, IReadOnlyList<EkstreEslesmeAdayiDto>? Adaylar = null,
     EkstreYapayZekaOnerisi? YapayZeka = null, string? GiderTuru = null, string? GiderTuruKaynagi = null);
 /// <summary>Yapay zekâ önerisinin güveni, kategorisi ve düzenlenmiş açıklaması (yoksa null). <paramref name="Kategori"/> seçilebilir gider türü kodudur
-/// (Kasa.Core.Kodlar.GiderTurleri.Secilebilir) ya da boştur.</summary>
+/// (Kasa.Core.GiderTuruListesi.Secilebilir) ya da boştur.</summary>
 public record EkstreYapayZekaOnerisi(string Guven, string Kategori, string? Aciklama, bool Hazir = false, string? KontrolNedeni = null);
 /// <summary>Hafıza önerisinin dayanağı: anahtar, son kararın art arda kaç kez aynı verildiği ve tarihi; karta ödemede kart;
 /// <paramref name="Aciklama"/> yeniden kullanılabilir düzeltilmiş açıklama (yoksa null); <paramref name="GiderTuru"/> son kararın gider türü (yoksa null).

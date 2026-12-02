@@ -8,18 +8,18 @@ public class GiderTurleriTests
     [Fact]
     public void Liste_spec_tablosuyla_ayni()
     {
-        Assert.Equal(11, GiderTurleri.Secilebilir.Count);
-        Assert.Equal(14, GiderTurleri.Tumu.Count);
-        Assert.Equal("POS komisyonu (BSMV dahil)", GiderTurleri.Ad(GiderTurleri.PosKomisyonu));
-        Assert.Equal("Faturalar (elektrik, su, telefon, internet)", GiderTurleri.Ad(GiderTurleri.Fatura));
-        Assert.Equal("Türü belirlenmemiş", GiderTurleri.Ad(null));
-        Assert.Equal("Bilinmeyen", GiderTurleri.Ad("Bilinmeyen"));
-        Assert.False(GiderTurleri.SecilebilirMi(GiderTurleri.KartOdemesi));
-        Assert.True(GiderTurleri.SecilebilirMi(GiderTurleri.Diger));
-        Assert.False(GiderTurleri.SecilebilirMi(null));
+        Assert.Equal(11, GiderTuruListesi.Secilebilir.Count);
+        Assert.Equal(14, GiderTuruListesi.Tumu.Count);
+        Assert.Equal("POS komisyonu (BSMV dahil)", GiderTuruListesi.Ad(GiderTurleri.PosKomisyonu));
+        Assert.Equal("Faturalar (elektrik, su, telefon, internet)", GiderTuruListesi.Ad(GiderTurleri.Fatura));
+        Assert.Equal("Türü belirlenmemiş", GiderTuruListesi.Ad(null));
+        Assert.Equal("Bilinmeyen", GiderTuruListesi.Ad("Bilinmeyen"));
+        Assert.False(GiderTuruListesi.SecilebilirMi(GiderTurleri.KartOdemesi));
+        Assert.True(GiderTuruListesi.SecilebilirMi(GiderTurleri.Diger));
+        Assert.False(GiderTuruListesi.SecilebilirMi(null));
         Assert.Equal("Belirlenmemis", GiderTurleri.BelirlenmemisSuzgeci);
-        Assert.Equal(GiderTurleri.Secilebilir, GiderTurleri.Tumu.Take(11));
-        Assert.All(GiderTurleri.Tumu, k => Assert.Equal(k, k.ToString()));
+        Assert.Equal(GiderTuruListesi.Secilebilir, GiderTuruListesi.Tumu.Take(11));
+        Assert.All(GiderTuruListesi.Tumu, k => Assert.Equal(k, k.ToString()));
     }
 
     [Fact]
