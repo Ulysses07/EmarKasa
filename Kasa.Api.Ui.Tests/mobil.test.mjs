@@ -787,9 +787,12 @@ const sahteH = (tag, props = {}, ...items) => {
           .join('')
       );
     },
+    // Gerçek DOM gibi: replaceChildren diziyi düzleştirmez, null/false atlamaz; düğüm olmayan her değer metne döner
+    // ("null", "[object HTMLDivElement]"). Düzleştirme yalnız h()'nin işidir.
     replaceChildren(...children) {
-      this.children = children.flat(Infinity).filter(x => x != null && x !== false);
-      this.metin = '';
+      const dugumler = children.map(x => (typeof x === 'string' || (x && typeof x === 'object' && !Array.isArray(x)) ? x : String(x)));
+      this.children = dugumler.filter(x => typeof x === 'object');
+      this.metin = dugumler.filter(x => typeof x === 'string').join('');
     },
     addEventListener(name, fn) {
       this.listeners[name] = fn;
@@ -880,6 +883,13 @@ test('mobil aylık gider türleri: tür başına kutu, sıfırdan farklı kanal 
   assert.match(metin, /Genel kasa-50 ₺/);
   assert.match(metin, /POS komisyonu: 350,00 ₺, kart satışının %1,85'si/);
   assert.match(metin, /Kilitli ayda tür toplamları/);
+  assert.doesNotMatch(metin, /null|undefined|\[object/, 'Dizi ya da boş değer metin olarak yazılmaz');
+  // Uyarı ve POS özeti yokken de boş değerler "null" diye yazılmaz.
+  context.api = async () => ({ yil: 2026, ay: 9, satirlar: [], pos: null, uyari: null });
+  const bos = sahteH('div');
+  await context.yukle(bos, 2026, 9, () => true);
+  assert.match(bos.textContent, /Bu ay için gider yok\./);
+  assert.doesNotMatch(bos.textContent, /null|undefined|\[object/);
 });
 
 test('mobil aylık gider türleri alınamazsa yalnız kendi hata satırını yazar ve geç kalan yanıt eski ekrana yazmaz', async () => {

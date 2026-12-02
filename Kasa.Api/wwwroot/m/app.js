@@ -960,7 +960,8 @@ async function giderTuruYukle(kutu, yil, ayNo, guncelMi) {
   if (!guncelMi()) return;
   const satirlar = rapor?.satirlar || [];
   const pos = giderTuruPosMetni(rapor?.pos);
-  kutu.replaceChildren(
+  // replaceChildren diziyi düzleştirmez ve null'ı "null" diye yazar (h() ise düzleştirip atlar): içerik önce düzleştirilir.
+  const icerik = [
     h('div', { class: 'etiket' }, 'Gider türleri'),
     rapor?.uyari && h('div', { class: 'aciklama' }, rapor.uyari),
     satirlar.length
@@ -985,8 +986,9 @@ async function giderTuruYukle(kutu, yil, ayNo, guncelMi) {
           )
         )
       : h('div', { class: 'aciklama' }, 'Bu ay için gider yok.'),
-    pos && h('div', { class: 'aciklama' }, pos)
-  );
+    pos && h('div', { class: 'aciklama' }, pos),
+  ];
+  kutu.replaceChildren(...icerik.flat(Infinity).filter(x => x != null && x !== false));
 }
 
 function ayKaydir(ay, fark) {
