@@ -1,6 +1,17 @@
 // Emar Kasa telefon arayüzü (tasarım "Emar Kasa Mobil", Yön A · Defter).
 // Masaüstü web arayüzüyle aynı API'yi ve aynı oturum çerezini kullanır; para kurallarını değiştirmez.
-import { errorMessage, loadRuntime, runtimeRequestAllowed, cashEditingAllowed, monthlyTotals, currentPeriod } from '../ui-core.js';
+import {
+  errorMessage,
+  loadRuntime,
+  runtimeRequestAllowed,
+  cashEditingAllowed,
+  monthlyTotals,
+  currentPeriod,
+  GIDER_TURLERI,
+  TURSUZ_AD,
+  giderTuruAdi,
+  giderTuruPosMetni,
+} from '../ui-core.js';
 import {
   AYLAR,
   AYK,
@@ -841,7 +852,7 @@ async function ayKilidi() {
     return null;
   }
 }
-EKRANLAR.aylik = async ekran => {
+EKRANLAR.aylik = async (ekran, guncelMi = () => true) => {
   const buAy = isoGun().slice(0, 7);
   const liste = durum.donemOnbellek.length ? durum.donemOnbellek : await haftalar().catch(() => []);
   const ilkAy = liste.length ? liste[0].donem.start.slice(0, 7) : buAy;
@@ -890,6 +901,9 @@ EKRANLAR.aylik = async ekran => {
         `Takip ${ilkAy.slice(5) ? AYLAR[Number(ilkAy.slice(5)) - 1] + ' ' + ilkAy.slice(0, 4) : ''} ayında başladı. Bu ay için kayıt yok.`
       )
     );
+  // Gider türü dağılımı aylık rapordan bağımsız yüklenir: alınamazsa yalnız kendi hata satırı görünür, rapor bozulmaz.
+  const turKutusu = h('div', { class: 'tur-kutusu' });
+  giderTuruYukle(turKutusu, yil, ayNo, guncelMi);
   const ekSatirlar = [];
   if (rapor.genelGelir > 0) ekSatirlar.push(['Yalnız genel kasa geliri', tl(rapor.genelGelir)]);
   if (rapor.genelGider > 0) ekSatirlar.push(['Yalnız genel kasa gideri', tl(rapor.genelGider)]);
@@ -929,9 +943,52 @@ EKRANLAR.aylik = async ekran => {
         'div',
         { class: 'kutu', style: { padding: '8px 16px' } },
         ekSatirlar.map(([a, b]) => h('div', { class: 'kv' }, h('span', {}, a), h('span', {}, b)))
-      )
+      ),
+    turKutusu
   );
 };
+// Aylık "Gider türleri" bölümü (salt okunur; izleyici ve editör görür): tür başına bir kutu, üstte toplam, altında sıfırdan farklı kanal,
+// ortak, genel kasa ve dağılım bekleyen tutarları. Gider eksi yazılır. Hata kutuda kalır, aylık raporu bozmaz.
+async function giderTuruYukle(kutu, yil, ayNo, guncelMi) {
+  let rapor;
+  try {
+    rapor = await api(`/api/rapor/gider-turleri?yil=${yil}&ay=${ayNo}`);
+  } catch (hata) {
+    if (guncelMi()) kutu.replaceChildren(h('div', { class: 'hata-yazi', role: 'alert' }, `Gider türleri alınamadı: ${hata.message}`));
+    return;
+  }
+  if (!guncelMi()) return;
+  const satirlar = rapor?.satirlar || [];
+  const pos = giderTuruPosMetni(rapor?.pos);
+  kutu.replaceChildren(
+    h('div', { class: 'etiket' }, 'Gider türleri'),
+    rapor?.uyari && h('div', { class: 'aciklama' }, rapor.uyari),
+    satirlar.length
+      ? satirlar.map(r =>
+          h(
+            'div',
+            { class: 'kart-kutu' },
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' } },
+              h('b', {}, r.ad || giderTuruAdi(r.tur)),
+              h('span', { class: `num ${isaretSinifi(-r.toplam)}`, style: { fontSize: '16px', fontWeight: 700 } }, imzali(-r.toplam))
+            ),
+            [
+              ...(r.kanallar || []).map(k => [k.kanal, k.tutar]),
+              ['Ortak gider', r.ortak],
+              ['Genel kasa', r.genel],
+              ['Dağılım bekleyen', r.dagilimBekleyen],
+            ]
+              .filter(([, tutar]) => Number(tutar) !== 0)
+              .map(([ad, tutar]) => h('div', { class: 'kv' }, h('span', {}, ad), h('span', {}, imzali(-tutar))))
+          )
+        )
+      : h('div', { class: 'aciklama' }, 'Bu ay için gider yok.'),
+    pos && h('div', { class: 'aciklama' }, pos)
+  );
+}
+
 function ayKaydir(ay, fark) {
   const [y, m] = ay.split('-').map(Number);
   const d = new Date(y, m - 1 + fark, 1);
@@ -1256,6 +1313,7 @@ EKRANLAR.islemler = async (ekran, guncelMi) => {
                         { class: 'bilgi' },
                         kanalRozet(i.kanal, true),
                         h('span', {}, tipAdi(i.tip)),
+                        h('span', {}, giderTuruAdi(i.giderTuru)),
                         i.alisId && h('span', {}, `Alış #${i.alisId}`)
                       )
                     ),
@@ -1396,6 +1454,7 @@ EKRANLAR.islem = async (ekran, guncelMi) => {
         : null;
   const satirlar = [
     ['Tip', tipAdi(i.tip)],
+    ['Gider türü', giderTuruAdi(i.giderTuru)],
     i.krediKartiId ? ['Kart', kartAdi || `Kart #${i.krediKartiId}`] : null,
     ['Not', i.not || '—'],
     kaynak ? ['Kaynak', kaynak] : null,
@@ -1811,7 +1870,7 @@ async function hizliIslemAc() {
   if (!durum.islemOnbellek.length) islemleriYukle({ bas: ayKaydir(isoGun().slice(0, 7), -1) + '-01', son: isoGun() }).catch(() => {});
   const kanalSecenek = [...kanallar.filter(k => k.aktif).map(k => k.ad), ORTAK];
   // Kanal masaüstündeki gibi bilerek seçilir; varsayılan kanal yok.
-  const hz = { tutar: '', cari: '', kanal: null, tip: 'Cari', gun: 'bugun', not: '', kart: '' };
+  const hz = { tutar: '', cari: '', kanal: null, tip: 'Cari', gun: 'bugun', not: '', kart: '', giderTuru: '' };
   let benzerOnay = null;
   let kaydediliyor = false;
   let gonderimBasladi = false;
@@ -1971,6 +2030,25 @@ async function hizliIslemAc() {
         giderKartlari(kartlar).map(k => h('option', { value: k.id }, k.ad))
       )
     );
+    // Gider türü yalnız sınıflandırmadır; her yazmada açıkça gider ("" = türü belirlenmemiş). Liste tek kaynaktan (ui-core GIDER_TURLERI).
+    const turAlani = h(
+      'label',
+      { class: 'alan-etiket' },
+      'Gider türü',
+      h(
+        'select',
+        {
+          class: 'girdi',
+          'aria-label': 'Gider türü',
+          onchange: e => {
+            hz.giderTuru = e.target.value;
+            degisti();
+          },
+        },
+        h('option', { value: '' }, TURSUZ_AD),
+        Object.entries(GIDER_TURLERI).map(([kod, ad]) => h('option', { value: kod }, ad))
+      )
+    );
     const not = h('input', { class: 'girdi', value: '', placeholder: 'Not (isteğe bağlı)', 'aria-label': 'Not', maxlength: '2000' });
     not.addEventListener('input', () => {
       hz.not = not.value;
@@ -2045,6 +2123,7 @@ async function hizliIslemAc() {
         kanal: hz.kanal,
         tip: hz.tip,
         not: hz.not.trim() || null,
+        giderTuru: hz.giderTuru,
         krediKartiId: hz.tip === 'KrediKarti' && hz.kart ? Number(hz.kart) : null,
       };
       kaydediliyor = true;
@@ -2147,6 +2226,7 @@ async function hizliIslemAc() {
       h('div', { class: 'hz-bas' }, 'Tip'),
       tipAlani,
       kartAlani,
+      turAlani,
       gunAlani,
       not,
       benzerAlani,
@@ -2166,7 +2246,8 @@ async function hizliIslemAc() {
       tost('Gider kaydı sürüyor. Sonucu bekleyin; aynı ödemeyi yeniden girmeyin.');
       return false;
     }
-    const taslakVar = hz.tutar.trim() || hz.cari.trim() || hz.kanal || hz.tip !== 'Cari' || hz.gun !== 'bugun' || hz.not.trim() || hz.kart;
+    const taslakVar =
+      hz.tutar.trim() || hz.cari.trim() || hz.kanal || hz.tip !== 'Cari' || hz.gun !== 'bugun' || hz.not.trim() || hz.kart || hz.giderTuru;
     return !taslakVar || window.confirm('Bu işlemde kaydedilmemiş bilgiler var. Vazgeçip formu kapatmak istiyor musunuz?');
   };
 }

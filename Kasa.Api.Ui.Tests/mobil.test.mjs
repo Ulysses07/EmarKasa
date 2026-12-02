@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 
 const kaynak = dosya => readFile(new URL(`../Kasa.Api/wwwroot/${dosya}`, import.meta.url), 'utf8');
 const m = await import(new URL('../Kasa.Api/wwwroot/m/mobil-cekirdek.js', import.meta.url));
+const ui = await import(new URL('../Kasa.Api/wwwroot/ui-core.js', import.meta.url));
 
 test('telefonda yazılan tutar Türkçe binlik noktasıyla doğru kuruşa çevrilir', () => {
   assert.equal(m.tutarCoz('1500'), 150000);
@@ -166,6 +167,7 @@ async function mobilIslemEkranlari(api, { sabit = true } = {}) {
     gunlereAyir: m.gunlereAyir,
     islemEslesir: m.islemEslesir,
     tipAdi: m.tipAdi,
+    giderTuruAdi: ui.giderTuruAdi,
     kanalRengi: () => ({ r: '#123456' }),
     kanalRozet: kanal => h('span', {}, kanal),
     okIsareti: () => h('span'),
@@ -564,6 +566,8 @@ test('mobil benzer kayıt sorgusu sürerken gider değişirse eski tutar kaydedi
     kisaTarih: date => date,
     kanalRengi: () => ({ z: '#fff', r: '#000' }),
     giderKartlari: () => [],
+    GIDER_TURLERI: ui.GIDER_TURLERI,
+    TURSUZ_AD: ui.TURSUZ_AD,
     tipAdi: type => type,
     tutarCoz: value => Number(value) * 100,
     tl: value => String(value),
@@ -664,6 +668,8 @@ test('mobil hızlı gider kapatılmışken POST sonucu görünür kalır ve iste
     kisaTarih: date => date,
     kanalRengi: () => ({ z: '#fff', r: '#000' }),
     giderKartlari: () => [],
+    GIDER_TURLERI: ui.GIDER_TURLERI,
+    TURSUZ_AD: ui.TURSUZ_AD,
     tipAdi: type => type,
     tutarCoz: value => Number(value) * 100,
     tl: value => String(value),
@@ -757,4 +763,214 @@ test('mobil alt sayfa kapanışı formun kayıt durumu bildirimini tek kez çal�
   assert.equal(kapanislar, 1);
   assert.equal(context.acikSayfa, null);
   assert.equal(context.kok.inert, false);
+});
+
+// --- Gider türü (telefon arayüzü): sınıflandırmadır; liste tek kaynaktan (ui-core GIDER_TURLERI) gelir ---
+const sahteH = (tag, props = {}, ...items) => {
+  const node = {
+    tag,
+    props,
+    children: items.flat(Infinity).filter(x => x != null && x !== false),
+    listeners: {},
+    value: props.value ?? '',
+    hidden: props.hidden ?? false,
+    metin: items
+      .flat(Infinity)
+      .filter(x => typeof x === 'string')
+      .join(''),
+    get textContent() {
+      return (
+        this.metin +
+        this.children
+          .filter(x => typeof x === 'object')
+          .map(x => x.textContent)
+          .join('')
+      );
+    },
+    replaceChildren(...children) {
+      this.children = children.flat(Infinity).filter(x => x != null && x !== false);
+      this.metin = '';
+    },
+    addEventListener(name, fn) {
+      this.listeners[name] = fn;
+    },
+    focus() {},
+    find(predicate) {
+      return predicate(this)
+        ? this
+        : this.children
+            .filter(x => x && typeof x === 'object')
+            .map(x => x.find(predicate))
+            .find(Boolean);
+    },
+    querySelector(selector) {
+      return this.find(x => x.tag === selector);
+    },
+  };
+  for (const [key, fn] of Object.entries(props))
+    if (key.startsWith('on') && typeof fn === 'function') node.listeners[key.slice(2).toLowerCase()] = fn;
+  return node;
+};
+
+test('mobil işlem listesi ve ayrıntısı gider türünün adını gösterir; türsüz kayıt "Türü belirlenmemiş" yazar', async () => {
+  const kayitlar = [
+    { ...islemSatiri(3, '2026-09-21', 'Kargo'), giderTuru: 'KargoNakliye' },
+    { ...islemSatiri(2, '2026-09-20', 'Kira'), giderTuru: null },
+    { ...islemSatiri(1, '2026-09-19', 'Kart'), giderTuru: 'KartOdemesi' },
+  ];
+  const { context, ekran } = await mobilIslemEkranlari(yol => {
+    if (yol === '/api/kanallar') return [{ ad: 'MEZAT' }];
+    if (yol === '/api/islemler/3') return kayitlar[0];
+    return { kayitlar, sonrakiImlec: null, devamVar: false };
+  });
+  const liste = await context.EKRANLAR.islemler(ekran, () => true);
+  const metin = liste.textContent;
+  assert.match(metin, /Kargo.*Kargo ve nakliye/);
+  assert.match(metin, /Kira.*Türü belirlenmemiş/);
+  assert.match(metin, /Kart.*Kredi kartı ödemesi/);
+  const ayrinti = await context.EKRANLAR.islem({ id: 3 }, () => true);
+  assert.match(ayrinti.textContent, /Gider türüKargo ve nakliye/);
+});
+
+test('mobil aylık gider türleri: tür başına kutu, sıfırdan farklı kanal tutarları, POS özeti ve uyarı; gider eksi', async () => {
+  const kaynakKod = await kaynak('m/app.js');
+  const bas = kaynakKod.indexOf('async function giderTuruYukle(');
+  const son = kaynakKod.indexOf('function ayKaydir(', bas);
+  assert.ok(bas >= 0 && son > bas);
+  const istekler = [];
+  const context = {
+    h: sahteH,
+    api: async yol => {
+      istekler.push(yol);
+      return {
+        yil: 2026,
+        ay: 9,
+        satirlar: [
+          {
+            tur: 'PosKomisyonu',
+            ad: 'POS komisyonu (BSMV dahil)',
+            kanallar: [
+              { kanal: 'MEZAT', tutar: 300 },
+              { kanal: 'TOPTAN', tutar: 0 },
+            ],
+            ortak: 0,
+            genel: 50,
+            dagilimBekleyen: 0,
+            toplam: 350,
+          },
+        ],
+        pos: { toplam: { brutKartSatisi: 18918.92, posKomisyonu: 350, oran: 0.0185 }, web: {}, magaza: {} },
+        uyari: 'Kilitli ayda tür toplamları dondurulmuş rapordan farklı olabilir.',
+      };
+    },
+    imzali: tutar => `${tutar > 0 ? '+' : ''}${tutar} ₺`,
+    isaretSinifi: tutar => (tutar < 0 ? 'eksi' : ''),
+    giderTuruAdi: ui.giderTuruAdi,
+    giderTuruPosMetni: ui.giderTuruPosMetni,
+  };
+  runInNewContext(kaynakKod.slice(bas, son) + '\nthis.yukle = giderTuruYukle;', context);
+  const kutu = sahteH('div');
+  await context.yukle(kutu, 2026, 9, () => true);
+  assert.deepEqual(istekler, ['/api/rapor/gider-turleri?yil=2026&ay=9']);
+  const metin = kutu.textContent;
+  assert.match(metin, /Gider türleri/);
+  assert.match(metin, /POS komisyonu \(BSMV dahil\)-350 ₺/);
+  assert.match(metin, /MEZAT-300 ₺/);
+  assert.doesNotMatch(metin, /TOPTAN/, 'sıfır kanal tutarı yazılmaz');
+  assert.match(metin, /Genel kasa-50 ₺/);
+  assert.match(metin, /POS komisyonu: 350,00 ₺, kart satışının %1,85'si/);
+  assert.match(metin, /Kilitli ayda tür toplamları/);
+});
+
+test('mobil aylık gider türleri alınamazsa yalnız kendi hata satırını yazar ve geç kalan yanıt eski ekrana yazmaz', async () => {
+  const kaynakKod = await kaynak('m/app.js');
+  const bas = kaynakKod.indexOf('async function giderTuruYukle(');
+  const son = kaynakKod.indexOf('function ayKaydir(', bas);
+  const context = {
+    h: sahteH,
+    api: async () => {
+      throw new Error('Sunucuya ulaşılamadı.');
+    },
+    imzali: String,
+    isaretSinifi: () => '',
+    giderTuruAdi: ui.giderTuruAdi,
+    giderTuruPosMetni: ui.giderTuruPosMetni,
+  };
+  runInNewContext(kaynakKod.slice(bas, son) + '\nthis.yukle = giderTuruYukle;', context);
+  const kutu = sahteH('div');
+  await context.yukle(kutu, 2026, 9, () => true);
+  assert.match(kutu.find(n => n.props.role === 'alert').textContent, /Gider türleri alınamadı: Sunucuya ulaşılamadı\./);
+  const eski = sahteH('div');
+  await context.yukle(eski, 2026, 9, () => false);
+  assert.equal(eski.children.length, 0);
+  // Aylık ekran bölümü beklemez ve hatasını yutmaz: yüklemenin sonucu rapor çizimini geciktirmez.
+  assert.match(kaynakKod, /\n {2}giderTuruYukle\(turKutusu, yil, ayNo, guncelMi\);/);
+});
+
+test('mobil hızlı gider türü seçeneklerini tek listeden kurar ve her yazmada açıkça gönderir ("" = türsüz)', async () => {
+  const kaynakKod = await kaynak('m/app.js');
+  const bas = kaynakKod.indexOf('async function hizliIslemAc()');
+  const son = kaynakKod.indexOf('function kurtarmaAc()', bas);
+  const yazilanlar = [];
+  let root;
+  const context = {
+    h: sahteH,
+    acikSayfa: null,
+    editorMu: () => true,
+    ORTAK: 'Ortak',
+    durum: { islemOnbellek: [{ cari: 'Eski', tarih: '2026-09-23' }] },
+    api: (path, options) => {
+      if (path === '/api/kanallar') return [{ ad: 'MEZAT', aktif: true }];
+      if (path === '/api/kredikartlari') return [];
+      if (path === '/api/islemler/benzerlik') return [];
+      if (path === '/api/islemler' && options.method === 'POST') yazilanlar.push(options.body);
+      return {};
+    },
+    isoGun: () => '2026-09-23',
+    gunEkle: date => date,
+    kisaTarih: date => date,
+    kanalRengi: () => ({ z: '#fff', r: '#000' }),
+    giderKartlari: () => [],
+    GIDER_TURLERI: ui.GIDER_TURLERI,
+    TURSUZ_AD: ui.TURSUZ_AD,
+    tipAdi: tip => tip,
+    tutarCoz: value => Number(value) * 100,
+    tl: String,
+    giderIstekId: () => '11111111-1111-4111-8111-111111111111',
+    giderIstekTemizle: () => {},
+    tost: () => {},
+    ciz: () => {},
+    islemleriYukle: async () => ({}),
+    ayKaydir: ay => ay,
+  };
+  context.sayfaAc = factory => {
+    const kapat = () => {
+      context.acikSayfa = null;
+    };
+    context.acikSayfa = { kapat };
+    root = factory(kapat);
+  };
+  runInNewContext(kaynakKod.slice(bas, son) + '\nthis.ac = hizliIslemAc;', context);
+  const doldur = async tur => {
+    await context.ac();
+    const tutar = root.find(n => n.tag === 'input' && n.props['aria-label'] === 'Tutar');
+    tutar.value = '75';
+    tutar.listeners.input();
+    const cari = root.find(n => n.tag === 'input' && n.props.placeholder === 'Firma, kişi ya da ödeme yeri');
+    cari.value = 'Kargo';
+    cari.listeners.input();
+    root.find(n => n.tag === 'button' && n.textContent === 'MEZAT').listeners.click();
+    const secim = root.find(n => n.tag === 'select' && n.props['aria-label'] === 'Gider türü');
+    assert.ok(secim, 'Gider türü seçimi var');
+    assert.deepEqual(
+      secim.children.map(o => [o.props.value, o.textContent]),
+      [['', 'Türü belirlenmemiş'], ...Object.entries(ui.GIDER_TURLERI)]
+    );
+    if (tur) secim.listeners.change({ target: { value: tur } });
+    await root.find(n => n.tag === 'button' && n.textContent === 'Kaydet' && n.props.class === 'dugme ana').listeners.click();
+  };
+  await doldur(null);
+  assert.equal(yazilanlar[0].giderTuru, '', 'seçilmeyen tür "" gider');
+  await doldur('Maas');
+  assert.equal(yazilanlar[1].giderTuru, 'Maas');
 });
