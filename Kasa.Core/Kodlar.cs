@@ -353,3 +353,60 @@ public static class CekSuzgecleri
     public const string Kapanan = "Kapanan";
     public const string Hepsi = "Hepsi";
 }
+
+/// <summary>Gider türü (Islem.GiderTuru, IslemEntity.GiderTuru, EkstreKayitEntity.GiderTuru, EkstreKuralEntity.GiderTuru):
+/// yalnız sınıflandırmadır, hiçbir tutarı, bakiyeyi ya da sonucu değiştirmez. Kodlar veritabanı ve API değeridir; görünen adlar
+/// bu sınıfta tek yerde durur (docs/specs/2026-12-02-gider-turleri.md "Tür listesi"). Türü olmayan kayıt (null) "Türü
+/// belirlenmemiş" görünür.</summary>
+public static class GiderTurleri
+{
+    public const string Tedarikci = "Tedarikci";
+    public const string PosKomisyonu = "PosKomisyonu";
+    public const string BankaMasrafi = "BankaMasrafi";
+    public const string KrediMasrafi = "KrediMasrafi";
+    public const string KiraAidat = "KiraAidat";
+    public const string VergiSgk = "VergiSgk";
+    public const string Maas = "Maas";
+    public const string KargoNakliye = "KargoNakliye";
+    public const string Fatura = "Fatura";
+    public const string OrtakOdemesi = "OrtakOdemesi";
+    public const string Diger = "Diger";
+    /// <summary>Yalnız takipten türetilen kart ödemesi ve iadesi satırında; kullanıcı seçemez.</summary>
+    public const string KartOdemesi = "KartOdemesi";
+    /// <summary>Yalnız kredi taksidi satırında (takipli ve eski kredi); kullanıcı seçemez.</summary>
+    public const string KrediTaksidi = "KrediTaksidi";
+    /// <summary>Yalnız verilen çekin ödeme satırında; kullanıcı seçemez.</summary>
+    public const string CekOdemesi = "CekOdemesi";
+
+    /// <summary>Liste süzgecinde türü olmayan (null) kayıtlar için değer.</summary>
+    public const string BelirlenmemisSuzgeci = "Belirlenmemis";
+
+    /// <summary>Kullanıcının seçebildiği türler (spec tablosu sırası).</summary>
+    public static IReadOnlyList<string> Secilebilir { get; } =
+        [Tedarikci, PosKomisyonu, BankaMasrafi, KrediMasrafi, KiraAidat, VergiSgk, Maas, KargoNakliye, Fatura, OrtakOdemesi, Diger];
+
+    /// <summary>Tüm türler: seçilebilirler ve yalnız kaynağından gelenler.</summary>
+    public static IReadOnlyList<string> Tumu { get; } = [.. Secilebilir, KartOdemesi, KrediTaksidi, CekOdemesi];
+
+    public static string Ad(string? kod) => kod switch
+    {
+        null => "Türü belirlenmemiş",
+        Tedarikci => "Tedarikçi ödemesi",
+        PosKomisyonu => "POS komisyonu (BSMV dahil)",
+        BankaMasrafi => "Banka masrafı ve EFT ücreti",
+        KrediMasrafi => "Kredi faizi ve masrafı",
+        KiraAidat => "Kira ve aidat",
+        VergiSgk => "Vergi ve SGK",
+        Maas => "Maaş",
+        KargoNakliye => "Kargo ve nakliye",
+        Fatura => "Faturalar (elektrik, su, telefon, internet)",
+        OrtakOdemesi => "Ortaklara ödeme",
+        Diger => "Diğer",
+        KartOdemesi => "Kredi kartı ödemesi",
+        KrediTaksidi => "Kredi taksidi",
+        CekOdemesi => "Çek ödemesi",
+        _ => kod,
+    };
+
+    public static bool SecilebilirMi(string? kod) => kod is not null && Secilebilir.Contains(kod);
+}

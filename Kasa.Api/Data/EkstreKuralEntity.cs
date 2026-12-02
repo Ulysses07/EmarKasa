@@ -14,6 +14,8 @@ public sealed class EkstreKuralEntity
     public string IslemTuru { get; set; } = "";
     public string DagilimTuru { get; set; } = "";
     public string KanalIdsJson { get; set; } = "[]";
+    /// <summary>Kuralın verdiği gider türü (<see cref="Kasa.Core.Kodlar.GiderTurleri"/>); null = kural türe karışmaz.</summary>
+    public string? GiderTuru { get; set; }
     public bool Aktif { get; set; } = true;
 }
 

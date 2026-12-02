@@ -40,6 +40,8 @@ public class EkstreKayitEntity
     public string IslemTuru { get; set; } = "";
     public string DagilimTuru { get; set; } = "";
     public string DagilimJson { get; set; } = "[]";
+    /// <summary>Satırın gider türü (<see cref="Kasa.Core.Kodlar.GiderTurleri"/>); null = belirlenmemiş.</summary>
+    public string? GiderTuru { get; set; }
     public int? KrediKartiId { get; set; }
     public int? IslemId { get; set; }
     public int? KartHarcamaId { get; set; }

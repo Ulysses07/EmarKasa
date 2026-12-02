@@ -432,7 +432,7 @@ public class HesapServisi
                     }
             foreach (var installment in takipliTaksitler[loan.Id])
             {
-                var satir = new Islem(installment.Tarih, loan.Ad + " / " + installment.No + ". taksit", installment.Tutar, KanalEtiketleri.DagilimBekliyor, GiderTipi.Cari) { Kaynak = "KrediTaksiti:" + installment.Id, KaynakAnahtari = "TakipKrediTaksit:" + installment.Id };
+                var satir = new Islem(installment.Tarih, loan.Ad + " / " + installment.No + ". taksit", installment.Tutar, KanalEtiketleri.DagilimBekliyor, GiderTipi.Cari) { Kaynak = "KrediTaksiti:" + installment.Id, KaynakAnahtari = "TakipKrediTaksit:" + installment.Id, GiderTuru = GiderTurleri.KrediTaksidi };
                 foreach (var (ad, tutar, sorun) in Coz(Paylar(VeriKarantinasi.Oku<KanalPayYaz>(installment.DagilimJson)), installment.Tutar, "dağılımı okunamadı"))
                     if (ad is not null)
                         islemler.Add(satir with { TutarTl = tutar, Kanal = ad });
@@ -481,7 +481,7 @@ public class HesapServisi
                     }
                     islemler.Add(new(payment.Tarih, "Kart ödemesi", share.Tutar, bekliyor ? KanalEtiketleri.DagilimBekliyor : share.Kanal, GiderTipi.KrediKarti, payment.Not,
                         DagilimBekliyor: bekliyor, NakitKartOdemesi: true)
-                    { Kaynak = kaynak, KaynakAnahtari = payment.Anahtar });
+                    { Kaynak = kaynak, KaynakAnahtari = payment.Anahtar, GiderTuru = GiderTurleri.KartOdemesi });
                 }
             }
         }
@@ -537,7 +537,7 @@ public class HesapServisi
                 if (etki != 0)
                     islemler.Add(new(p.Tarih, "Kart ödemesi", etki, KanalEtiketleri.DagilimBekliyor, GiderTipi.KrediKarti, p.Not,
                         DagilimBekliyor: true, NakitKartOdemesi: true)
-                    { Kaynak = "KartOdemesi:" + cardId + ":" + p.Id, KaynakAnahtari = "TakipKartOdeme:" + p.Id });
+                    { Kaynak = "KartOdemesi:" + cardId + ":" + p.Id, KaynakAnahtari = "TakipKartOdeme:" + p.Id, GiderTuru = GiderTurleri.KartOdemesi });
             }
             var tarihler = aktif.Select(p => p.Tarih).ToList();
             var iadeSayisi = 0;
@@ -552,7 +552,7 @@ public class HesapServisi
                 tarihler.Add(iade.Tarih);
                 islemler.Add(new(iade.Tarih, "Kart ödemesi", -duzeltme, KanalEtiketleri.DagilimBekliyor, GiderTipi.KrediKarti, "Önceden sayılan kart borcu iadesi: " + iade.Aciklama,
                     DagilimBekliyor: true, NakitKartOdemesi: true)
-                { Kaynak = "KartIadesi:" + cardId + ":" + iade.Id, KaynakAnahtari = "TakipHarcama:" + iade.Id });
+                { Kaynak = "KartIadesi:" + cardId + ":" + iade.Id, KaynakAnahtari = "TakipHarcama:" + iade.Id, GiderTuru = GiderTurleri.KartOdemesi });
             }
             var iadeNotu = iadeSayisi > 0
                 ? $"; {iadeSayisi} devir iadesinin kasaya döndürdüğü önceden sayılan tutar ({Tl(iadeToplami)}) kasaya geri eklendi, kanalı 'Dağılım bekliyor'" : "";
@@ -709,6 +709,9 @@ public class HesapServisi
         return Aylik(yil, ay, ct, kural);
     }
 
+    /// <summary>Hesap motoruna giren gider satırları (kayıtlar, türetilmiş kart ödemesi, kredi taksidi ve çek satırları); gider türü 
+    /// kaynağından gelen satırlarda dolu olur. Rapor yolu bunu kullanmaz: testlerin ve türe göre rapor hesabının okuma noktasıdır.</summary>
+    public IReadOnlyList<Islem> Satirlar(CancellationToken ct = default) => Yukle(new TakipHesapBaglami(_db, ct)).Islemler;
     public IReadOnlyList<Donem> Donemler(CancellationToken ct = default) => Yukle(new TakipHesapBaglami(_db, ct)).Donemler;
 
     public PanelDto Panel(CancellationToken ct = default) => Panel(new TakipHesapBaglami(_db, ct));

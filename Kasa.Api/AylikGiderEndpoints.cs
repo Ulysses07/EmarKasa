@@ -84,6 +84,7 @@ public static class AylikGiderEndpoints
                 Cari = revision.Ad,
                 TutarTl = revision.Tutar,
                 Tip = GiderTipi.SabitGider,
+                GiderTuru = SablonGiderTuru(revision.Tur),
                 KanalId = shares.Count == 1 ? shares[0].KanalId : null,
                 Kanal = shares.Count == 0 ? KanalEtiketleri.GenelKasa : string.Join(" / ", shares.Select(s => s.Kanal)),
                 Not = dto.Not?.Trim()
@@ -291,6 +292,15 @@ public static class AylikGiderEndpoints
     /// <summary>Silinmiş şablonun (<see cref="SablonSil"/>) eski kayıt, ödeme ya da iptal isteği tekrarlandığında.</summary>
     private static IResult SablonSilinmis() => Results.Json(new { hata = "Şablon silinmiş." }, statusCode: 404);
     internal static DateOnly Month(int year, int month) { Need(year is >= 1 and <= 9990 && month is >= 1 and <= 12, "Geçerli ay seçin."); return new(year, month, 1); }
+    /// <summary>Şablonun türünden (Kira/Maas/Fatura/Diger) yeni ödemenin gider türü; göçün geri dolum SQL'iyle aynı eşleme.</summary>
+    internal static string? SablonGiderTuru(string tur) => tur switch
+    {
+        "Kira" => GiderTurleri.KiraAidat,
+        "Maas" => GiderTurleri.Maas,
+        "Fatura" => GiderTurleri.Fatura,
+        "Diger" => GiderTurleri.Diger,
+        _ => null,
+    };
     internal static void Text(string? value) => Need(!string.IsNullOrWhiteSpace(value) && value.Length <= 2000, "Ad/açıklama zorunlu ve en fazla 2000 karakter olmalı.");
     /// <summary>GirdiDogrulama.Metin'den geçmeyen serbest metne aynı kontrol karakteri kuralı (XLSX dışa aktarımı, ekranlar).</summary>
     internal static void KontrolKarakteri(string? value, string label)

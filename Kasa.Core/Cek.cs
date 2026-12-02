@@ -221,32 +221,32 @@ public static class CekTuretici
                     ? new Gelen(donem.Start, KanalEtiketleri.GenelKasa, tutar, GenelGelir: true) { Tarih = h.Tarih, KaynakAnahtari = anahtar, Aciklama = aciklama }
                     : new Gelen(donem.Start, h.Kanal, tutar) { Tarih = h.Tarih, KaynakAnahtari = anahtar, Aciklama = aciklama });
             }
-            void Gider(string cari, decimal tutar, string not, string kaynakAnahtari) =>
+            void Gider(string cari, decimal tutar, string not, string kaynakAnahtari, string giderTuru) =>
                 islemler.Add(new Islem(h.Tarih, cari, tutar, h.Kanal ?? KanalEtiketleri.DagilimBekliyor, GiderTipi.Cari, not, DagilimBekliyor: h.Kanal is null)
-                { Kaynak = anahtar, KaynakAnahtari = kaynakAnahtari });
+                { Kaynak = anahtar, KaynakAnahtari = kaynakAnahtari, GiderTuru = giderTuru });
             switch (h.Tur)
             {
                 case CekHareketTurleri.Tahsilat:
                     Gelir(h.Tutar, $"{ad} tahsili: {cek.Kisi} / {cek.No}");
                     break;
                 case CekHareketTurleri.Odeme:
-                    Gider(cek.Kisi, h.Tutar, $"{ad} ödemesi / {cek.No}", anahtar);
+                    Gider(cek.Kisi, h.Tutar, $"{ad} ödemesi / {cek.No}", anahtar, GiderTurleri.CekOdemesi);
                     break;
                 case CekHareketTurleri.Ciro:
                     devir = h;
                     Gelir(h.Tutar, $"{ad} cirosu: {cek.Kisi} / {cek.No}");
-                    Gider(h.Karsi ?? "", h.Tutar, $"{ad} cirosu / {cek.No}", anahtar + ":gider");
+                    Gider(h.Karsi ?? "", h.Tutar, $"{ad} cirosu / {cek.No}", anahtar + ":gider", GiderTurleri.Tedarikci);
                     break;
                 case CekHareketTurleri.Kirdirma:
                     devir = h;
                     Gelir(h.Tutar, $"{ad} kırdırma: {cek.Kisi} / {cek.No}");
                     if (h.Tutar - (h.NetTutar ?? h.Tutar) is > 0 and var masraf)
-                        Gider(h.Karsi ?? "", masraf, $"{ad} kırdırma masrafı / {cek.No}", anahtar + ":gider");
+                        Gider(h.Karsi ?? "", masraf, $"{ad} kırdırma masrafı / {cek.No}", anahtar + ":gider", GiderTurleri.KrediMasrafi);
                     break;
                 case CekHareketTurleri.Donus:
                     Gelir(-h.Tutar, $"{ad} dönüşü: {cek.Kisi} / {cek.No}");
                     if (devir?.Tur == CekHareketTurleri.Ciro)
-                        Gider(devir.Karsi ?? "", -h.Tutar, $"{ad} dönüşü / {cek.No}", anahtar + ":gider");
+                        Gider(devir.Karsi ?? "", -h.Tutar, $"{ad} dönüşü / {cek.No}", anahtar + ":gider", GiderTurleri.Tedarikci);
                     devir = null;
                     break;
             }
