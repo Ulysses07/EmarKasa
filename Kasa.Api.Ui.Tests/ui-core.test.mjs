@@ -8745,6 +8745,71 @@ test('kuralsız ve hafızasız satırda ("Yok") açıklama kalıbının türü s
   assert.equal(calls.find(call => call.path === '/api/ekstre-aktar/12/onizleme').body.satirlar[0].giderTuru, 'PosKomisyonu');
 });
 
+// Öneriler yenilenince (kural kapatıldı, silindi, türü boşaltıldı) türsüz gelen öneri, kullanıcının elle seçmediği eski
+// öneri türünü temizler: bayat tür kullanıcı seçimiymiş gibi gönderilip hafızaya öğretilmez.
+const yenilenenOneriYanitlari = () => {
+  let cagri = 0;
+  const kural = {
+    id: 7,
+    surum: 3,
+    ad: 'Kira',
+    kaynak: 'Banka',
+    banka: 'Isbank',
+    aciklamaIcerir: 'KIRA',
+    yon: 'Cikis',
+    islemTuru: 'Gider',
+    dagilimTuru: 'Genel',
+    kanalIds: [],
+    aktif: true,
+    giderTuru: 'KiraAidat',
+  };
+  const oneri = turlu => ({
+    satirNo: 1,
+    durum: turlu ? 'Oneri' : 'Yok',
+    kuralAdlari: turlu ? ['Kira'] : [],
+    islemTuru: turlu ? 'Gider' : null,
+    dagilimTuru: turlu ? 'Genel' : null,
+    kanalIds: [],
+    aciklama: turlu ? 'Kişisel kural önerisi.' : 'Eşleşen kişisel kural ya da hafıza yok.',
+    giderTuru: turlu ? 'KiraAidat' : null,
+    giderTuruKaynagi: turlu ? 'Kural' : null,
+  });
+  return importResponses(importDocument(), {
+    '/api/ekstre-aktar/kurallar': [kural],
+    '/api/ekstre-aktar/kurallar/7': { ...kural, surum: 4, aktif: false },
+    '/api/ekstre-aktar/12/oneriler': () => [oneri(cagri++ === 0)],
+    '/api/ekstre-aktar/12/onizleme': importPreview(),
+  });
+};
+
+test('öneriler türsüz yenilenince elle seçilmemiş eski öneri türü temizlenir ve "" gönderilir', async () => {
+  const { app, nodes, calls } = await openApp(false, yenilenenOneriYanitlari());
+  await app.navigate('imports', 12);
+  await settle();
+  assert.equal(viewField(nodes, 'gider-turu-1').value, 'KiraAidat', 'İlk öneri türü seçili');
+  await clickView(nodes, 'Kapat');
+  await settle();
+  assert.ok(calls.filter(call => call.path === '/api/ekstre-aktar/12/oneriler').length >= 2, 'Öneriler yenilendi');
+  const satir = importRowNode(nodes);
+  assert.equal(viewField(nodes, 'gider-turu-1').value, '', 'Türsüz yenilenen öneri eski türü temizler');
+  assert.doesNotMatch(satir.textContent, /Önerilen tür/);
+  await chooseImportRow(nodes, 1, 'Genel');
+  await clickView(nodes, 'Seçilenleri önizle');
+  assert.equal(calls.find(call => call.path === '/api/ekstre-aktar/12/onizleme').body.satirlar[0].giderTuru, '');
+});
+
+test('öneriler türsüz yenilense de kullanıcının elle seçtiği tür korunur', async () => {
+  const { app, nodes } = await openApp(false, yenilenenOneriYanitlari());
+  await app.navigate('imports', 12);
+  await settle();
+  const tur = viewField(nodes, 'gider-turu-1');
+  tur.value = 'Maas';
+  tur.listeners.change();
+  await clickView(nodes, 'Kapat');
+  await settle();
+  assert.equal(viewField(nodes, 'gider-turu-1').value, 'Maas', 'Elle seçilen tür yenilemede değişmez');
+});
+
 test('kural formunda tür yalnız gider kuralında; kural listesi ve aç-kapa tür alanını korur', async () => {
   const kural = {
     id: 7,
