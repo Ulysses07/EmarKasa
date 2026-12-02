@@ -303,6 +303,46 @@ public class GiderTuruEkstreTests
         Assert.Equal((GiderTurleri.Diger, GiderTuruKaynaklari.Hafiza), (o.GiderTuru, o.GiderTuruKaynagi));
     }
 
+    /// <summary>Tür kararların uyuşma imzasına girmez: yalnız türü farklı iki karar uyuşur, hafıza son kararın türünü hazır önerir, liste çelişki
+    /// saymaz, yapay zekâ örneği son türle kalır.</summary>
+    [Fact]
+    public async Task Hafiza_yalniz_turu_farkli_kararlarda_son_turu_hazir_onerir()
+    {
+        await using var f = new YapayZekaliFabrika { Saat = new SabitSaat(Bugun) };
+        using var c = await Editor(f);
+        var ilk = await Banka(c, S(G(30), "YURTICI KARGO REF 1122", -150));
+        await Kaydet(c, ilk.Id, ilk.Surum, [Satir(ilk, 1, giderTuru: GiderTurleri.KargoNakliye)]);
+        var ikinci = await Banka(c, S(G(20), "YURTICI KARGO REF 2233", -180));
+        await Kaydet(c, ikinci.Id, ikinci.Surum, [Satir(ikinci, 1, giderTuru: GiderTurleri.Diger)]);
+        var d = await Banka(c, S(G(3), "YURTICI KARGO REF 3344", -200), S(G(3), "ELEKTRIK FATURA 881", -900));
+        var o = (await Oneriler(c, d.Id))[0];
+        Assert.Equal((EkstreHafizaDurumlari.Hazir, EkstreIslemTurleri.Gider, GiderTurleri.Diger, GiderTuruKaynaklari.Hafiza, GiderTurleri.Diger, 2),
+            (o.Durum, o.IslemTuru, o.GiderTuru, o.GiderTuruKaynagi, o.Hafiza!.GiderTuru, o.Hafiza.Adet));
+        var hafiza = Assert.Single((await c.GetFromJsonAsync<List<EkstreHafizaDto>>("/api/ekstre-aktar/hafiza", Ct))!);
+        Assert.Equal(("YURTICI KARGO REF", 2, false), (hafiza.Anahtar, hafiza.Adet, hafiza.Celiskili));
+        f.Istemci.Yanitlari(Y(2, GiderTurleri.Fatura));
+        await Post<YapayZekaSonucDto>(c, $"/api/ekstre-aktar/{d.Id}/yapay-zeka", new YapayZekaSorYaz(Guid.NewGuid()));
+        Assert.Contains($"CIKIS | YURTICI KARGO REF => Gider, Genel, {GiderTurleri.Diger}", Assert.Single(f.Istemci.Istekler).Baglam);
+    }
+
+    /// <summary>Tür alanından önceki (türsüz) kararlar ve sonra verilen türlü karar uyuşur: yayından sonra bir kerelik "Kontrol" olmaz.</summary>
+    [Fact]
+    public async Task Hafiza_tursuz_eski_kararlar_ve_yeni_turlu_karar_hazir_kalir()
+    {
+        await using var f = KasaWebFactory.Sabit(Bugun);
+        using var c = await Editor(f);
+        foreach (var (once, tur) in new[] { (40, ""), (30, ""), (20, GiderTurleri.KargoNakliye) })
+        {
+            var b = await Banka(c, S(G(once), $"YURTICI KARGO REF {1000 + once}", -150));
+            await Kaydet(c, b.Id, b.Surum, [Satir(b, 1, giderTuru: tur)]);
+        }
+        var d = await Banka(c, S(G(3), "YURTICI KARGO REF 3344", -200));
+        var o = (await Oneriler(c, d.Id)).Single();
+        Assert.Equal((EkstreHafizaDurumlari.Hazir, GiderTurleri.KargoNakliye, GiderTuruKaynaklari.Hafiza, 3),
+            (o.Durum, o.GiderTuru, o.GiderTuruKaynagi, o.Hafiza!.Adet));
+        Assert.False(Assert.Single((await c.GetFromJsonAsync<List<EkstreHafizaDto>>("/api/ekstre-aktar/hafiza", Ct))!).Celiskili);
+    }
+
     // ---- Yapay zekâ ----
 
     private sealed class SahteIstemci : IYapayZekaIstemcisi

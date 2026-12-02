@@ -19,8 +19,9 @@ public static class EkstreHafizaServisi
     internal sealed record Karar(string Kaynak, string Banka, string HesapAdi, int? KartId, string Anahtar, string Yon, DateOnly Tarih, int BelgeId, int SatirNo,
         string IslemTuru, string DagilimTuru, IReadOnlyList<int> KanalIds, int? KrediKartiId, string? Aciklama, string? GiderTuru = null)
     {
-        /// <summary>İki kararın aynı sayıldığı alanlar.</summary>
-        public string Imza { get; } = $"{IslemTuru}|{DagilimTuru}|{string.Join(',', KanalIds)}|{KrediKartiId}|{GiderTuru}";
+        /// <summary>İki kararın aynı sayıldığı alanlar. Gider türü girmez: yalnız türü farklı kararlar uyuşur ve hafıza son kararın türünü önerir
+        /// (tür alanından önceki türsüz kararlar da yeni türlü kararla uyuşur).</summary>
+        public string Imza { get; } = $"{IslemTuru}|{DagilimTuru}|{string.Join(',', KanalIds)}|{KrediKartiId}";
     }
 
     // Normalize edilmiş (büyük harf, Türkçe harfsiz) sözcükler. Yalnız bunlardan oluşan açıklama karşı tarafı söylemez.
