@@ -16,12 +16,12 @@ public class PlatformSurumTests
         using var client = factory.CreateClient();
         var dto = await client.GetFromJsonAsync<JsonElement>("/api/surum", TestContext.Current.CancellationToken);
         Assert.Equal(["surum", "minimumIstemci", "indirmeAdresi", "notlar"], dto.EnumerateObject().Take(4).Select(p => p.Name));
-        Assert.Equal("2.4.1", dto.GetProperty("minimumIstemci").GetString());
+        Assert.Equal("2.7.0", dto.GetProperty("minimumIstemci").GetString());
         foreach (var platform in new[] { "windows", "ios" })
         {
             var yayin = dto.GetProperty(platform);
             Assert.Equal(JsonValueKind.Null, yayin.GetProperty("sonSurum").ValueKind);
-            Assert.Equal("2.4.1", yayin.GetProperty("minimumIstemci").GetString());
+            Assert.Equal("2.7.0", yayin.GetProperty("minimumIstemci").GetString());
         }
         Assert.Null(dto.GetProperty("indirmeAdresi").GetString());
         Assert.Equal(IstemciYayinAyarlari.WindowsIndirmeAdresi, dto.GetProperty("windows").GetProperty("indirmeAdresi").GetString());
@@ -42,7 +42,7 @@ public class PlatformSurumTests
         var dto = await client.GetFromJsonAsync<JsonElement>("/api/surum", TestContext.Current.CancellationToken);
         Assert.Equal("2.5.0", dto.GetProperty("windows").GetProperty("sonSurum").GetString());
         Assert.Equal(JsonValueKind.Null, dto.GetProperty("ios").GetProperty("sonSurum").ValueKind);
-        Assert.Equal("2.4.1", dto.GetProperty("ios").GetProperty("minimumIstemci").GetString());
+        Assert.Equal("2.7.0", dto.GetProperty("ios").GetProperty("minimumIstemci").GetString());
         Assert.Equal(SunucuSurumu.Deger, dto.GetProperty("surum").GetString());
     }
 
@@ -61,14 +61,14 @@ public class PlatformSurumTests
         await using var factory = KasaWebFactory.Sabit(new DateOnly(2026, 9, 25));
         using var configured = factory.WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Kasa:IstemciYayinlari:" + minimumPlatformu + ":MinimumIstemci"] = "2.5.0",
+            ["Kasa:IstemciYayinlari:" + minimumPlatformu + ":MinimumIstemci"] = "2.8.0",
         })));
         using var client = configured.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
         using var login = await client.PostAsJsonAsync("/api/auth/login", new { kullanici = "editor", sifre = "kasa123" }, ct);
         login.EnsureSuccessStatusCode();
         var token = (await login.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("token").GetString();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        client.DefaultRequestHeaders.Add("X-Kasa-Istemci-Surumu", "2.4.1");
+        client.DefaultRequestHeaders.Add("X-Kasa-Istemci-Surumu", YonetimEndpoints.MinimumIstemci);
         if (platform is not null)
             client.DefaultRequestHeaders.Add(IstemciYayinAyarlari.PlatformBasligi, platform);
         using var response = await client.PutAsJsonAsync("/api/ayarlar", new { takipBaslangic = new DateOnly(2026, 9, 1), kasaAcilisDevri = 123m }, ct);

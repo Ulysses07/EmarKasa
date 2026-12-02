@@ -21,9 +21,9 @@ public class SurumKaynagiTests
         // Eski dört alan ve sırası korunur; yeni platform alanları sona eklenir.
         Assert.Equal(["surum", "minimumIstemci", "indirmeAdresi", "notlar"], yanit.EnumerateObject().Take(4).Select(p => p.Name));
         Assert.Equal(KasaSurumu(), yanit.GetProperty("surum").GetString());
-        Assert.Equal("2.4.1", yanit.GetProperty("minimumIstemci").GetString());
+        Assert.Equal("2.7.0", yanit.GetProperty("minimumIstemci").GetString());
         Assert.Null(yanit.GetProperty("indirmeAdresi").GetString());
-        Assert.Equal("Sade arayüz, Kasa kontrolü sayfası, ekstre hareket penceresi ve kayıt özeti; yeni görünüm için Windows 2.6.0 uygulamasını kurun.",
+        Assert.Equal("Web POS komisyon oranı ve kayıt silme; kayıtları değiştirmek için Windows 2.7.0 uygulamasını kurun.",
             yanit.GetProperty("notlar").GetString());
     }
 
