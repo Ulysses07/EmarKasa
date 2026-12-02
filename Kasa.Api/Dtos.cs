@@ -49,6 +49,17 @@ public record PanelDto(
     decimal BuAySonucu,
     decimal DagilimBekleyenTutar = 0m);
 
+/// <summary>POS komisyonunun ayın brüt kart satışına oranı (docs/specs/2026-12-02-gider-turleri.md "Brüt kart satışı"). Brüt yalnız
+/// bilgidir, gelir sayılmaz. <paramref name="Oran"/> = komisyon / brüt, 4 basamak; brüt 0 ise null.</summary>
+public record PosKalemiDto(decimal BrutKartSatisi, decimal PosKomisyonu, decimal? Oran);
+/// <summary>Toplam, web POS ve mağaza POS ayrı ayrı (üye işyeri numarası kuralı). Ekstreye bağlı olmayan (elle girilmiş) POS komisyonu
+/// yalnız <paramref name="Toplam"/>'da sayılır.</summary>
+public record PosOzetiDto(PosKalemiDto Toplam, PosKalemiDto Web, PosKalemiDto Magaza);
+/// <summary><c>GET /api/rapor/gider-turleri</c>: ayın giderleri türe göre (<see cref="HesapMotoru.GiderTurleriHesapla"/>) ve POS komisyonu
+/// oranı. Dondurulmuş aylık raporun parçası değildir, her açılışta kayıtlardan hesaplanır. <paramref name="Uyari"/>: kilitli ayda kanal
+/// toplamları dondurulmuş raporla uyuşmuyorsa dolu (rakamlar uydurulmaz), değilse null.</summary>
+public record GiderTuruRaporuDto(int Yil, int Ay, IReadOnlyList<GiderTuruSatiri> Satirlar, PosOzetiDto Pos, string? Uyari);
+
 /// <param name="YeniTakip">Kart yeni takipte (TakipKartlar); eski (takipsiz) kartta false.</param>
 /// <param name="Aktif">Takipli kart yeni kullanıma açık; eski kartta true (kendi başına seçilebilirlik göstermez).
 /// Yeni kredi kartı gideri yalnız YeniTakip ve Aktif karta bağlanabilir (K3).</param>
