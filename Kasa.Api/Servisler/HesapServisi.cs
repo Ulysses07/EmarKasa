@@ -710,8 +710,8 @@ public class HesapServisi
     }
 
     /// <summary>Hesap motoruna giren gider satırları (kayıtlar, türetilmiş kart ödemesi, kredi taksidi ve çek satırları); gider türü 
-    /// kaynağından gelen satırlarda dolu olur. Rapor yolu bunu kullanmaz: testlerin ve türe göre rapor hesabının okuma noktasıdır.</summary>
-    public IReadOnlyList<Islem> Satirlar(CancellationToken ct = default) => Yukle(new TakipHesapBaglami(_db, ct)).Islemler;
+    /// kaynağından gelen satırlarda dolu olur.</summary>
+    internal IReadOnlyList<Islem> Satirlar(CancellationToken ct = default) => Yukle(new TakipHesapBaglami(_db, ct)).Islemler;
     public IReadOnlyList<Donem> Donemler(CancellationToken ct = default) => Yukle(new TakipHesapBaglami(_db, ct)).Donemler;
 
     public PanelDto Panel(CancellationToken ct = default) => Panel(new TakipHesapBaglami(_db, ct));
