@@ -28,7 +28,7 @@ public record EkstreKayitDto(int Id, int SatirNo, DateOnly Tarih, string Aciklam
 /// <summary><paramref name="IslemTuru"/> 'Eslestir' ise <paramref name="EslesenKayitTuru"/>/<paramref name="EslesenKayitId"/> ile gösterilen
 /// mevcut kayda bağlanır (DagilimTuru 'Eslesme', dağılım boş); yeni kayıt üretmez, kasa ve kart borcu değişmez.</summary>
 public record EkstreSatirYaz(int SatirNo, DateOnly Tarih, string Aciklama, decimal Tutar, string IslemTuru, string DagilimTuru, IReadOnlyList<KanalPayYaz> Dagilimlar, int? KrediKartiId = null, int? KaynakHarcamaId = null,
-    string? EslesenKayitTuru = null, int? EslesenKayitId = null);
+    string? EslesenKayitTuru = null, int? EslesenKayitId = null, string? GiderTuru = null);
 public record EkstreKaydetYaz(Guid IstekId, int Surum, IReadOnlyList<EkstreSatirYaz> Satirlar, string? OnizlemeOzeti = null, bool TekrarOnay = false);
 public record EkstreSatirOnizleme(int SatirNo, DateOnly Tarih, string Aciklama, decimal Tutar, string IslemTuru, decimal KasaEtkisi, IReadOnlyList<TakipKanalPayi> Dagilimlar, IReadOnlyList<string> Uyarilar);
 public record EkstreOnizlemeDto(string OnizlemeOzeti, decimal KasaEtkisi, IReadOnlyList<EkstreSatirOnizleme> Satirlar, IReadOnlyList<string> Uyarilar, bool TekrarOnayGerekli);

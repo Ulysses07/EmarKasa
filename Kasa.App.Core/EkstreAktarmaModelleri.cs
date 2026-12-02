@@ -138,6 +138,7 @@ public partial class EkstreSatirEditor : ObservableObject
             AdaylariTemizle();
         if (e.PropertyName == nameof(IslemTuru))
         {
+            base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(GiderTuruGorunur)));
             base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(EtkinYon)));
             base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(YonMetni)));
         }
@@ -160,7 +161,7 @@ public partial class EkstreSatirEditor : ObservableObject
             base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(TutarGosterimi)));
         }
         // Öneri gelmesi gibi gösterim değişiklikleri önizlemeyi ve onayı geçersiz kılmaz; yalnız kaydedilecek alanlar ve seçim.
-        if (e.PropertyName is nameof(Secili) or nameof(TarihMetni) or nameof(Aciklama) or nameof(TutarMetni) or nameof(IslemTuru) or nameof(DagilimTuru) or nameof(Kart) or nameof(KaynakHarcama) or nameof(SeciliAday))
+        if (e.PropertyName is nameof(Secili) or nameof(TarihMetni) or nameof(Aciklama) or nameof(TutarMetni) or nameof(IslemTuru) or nameof(DagilimTuru) or nameof(Kart) or nameof(KaynakHarcama) or nameof(SeciliAday) or nameof(GiderTuru))
             _degisti?.Invoke();
     }
     public EkstreSatirYaz Yaz()
@@ -231,7 +232,7 @@ public partial class EkstreSatirEditor : ObservableObject
         if (tur == EkstreIslemTurleri.KartIade && (KaynakHarcama is null || !KaynakHarcamalar.Contains(KaynakHarcama)))
             hatalar.Add("İadenin kaynak harcamasını seçin.");
         return hatalar.Count > 0 ? (null, hatalar)
-            : (new(Kaynak.No, tarih, Aciklama.Trim(), tutar, tur, dagilim!, paylar, tur is EkstreIslemTurleri.KartHarcama or EkstreIslemTurleri.KartIade or EkstreIslemTurleri.KartOdemesi ? Kart?.Id : null, tur == EkstreIslemTurleri.KartIade ? KaynakHarcama?.Veri.Id : null), []);
+            : (new(Kaynak.No, tarih, Aciklama.Trim(), tutar, tur, dagilim!, paylar, tur is EkstreIslemTurleri.KartHarcama or EkstreIslemTurleri.KartIade or EkstreIslemTurleri.KartOdemesi ? Kart?.Id : null, tur == EkstreIslemTurleri.KartIade ? KaynakHarcama?.Veri.Id : null, GiderTuru: GonderilecekGiderTuru(tur)), []);
     }
 }
 

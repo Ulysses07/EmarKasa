@@ -1,6 +1,7 @@
 using System.Net;
 using Kasa.Api.Data;
 using Kasa.ApiClient;
+using Kasa.Core.Kodlar;
 
 namespace Kasa.Sozlesme.Tests;
 
@@ -171,7 +172,7 @@ public class BildirimVeEkstreSozlesmeTests : SozlesmeTemeli
         Assert.Equal(("Banka", "Cikis", "Gider", "Genel", "Banka masrafı", 1, false), (hafiza.Kaynak, hafiza.Yon, hafiza.IslemTuru, hafiza.DagilimTuru, hafiza.Aciklama, hafiza.Adet, hafiza.Celiskili));
         var yeni = await o.Ekstre.EkstreYukleAsync("%PDF-1.7 hafiza iki"u8.ToArray(), "ekstre.pdf", "Banka", "Akbank", "Ana hesap", null, ct);
         var oneri = Assert.Single(await o.Ekstre.EkstreOnerilerAsync(yeni.Id));
-        Assert.Equal(("Hafiza", "Gider", new EkstreHafizaOnerisi(hafiza.Anahtar, 1, hafiza.SonTarih, null, "Banka masrafı")), (oneri.Durum, oneri.IslemTuru, oneri.Hafiza));
+        Assert.Equal(("Hafiza", "Gider", new EkstreHafizaOnerisi(hafiza.Anahtar, 1, hafiza.SonTarih, null, "Banka masrafı", GiderTurleri.BankaMasrafi)), (oneri.Durum, oneri.IslemTuru, oneri.Hafiza));
 
         await o.Ekstre.EkstreHafizaUnutAsync(new EkstreHafizaUnutYaz(Guid.NewGuid(), hafiza.Kaynak, hafiza.Anahtar, hafiza.Yon));
         Assert.Empty(await o.Ekstre.EkstreHafizaAsync());

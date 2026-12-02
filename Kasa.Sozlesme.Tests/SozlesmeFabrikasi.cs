@@ -45,7 +45,7 @@ public sealed class SozlesmeFabrikasi : SizdirmayanFabrika<Program>
     public string PdfMetni { get; init; } = $"İşlem Tarihi    Açıklama                Tutar        Bakiye\n{Bugun:dd.MM.yyyy}    KOMİSYON                  -10,00 TL    990,00 TL\n";
 
     /// <summary>Sahte yapay zekânın döndürdüğü yanıt (dış bağlantı kurulmaz).</summary>
-    public string YapayZekaYaniti { get; init; } = """{"satirlar":[{"no":1,"tur":"Gider","dagilim":"Genel","kanallar":[],"guven":"Yuksek","kategori":"kargo","aciklama":"[1] kargo"}]}""";
+    public string YapayZekaYaniti { get; init; } = $$"""{"satirlar":[{"no":1,"tur":"Gider","dagilim":"Genel","kanallar":[],"guven":"Yuksek","kategori":"{{Kasa.Core.Kodlar.GiderTurleri.KargoNakliye}}","aciklama":"[1] kargo"}]}""";
     private sealed class SahteYapayZeka(string metin) : IYapayZekaIstemcisi
     {
         public Task<YapayZekaYaniti> SorAsync(YapayZekaIstegi istek, CancellationToken ct) => Task.FromResult(new YapayZekaYaniti(metin, null, 1_000, 400, 0, 0));

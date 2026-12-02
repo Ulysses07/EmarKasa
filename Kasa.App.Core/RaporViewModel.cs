@@ -104,7 +104,7 @@ public abstract partial class RaporViewModel : TemelViewModel
 
     /// <summary>Ekrandan ayrılınca süren rapor isteği iptal edilir; sonucu ve hatası ekrana yansımaz. Oturum aboneliği de bırakılır
     /// (sayfa bırakılınca model tekil AuthViewModel'de asılı kalmasın); sonraki yükleme yeniden abone olur.</summary>
-    public void EkrandanAyril()
+    public virtual void EkrandanAyril()
     {
         _hat.Birak();
         Mesgul = false;

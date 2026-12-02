@@ -85,6 +85,7 @@ public partial class EkstreSatirEditor
         }
         finally { _oneriUygulaniyor = false; }
         ElleDegisti = eski.ElleDegisti;
+        GiderTuruTaslaginiAl(eski);
         HafizaDayanaginiAl(eski);
     }
 

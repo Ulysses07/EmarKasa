@@ -66,6 +66,10 @@ public static class SozlesmeIzinleri
         new(Yon.IstemciFazlasi, typeof(IslemDto), "dagilimBekliyor", "PUT api/islemler/{id}", "Genel gider kanalı yazılırken seçilir."),
         new(Yon.IstemciFazlasi, typeof(IslemDto), "aylikGiderOdemeId", "PUT api/islemler/{id}", "Aylık gider ödemesi bu uçta değiştirilemez (409)."),
         new(Yon.IstemciFazlasi, typeof(IslemDto), "ekstreKayitId", "PUT api/islemler/{id}", "Ekstre kaydı bu uçta değiştirilemez (409)."),
+        new(Yon.IstemciFazlasi, typeof(IslemDto), "alisId", "PUT api/islemler/{id}/gider-turu", "Yanıt kayıt varlığıdır; bağ alanları liste okumasındadır. Tür bağlı kayıtta da değişir, bağlar değişmez."),
+        new(Yon.IstemciFazlasi, typeof(IslemDto), "dagilimBekliyor", "PUT api/islemler/{id}/gider-turu", "Yanıt kayıt varlığıdır; liste okumasındaki alan yoktur, tür değişince dağılım durumu değişmez."),
+        new(Yon.IstemciFazlasi, typeof(IslemDto), "aylikGiderOdemeId", "PUT api/islemler/{id}/gider-turu", "Yanıt kayıt varlığıdır; bağ alanları liste okumasındadır. Tür bağlı kayıtta da değişir, bağlar değişmez."),
+        new(Yon.IstemciFazlasi, typeof(IslemDto), "ekstreKayitId", "PUT api/islemler/{id}/gider-turu", "Yanıt kayıt varlığıdır; bağ alanları liste okumasındadır. Tür bağlı kayıtta da değişir, bağlar değişmez."),
 
         // İstemci fazlası (bütün uçlar): kilitli ayın raporu anlık görüntüden döner ve sunucu "dondurulmus" alanını yalnız
         // orada JSON'a ekler (AyRaporAnlikGoruntusu.Oku); Kasa.Core.AylikRapor türünde yoktur, koşullu alan kuralına girmez.

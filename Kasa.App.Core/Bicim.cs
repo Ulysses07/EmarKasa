@@ -9,6 +9,9 @@ public static class Bicim
 
     public static string Tl(decimal n) => n.ToString("#,##0.00", Tr);
 
+    /// <summary>Oranı yüzde olarak yazar (0,0185 → "1,85"; "%" eki çağıranın): en çok iki ondalık, gereksiz sıfır yok.</summary>
+    public static string Yuzde(decimal oran) => (oran * 100).ToString("0.##", Tr);
+
     /// <summary>Hiç başarılı yükleme yokken son güncelleme satırı (iki sayfa ailesinde aynı; tasarım 2026-10-02 §3).</summary>
     public const string HenuzYuklenmedi = "Henüz yüklenmedi.";
 

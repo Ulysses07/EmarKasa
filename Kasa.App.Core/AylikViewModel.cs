@@ -10,6 +10,7 @@ public partial class AylikViewModel : RaporViewModel
     public AylikViewModel(IKasaApi api, BaglantiDurumu? baglanti = null, AuthViewModel? auth = null) : base(baglanti, auth)
     {
         _api = api;
+        _turHatti = new SonIstekHatti(Yurutucu);
         var bugun = DateTime.Today;
         _yil = bugun.Year;
         _ay = bugun.Month;
@@ -20,6 +21,7 @@ public partial class AylikViewModel : RaporViewModel
     {
         base.SonVeriyiSifirla();
         Rapor = null;
+        GiderTuruTemizle();
     }
 
     [ObservableProperty] private int _yil;
@@ -64,7 +66,83 @@ public partial class AylikViewModel : RaporViewModel
     {
         var yil = Yil;
         var ay = Ay;
-        return RaporYukleAsync($"{yil}-{ay}", () => _api.AylikAsync(yil, ay), rapor => Rapor = rapor);
+        // Gider türü dağılımı aylık rapordan bağımsız istenir: biri hata verirse öbürü görünür kalır.
+        var turler = GiderTurleriYukleAsync(yil, ay);
+        var rapor = RaporYukleAsync($"{yil}-{ay}", () => _api.AylikAsync(yil, ay), rapor => Rapor = rapor);
+        return Task.WhenAll(rapor, turler);
+    }
+
+    // ---- gider türü dağılımı (docs/specs/2026-12-02-gider-turleri.md "Aylık sayfa") ----
+    // Dondurulmuş (kilitli ay) aylık raporun parçası değildir, her açılışta kayıtlardan hesaplanır ve kendi uyarısını taşıyabilir; kanal satırları
+    // aylık raporla sırayla eşleşir ama kilitli ayda yeniden adlandırılmış kanalın adı farklı olabilir: bu raporun kendi kanal adları gösterilir.
+    private readonly SonIstekHatti _turHatti;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(GiderTuruSatirlari))]
+    [NotifyPropertyChangedFor(nameof(GiderTuruKanalAdlari))]
+    [NotifyPropertyChangedFor(nameof(GiderTuruUyarisi))]
+    [NotifyPropertyChangedFor(nameof(GiderTuruUyarisiVar))]
+    [NotifyPropertyChangedFor(nameof(PosOzetiMetni))]
+    private GiderTuruRaporuDto? _giderTuruRaporu;
+    /// <summary>Tür dağılımının kendi yükleme hatası (aylık rapor yine görünür); başarıda kalkar.</summary>
+    [ObservableProperty] private string? _giderTuruHatasi;
+    [ObservableProperty] private bool _giderTuruYukleniyor;
+
+    /// <summary>Türler satırda (sunucunun sırasıyla; türü belirlenmemiş en sonda), kanallar sütunda.</summary>
+    public IReadOnlyList<GiderTuruSatiri> GiderTuruSatirlari => GiderTuruRaporu?.Satirlar ?? [];
+    /// <summary>Tür tablosunun kanal sütun başlıkları (raporun sırasıyla; her satırda aynı).</summary>
+    public IReadOnlyList<string> GiderTuruKanalAdlari => GiderTuruRaporu?.Satirlar.FirstOrDefault()?.Kanallar.Select(k => k.Kanal).ToList() ?? [];
+    /// <summary>Kilitli ayda kanal toplamları dondurulmuş raporla uyuşmuyorsa sunucunun uyarısı (rakamlar uydurulmaz); yoksa null.</summary>
+    public string? GiderTuruUyarisi => string.IsNullOrWhiteSpace(GiderTuruRaporu?.Uyari) ? null : GiderTuruRaporu!.Uyari;
+    public bool GiderTuruUyarisiVar => GiderTuruUyarisi is not null;
+    /// <summary>POS komisyonu satırı: "POS komisyonu: X ₺, kart satışının %Y'si"; oran yoksa (brüt kart satışı yok) yalnız tutar; ayda POS verisi
+    /// yoksa null.</summary>
+    public string? PosOzetiMetni => GiderTuruRaporu?.Pos.Toplam is { } pos && (pos.PosKomisyonu != 0 || pos.BrutKartSatisi != 0)
+        ? $"POS komisyonu: {Bicim.Tl(pos.PosKomisyonu)} ₺" + (pos.Oran is { } oran ? $", kart satışının %{Bicim.Yuzde(oran)}'si" : "")
+        : null;
+
+    private async Task GiderTurleriYukleAsync(int yil, int ay)
+    {
+        var bilet = _turHatti.Baslat();
+        GiderTuruYukleniyor = true;
+        try
+        {
+            var rapor = await _api.GiderTurleriAsync(yil, ay, bilet.Iptal);
+            // Son istek kazanır; sayfa bu arada başka aya geçtiyse eski ayın dağılımı gösterilmez.
+            if (!_turHatti.Guncel(bilet) || yil != Yil || ay != Ay)
+                return;
+            GiderTuruRaporu = rapor;
+            GiderTuruHatasi = null;
+        }
+        catch (OperationCanceledException) when (bilet.Iptal.IsCancellationRequested) { /* vazgeçildi: hata değil */ }
+        catch (Exception hata) when (_turHatti.Guncel(bilet) && yil == Yil && ay == Ay)
+        {
+            // Bağlantı kopukken hata sayfaya yazılmaz (kabuk şeridi söyler); gösterilen aynı ayın son dağılımı kalır.
+            if (!(Yurutucu.BaglantiHatasi(hata) && BaglantiKopuk))
+                GiderTuruHatasi = OkumaHataMesaji(hata);
+        }
+        catch (Exception) { /* eskiyen isteğin hatası yansımaz */ }
+        finally
+        {
+            if (_turHatti.Guncel(bilet))
+                GiderTuruYukleniyor = false;
+            _turHatti.Bitir(bilet);
+        }
+    }
+
+    private void GiderTuruTemizle()
+    {
+        _turHatti.Birak();
+        GiderTuruRaporu = null;
+        GiderTuruHatasi = null;
+        GiderTuruYukleniyor = false;
+    }
+
+    /// <summary>Ekrandan ayrılınca süren tür dağılımı isteği de iptal edilir; sonucu ve hatası ekrana yansımaz.</summary>
+    public override void EkrandanAyril()
+    {
+        base.EkrandanAyril();
+        _turHatti.Birak();
+        GiderTuruYukleniyor = false;
     }
 
     partial void OnYilChanged(int value) => AyDegisti();
@@ -73,6 +151,11 @@ public partial class AylikViewModel : RaporViewModel
     /// <summary>Başka aya geçilince önceki ayın raporu bu ayınki gibi gösterilmez (son veri yalnız aynı ayın yenilemesinde korunur).</summary>
     private void AyDegisti()
     {
+        if (GiderTuruRaporu is { } tur && (tur.Yil != Yil || tur.Ay != Ay))
+        {
+            GiderTuruRaporu = null;
+            GiderTuruHatasi = null;
+        }
         if (Rapor is not { } r || (r.Yil == Yil && r.Ay == Ay))
             return;
         Rapor = null;

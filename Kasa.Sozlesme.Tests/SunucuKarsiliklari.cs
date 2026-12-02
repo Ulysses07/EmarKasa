@@ -25,6 +25,8 @@ public static class SunucuKarsiliklari
         [typeof(AylikRaporDto)] = typeof(Kasa.Core.AylikRapor),
         [typeof(KanalAylikDto)] = typeof(Kasa.Core.KanalAylik),
         [typeof(DonemDto)] = typeof(Kasa.Core.Donem),
+        [typeof(GiderTuruSatiri)] = typeof(Kasa.Core.GiderTuruSatiri),
+        [typeof(GiderTuruKanalTutari)] = typeof(Kasa.Core.GiderTuruKanalTutari),
     };
 
     /// <summary>Tipli dönüşlü uçların (uç meta verisindeki 200 yanıt türü) yazdığı, istemcidekinden farklı adlı sunucu

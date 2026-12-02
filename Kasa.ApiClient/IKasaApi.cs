@@ -15,7 +15,10 @@ public interface IKasaApi
     Task<AylikRaporDto> AylikAsync(int yil, int ay);
     Task<IReadOnlyList<DonemDto>> DonemlerAsync();
     Task<IReadOnlyList<KanalDto>> KanallarAsync();
-    Task<IReadOnlyList<IslemDto>> IslemlerAsync(DateOnly? baslangic = null, DateOnly? bitis = null, string? kanal = null, string? cari = null);
+    /// <param name="giderTuru">Gider türü süzgeci: tür kodu ya da türü belirlenmemişler (<c>Kasa.Core.Kodlar.GiderTurleri.BelirlenmemisSuzgeci</c>); boşsa süzülmez.</param>
+    Task<IReadOnlyList<IslemDto>> IslemlerAsync(DateOnly? baslangic = null, DateOnly? bitis = null, string? kanal = null, string? cari = null, string? giderTuru = null);
+    /// <summary>Ayın giderleri türe göre ve POS komisyonu oranı; aylık rapordan ayrı okunur.</summary>
+    Task<GiderTuruRaporuDto> GiderTurleriAsync(int yil, int ay, CancellationToken ct = default);
     Task<IReadOnlyList<KrediKartiDto>> KrediKartlariAsync();
     Task<IReadOnlyList<GelenDto>> GelenlerAsync(DateOnly? donemStart = null);
     /// <summary>Ayın web POS dayanağı (editör): kanal başına web POS tutarı, toplam ve girilen dönem sayısı.</summary>
@@ -28,6 +31,8 @@ public interface IKasaApi
     Task KanalSilAsync(int id);
     Task<IslemDto> IslemOlusturAsync(IslemYaz g);
     Task<IslemDto> IslemGuncelleAsync(int id, IslemYaz g);
+    /// <summary>Yalnız türü değiştirir (tam düzenlemesi kapalı kayıtta da); kilitli ay ve sürüm çakışması 409, izleyici 403.</summary>
+    Task<IslemDto> GiderTuruDegistirAsync(int id, GiderTuruYaz yaz, CancellationToken ct = default);
     Task IslemSilAsync(int id, int surum);
     Task<GelenDto> GelenKaydetAsync(GelenYaz g);
     /// <summary>Dönem gelirini siler (yanıt 204; kilitli dönem, eski yinelenen grup ya da hesap hareketine bağlı gelir 409).</summary>

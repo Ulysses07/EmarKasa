@@ -149,6 +149,7 @@ public sealed partial class KasaApiClient : IKasaApi, IIslemSayfalamaApi, IOturu
         return new(await GetAsync<PanelDto>("api/rapor/panel", ct), null, null);
     }
     public Task<AylikRaporDto> AylikAsync(int yil, int ay) => GetAsync<AylikRaporDto>($"api/rapor/aylik?yil={yil}&ay={ay}");
+    public Task<GiderTuruRaporuDto> GiderTurleriAsync(int yil, int ay, CancellationToken ct = default) => GetAsync<GiderTuruRaporuDto>($"api/rapor/gider-turleri?yil={yil}&ay={ay}", ct);
     public Task<IReadOnlyList<DonemDto>> DonemlerAsync() => GetAsync<IReadOnlyList<DonemDto>>("api/donemler");
     public Task<IReadOnlyList<KanalDto>> KanallarAsync() => GetAsync<IReadOnlyList<KanalDto>>("api/kanallar");
     public Task<IReadOnlyList<KrediKartiDto>> KrediKartlariAsync() => GetAsync<IReadOnlyList<KrediKartiDto>>("api/kredikartlari");
@@ -160,7 +161,7 @@ public sealed partial class KasaApiClient : IKasaApi, IIslemSayfalamaApi, IOturu
     public Task<WebPosAyDto> WebPosAyAsync(int yil, int ay) => GetAsync<WebPosAyDto>($"api/gelenler/webpos?yil={yil}&ay={ay}");
 
     public Task<IReadOnlyList<IslemDto>> IslemlerAsync(
-        DateOnly? baslangic = null, DateOnly? bitis = null, string? kanal = null, string? cari = null)
+        DateOnly? baslangic = null, DateOnly? bitis = null, string? kanal = null, string? cari = null, string? giderTuru = null)
     {
         var q = new List<string>();
         if (baslangic is { } b)
@@ -171,6 +172,8 @@ public sealed partial class KasaApiClient : IKasaApi, IIslemSayfalamaApi, IOturu
             q.Add($"kanal={Uri.EscapeDataString(kanal)}");
         if (!string.IsNullOrWhiteSpace(cari))
             q.Add($"cari={Uri.EscapeDataString(cari)}");
+        if (!string.IsNullOrEmpty(giderTuru))
+            q.Add($"giderTuru={Uri.EscapeDataString(giderTuru)}");
         var yol = q.Count > 0 ? $"api/islemler?{string.Join("&", q)}" : "api/islemler";
         return GetAsync<IReadOnlyList<IslemDto>>(yol);
     }
@@ -187,6 +190,12 @@ public sealed partial class KasaApiClient : IKasaApi, IIslemSayfalamaApi, IOturu
     // İşlem
     public Task<IslemDto> IslemOlusturAsync(IslemYaz g) => GonderJsonAsync<IslemDto>(HttpMethod.Post, "api/islemler", g);
     public Task<IslemDto> IslemGuncelleAsync(int id, IslemYaz g) => GonderJsonAsync<IslemDto>(HttpMethod.Put, $"api/islemler/{id}", g);
+    public async Task<IslemDto> GiderTuruDegistirAsync(int id, GiderTuruYaz yaz, CancellationToken ct = default)
+    {
+        using var istek = new HttpRequestMessage(HttpMethod.Put, $"api/islemler/{id}/gider-turu") { Content = JsonContent.Create(yaz, options: Json) };
+        using var yanit = await GonderAsync(istek, cancellationToken: ct);
+        return (await yanit.Content.ReadFromJsonAsync<IslemDto>(Json, ct))!;
+    }
     public Task IslemSilAsync(int id, int surum) => SilAsync($"api/islemler/{id}?surum={surum}");
 
     // Gelen upsert
