@@ -55,7 +55,8 @@
                             </ctl:FormAlani>
                             <!-- Gider türü yalnız sınıflandırmadır, tutarı değiştirmez. Kaynağından gelen tür (kart ödemesi, kredi taksidi, çek ödemesi)
                                  formda salt okunur görünür; değiştirmek için listedeki "Türünü değiştir" kullanılır. -->
-                            <ctl:FormAlani Baslik="Gider türü" Alan="SeciliGiderTuru" Hata="{Binding Hatalar[SeciliGiderTuru]}" IsVisible="{Binding GiderTuruSaltOkunur, Converter={StaticResource TersIse}}">
+                            <ctl:FormAlani Baslik="Gider türü" Alan="SeciliGiderTuru" Hata="{Binding Hatalar[SeciliGiderTuru]}"
+                                           IsVisible="{Binding GiderTuruSaltOkunur, Converter={StaticResource TersIse}}">
                                 <Picker ItemsSource="{Binding GiderTuruSecenekleri}" SelectedItem="{Binding SeciliGiderTuru}"
                                         ItemDisplayBinding="{Binding Ad, x:DataType=core:GiderTuruSecenegi}"
                                         Title="Gider türü seçin" SemanticProperties.Description="Gider türü" />
