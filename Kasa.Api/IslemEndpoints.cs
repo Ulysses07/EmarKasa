@@ -122,12 +122,14 @@ public static class IslemEndpoints
                 v.Kontrol(false, "giderTuru", turHatasi);
                 return v.Sonuc()!;
             }
-            var ekstreKaydi = db.EkstreKayitlar.SingleOrDefault(k => !k.Iptal && k.IslemId == id);
+            // Tek satır varsayılmaz (SingleOrDefault 500 verirdi): iptal edilmemiş her bağlı kayıt güncellenir, iptal edilmiş (geçmiş) kayıt değişmez.
+            var ekstreKayitlari = db.EkstreKayitlar.Where(k => !k.Iptal && k.IslemId == id).ToList();
             e.GiderTuru = tur;
-            if (ekstreKaydi is not null)
+            foreach (var ekstreKaydi in ekstreKayitlari)
                 ekstreKaydi.GiderTuru = tur;
             // Kaynak kuralları (ekstre ve aylık gider) bu işlemin başka yoldan değiştirilmesini engeller; yalnız tür değiştiği için geçilir.
-            db.EkstreDegisikligi = ekstreKaydi is not null;
+            // Kaynak kuralı iptal edilmiş bağlı kaydı da sayar; bayrak, aktif kayıt olmasa da bağlı herhangi bir kayıtta açılır.
+            db.EkstreDegisikligi = ekstreKayitlari.Count > 0 || db.EkstreKayitlar.Any(k => k.IslemId == id);
             db.AylikGiderDegisikligi = db.AylikGiderOdemeler.Any(p => p.IslemId == id);
             try
             {

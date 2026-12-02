@@ -217,6 +217,88 @@ public class GiderTuruIslemTests
     }
 
     [Fact]
+    public async Task Turunu_degistir_alis_odemesinin_islemini_degistirir()
+    {
+        await using var f = KasaWebFactory.Sabit(Bugun);
+        using var c = await Editor(f);
+        var alisYanit = await c.PostAsJsonAsync("/api/alis", new AlisYaz(0, Gun, "Deneme tedarikçi", null, [new("Mal", 100m, [new(1, 100m)])]), Ct);
+        alisYanit.EnsureSuccessStatusCode();
+        var alis = (await alisYanit.Content.ReadFromJsonAsync<AlisDto>(Ct))!;
+        var odemeYanit = await c.PostAsJsonAsync($"/api/alis/{alis.Id}/odemeler", new AlisOdemeYaz(alis.Surum, Guid.NewGuid(), Gun, 40m), Ct);
+        Assert.True(odemeYanit.IsSuccessStatusCode, await odemeYanit.Content.ReadAsStringAsync(Ct));
+        var id = (await odemeYanit.Content.ReadFromJsonAsync<AlisDto>(Ct))!.Odemeler.Single().IslemId;
+        var once = await Oku(c, id);
+
+        var guncel = await Yaz(c, HttpMethod.Put, $"/api/islemler/{id}/gider-turu", new { giderTuru = GiderTurleri.KargoNakliye, surum = once.GetProperty("surum").GetInt32() });
+
+        Assert.Equal(GiderTurleri.KargoNakliye, Tur(guncel));
+        Assert.Equal(40m, guncel.GetProperty("tutarTl").GetDecimal());
+        Assert.Equal(once.GetProperty("alisId").GetInt32(), (await Oku(c, id)).GetProperty("alisId").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("hesap")]
+    [InlineData("kredi")]
+    public async Task Turunu_degistir_eski_hesap_ve_kredi_bagli_islemde_calisir(string kaynak)
+    {
+        await using var f = KasaWebFactory.Sabit(Bugun);
+        using var c = await Editor(f);
+        var yeni = await Ekle(c, Govde("Eski bağlı gider", 40m));
+        var id = yeni.GetProperty("id").GetInt32();
+        using (var kapsam = f.Services.CreateScope())
+        {
+            var db = kapsam.ServiceProvider.GetRequiredService<KasaDbContext>();
+            // Bu iki kaynak artık yeni kayıt üretmez (eski veri); bağlı satır doğrudan tabloya eklenir.
+            if (kaynak == "hesap")
+            {
+                var hesap = new HesapEntity { Ad = "Eski hesap", Tur = "Banka", AcilisTarihi = Gun };
+                db.Hesaplar.Add(hesap);
+                db.SaveChanges();
+                db.HesapHareketler.Add(new HesapHareketEntity { HesapId = hesap.Id, KanalId = 1, Tarih = Gun, Tutar = -40m, Aciklama = "Eski bağ", IslemId = id });
+            }
+            else
+            {
+                var kredi = new KrediEntity { Ad = "Kredi", CekilenTutar = 1000m, CekimTarihi = Gun, TaksitSayisi = 2, AylikOdeme = 500m, OdemeGunu = 5, Kanal = "MEZAT", KanalId = 1 };
+                db.Krediler.Add(kredi);
+                db.SaveChanges();
+                db.KrediTaksitOdemeler.Add(new KrediTaksitOdemeEntity { KrediId = kredi.Id, TaksitNo = 1, IslemId = id });
+            }
+            db.SaveChanges();
+        }
+        // Tam düzenleme kapalı: 409.
+        Assert.Equal(HttpStatusCode.Conflict, (await c.PutAsJsonAsync($"/api/islemler/{id}", Birlestir(Govde("Eski bağlı gider", 5m), "surum", 0), Ct)).StatusCode);
+
+        var guncel = await Yaz(c, HttpMethod.Put, $"/api/islemler/{id}/gider-turu", new { giderTuru = GiderTurleri.KrediMasrafi, surum = yeni.GetProperty("surum").GetInt32() });
+
+        Assert.Equal(GiderTurleri.KrediMasrafi, Tur(guncel));
+        Assert.Equal(40m, guncel.GetProperty("tutarTl").GetDecimal());
+    }
+
+    [Fact]
+    public async Task Turunu_degistir_iptal_edilmis_ekstre_kaydini_degistirmez()
+    {
+        await using var f = new Fabrika();
+        using var c = await Editor(f);
+        var (islemId, iptalKayitId) = await EkstredenGider(f, c);
+        using (var kapsam = f.Services.CreateScope())
+        {
+            var db = kapsam.ServiceProvider.GetRequiredService<KasaDbContext>();
+            // İşleme iptal edilmiş bir ekstre kaydı bağlı kalmış gibi (IslemId tekil olduğundan aktif kayıt yoktur; yazma kurallarını aşmak için doğrudan SQL).
+            db.Database.ExecuteSqlInterpolated($"UPDATE EkstreKayitlar SET Iptal = 1, GiderTuru = {GiderTurleri.Diger} WHERE Id = {iptalKayitId}");
+        }
+        var surum = (await Oku(c, islemId)).GetProperty("surum").GetInt32();
+
+        await Yaz(c, HttpMethod.Put, $"/api/islemler/{islemId}/gider-turu", new { giderTuru = GiderTurleri.Fatura, surum });
+
+        using (var kapsam = f.Services.CreateScope())
+        {
+            var db = kapsam.ServiceProvider.GetRequiredService<KasaDbContext>();
+            Assert.Equal(GiderTurleri.Fatura, db.Islemler.AsNoTracking().Single(i => i.Id == islemId).GiderTuru);
+            Assert.Equal(GiderTurleri.Diger, db.EkstreKayitlar.AsNoTracking().Single(k => k.Id == iptalKayitId).GiderTuru);
+        }
+    }
+
+    [Fact]
     public async Task Turunu_degistir_kilitli_ayda_reddedilir()
     {
         await using var f = KasaWebFactory.Sabit(Bugun);
