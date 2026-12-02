@@ -88,7 +88,8 @@ Sahibinin onayladığı liste, kod adlarıyla (`Kasa.Core/Kodlar.cs` içinde `Gi
 2. **Kullanıcının açık seçimi**: işlem formunda, ekstre satırı düzenleyicisinde ya da kayıtlı kaydın "türünü değiştir"
    eyleminde seçilen tür.
 3. **Ekstre kuralı**: kuralın yeni "gider türü" çıktısı (boş olabilir).
-4. **Ekstre hafızası**: aynı açıklamalı son kararın türü (hafıza imzasına tür eklenir).
+4. **Ekstre hafızası**: aynı açıklamalı son gider kararının türü. Tür hafızanın "aynı karar mı" imzasına girmez (uygulamada
+   verilen karar): yalnız türü değişen iki karar çelişki sayılmaz, hafıza son kararın türünü önerir; düzeltme bir kez yeter.
 5. **Yapay zekâ önerisi**: öneri artık serbest metin kategori değil, listeden bir tür kodu döner.
 6. **Açıklamaya göre varsayılan öneri** (aşağıdaki "Bankanın satır kalıpları"na göre, yukarıdan aşağı ilk eşleşen;
    karşılaştırma `EkstreKuralServisi.Normalize` ile):
@@ -140,8 +141,8 @@ Gözlemler:
 - Her BSMV satırı kendi kaynağını açıklamasında taşır (kart işlemi, nakdi kredi, transfer); komşu satıra bakmak gerekmez.
 - Açıklamalar PDF'te iki-üç satıra bölünür; okuyucu bunları bugün birleştiriyor.
 - **Web POS'u "WebPOS" sözcüğü değil üye işyeri numarası belirler.** Web üye işyerinin bazı satırlarında "WebPOS" yerine
-  "VPOS" geçer ya da hiçbiri geçmez (örnek ayda web üye işyerinin 145 satırının 18'i). Kural: bir üye işyeri numarasının o belgedeki
-  satırlarından herhangi birinde "WebPOS" ya da "VPOS" geçiyorsa o numaranın bütün satırları web POS sayılır; öteki
+  "VPOS" geçer ya da hiçbiri geçmez (örnek ayda web üye işyerinin 145 satırının 18'i). Kural: bir üye işyeri numarasının yüklenmiş
+  banka belgelerindeki satırlarından (uygulamada verilen karar: belge başına değil, bütün belgelerden) herhangi birinde "WebPOS" ya da "VPOS" geçiyorsa o numaranın bütün satırları web POS sayılır; öteki
   numaralar mağaza POS'u. Brüt satışın ve komisyon oranının web/mağaza ayrımı buna göre yapılır.
 - Örnek ayda faiz satırı ve GİB vergi ödemesi yok; bunlar okuyucu sınıfına göre öneri alır.
 
@@ -183,7 +184,9 @@ kullanıcının kararı sayılır (hafızaya o girer).
   Kilitli ayda dondurulmuş rakamla eşleşmezse yanıt bir uyarı taşır, rakamlar uydurulmaz.
 - **Brüt kart satışı**: ayın banka belgelerinin saklanan okunmuş satırlarından (`EkstreBelgeEntity.SatirlarJson`) giriş
   yönlü kart işlemi satırları ("Kart İşlemleri ... İşlemi", komisyon/BSMV/iade değil) toplanır. Aynı dönemi kapsayan
-  belgeler iki kez sayılmaz (tarih + tutar + bakiye + açıklama ile tekilleştirme; ayrıntı uygulayıcının kararı). Yalnız
+  belgeler iki kez sayılmaz (uygulamada verilen karar: anahtar tarih + tutar + kaynak satır metni, Excel'in "satır N:" öneki
+  atılarak; bir belgedeki aynı anahtarlı satırlar tekrar sayısıyla, belgeler arasında en büyük sayı alınır). Bilinen sınır:
+  aynı dönemin bir PDF'i ile bir Excel'i birbirine karşı tekilleştirilmez. Yalnız
   bilgi içindir, gelir sayılmaz (gelir haftalık kanal gelirinden gelir). Web POS ve mağaza POS ayrı ayrı da verilir
   (üye işyeri numarası kuralıyla). POS komisyonu da aynı ayrımla bölünür: kaydın bağlı olduğu ekstre satırının üye işyeri
   numarasından; ekstreye bağlı olmayan (elle girilmiş) POS komisyonu yalnız toplamda sayılır (benim kararım). Yanıt:
@@ -208,6 +211,10 @@ kullanıcının kararı sayılır (hafızaya o girer).
 
 Masaüstüyle aynı: gider penceresinde tür, işlemler listesinde tür ve süzme, türünü değiştir, ekstre satırında ve kural
 formunda tür, aylık raporda tür bölümü. İzleyici (ortaklar) aylık tür bölümünü ve listeyi görür, değiştiremez.
+
+Telefonlar ayrı telefon arayüzüne (`wwwroot/m/`) yönlendirilir (uygulamada eklendi): aylık ekranda salt okunur tür bölümü
+ve POS komisyonu metni, işlem listesinde ve ayrıntısında tür adı, hızlı gider formunda tür seçimi. Süzgeç ve türünü
+değiştir telefonda yok (masaüstü ve web'de).
 
 ## Kabul
 
