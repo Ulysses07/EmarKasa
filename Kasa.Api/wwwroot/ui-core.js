@@ -21,6 +21,7 @@ export function runtimeRequestAllowed(runtime, path, method = 'GET') {
       '/api/rapor/panel',
       '/api/rapor/haftalik',
       '/api/rapor/aylik',
+      '/api/rapor/gider-turleri',
       '/api/islemler',
       '/api/islemler/sayfa',
       '/api/kanallar',
@@ -479,3 +480,43 @@ export function linkableExpensesPath(text = '', cursor = null) {
   const query = params.toString();
   return `/api/alis/baglanabilir-giderler${query ? `?${query}` : ''}`;
 }
+// Gider türü (docs/specs/2026-12-02-gider-turleri.md): yalnız sınıflandırmadır, hiçbir tutarı oynatmaz. Kod ve görünen ad sunucu listesiyle
+// (Kasa.Core GiderTuruListesi.Secilebilir) aynıdır ve aynı sıradadır; Kasa.Api.Tests GiderTuruWebListesiTests ikisini karşılaştırır.
+// Bu sabit tür listesinin web'deki tek kaynağıdır: seçimler, süzgeç ve adlar ondan kurulur.
+export const GIDER_TURLERI = {
+  Tedarikci: 'Tedarikçi ödemesi',
+  PosKomisyonu: 'POS komisyonu (BSMV dahil)',
+  BankaMasrafi: 'Banka masrafı ve EFT ücreti',
+  KrediMasrafi: 'Kredi faizi ve masrafı',
+  KiraAidat: 'Kira ve aidat',
+  VergiSgk: 'Vergi ve SGK',
+  Maas: 'Maaş',
+  KargoNakliye: 'Kargo ve nakliye',
+  Fatura: 'Faturalar (elektrik, su, telefon, internet)',
+  OrtakOdemesi: 'Ortaklara ödeme',
+  Diger: 'Diğer',
+};
+// Kullanıcının seçemediği, yalnız kaynağından gelen türler (kart ödemesi, kredi taksidi, çek ödemesi): listede adıyla görünür.
+export const KAYNAK_GIDER_TURLERI = {
+  KartOdemesi: 'Kredi kartı ödemesi',
+  KrediTaksidi: 'Kredi taksidi',
+  CekOdemesi: 'Çek ödemesi',
+};
+export const TURSUZ_AD = 'Türü belirlenmemiş';
+export const giderTuruSecilebilirMi = kod => typeof kod === 'string' && Object.hasOwn(GIDER_TURLERI, kod);
+export const giderTuruAdi = kod => (!kod ? TURSUZ_AD : (GIDER_TURLERI[kod] ?? KAYNAK_GIDER_TURLERI[kod] ?? kod));
+// Ekstre önerisinin dayanağı (sunucu GiderTuruKaynaklari) → satırda gösterilen kısa ad.
+export const GIDER_TURU_KAYNAKLARI = { Kural: 'kural', Hafiza: 'hafıza', YapayZeka: 'yapay zekâ', Aciklama: 'ekstre açıklaması' };
+// Rapor ve ekran metinleri için sayı biçimi (tr-TR, binlik noktalı): 1.850,00 ve en çok iki ondalıklı yüzde (1,85).
+const plainNumber = (value, options) => new Intl.NumberFormat('tr-TR', options).format(Number(value || 0));
+// "POS komisyonu: X ₺, kart satışının %Y'si"; brüt kart satışı yoksa (oran null) yalnız tutar; ayda POS verisi yoksa null.
+export function giderTuruPosMetni(pos) {
+  const total = pos?.toplam;
+  if (!total || (!total.posKomisyonu && !total.brutKartSatisi)) return null;
+  const amountText = plainNumber(total.posKomisyonu, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const rate = total.oran == null ? '' : `, kart satışının %${plainNumber(Number(total.oran) * 100, { maximumFractionDigits: 2 })}'si`;
+  return `POS komisyonu: ${amountText} ₺${rate}`;
+}
+// Yazma gövdesindeki tür: seçilebilir tür kodu olduğu gibi, boş seçim "" (türsüz; sunucu eski istemci kuralıyla karıştırmaz).
+// Kaynağından gelen, seçilemeyen tür gönderilmez (null): sunucu kayıtlı türü korur.
+export const giderTuruGovde = kod => (giderTuruSecilebilirMi(kod) ? kod : kod ? null : '');

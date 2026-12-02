@@ -1,6 +1,6 @@
 // DOM yapı taşları: düğüm (h), denetim, alan, tablo, özet ve tutar yardımcıları. Uygulama durumu tutmaz, API çağırmaz; yalnız
 // düğüm kurar. HTML dizesi ayrıştırılmaz: her metin textContent/metin düğümü olarak yazılır.
-import { amount, cents, childValues, money, monthLabel, shiftMonth, statusLabels } from './ui-core.js';
+import { amount, cents, childValues, money, monthLabel, shiftMonth, statusLabels, GIDER_TURLERI, TURSUZ_AD } from './ui-core.js';
 
 const $ = selector => document.querySelector(selector);
 function h(tag, props = {}, ...children) {
@@ -34,6 +34,20 @@ function select(name, choices, value = '', props = {}) {
   );
   control.value = value == null ? '' : String(value);
   return control;
+}
+// Gider türü seçimi: seçenekler ui-core.js GIDER_TURLERI'nden kurulur. Süzgeçte (filter) "Tüm türler" ve "Türü belirlenmemiş"
+// (sunucu değeri Belirlenmemis); formda ilk seçenek türsüzdür (değer ""), yazma gövdesinde açıkça "" gider.
+function giderTuruSelect(name, value = '', { filter = false, ...props } = {}) {
+  return select(
+    name,
+    [
+      ...(filter ? [{ value: '', label: 'Tüm türler' }] : []),
+      { value: filter ? 'Belirlenmemis' : '', label: TURSUZ_AD },
+      ...Object.entries(GIDER_TURLERI).map(([kod, ad]) => ({ value: kod, label: ad })),
+    ],
+    value,
+    props
+  );
 }
 function section(title, content, action) {
   return h('section', { class: 'section' }, h('div', { class: 'section-head' }, h('h2', {}, title), action), content);
@@ -231,7 +245,7 @@ function summary(label, value, note) {
 // Tablo kapsayıcısı dar pencerede, büyütmede ya da yazı tipine göre yatay kayar (overflow:auto). Klavyeyle de kaydırılabilsin
 // diye odaklanabilir, adlı bir bölgedir (WCAG 2.1.1; axe scrollable-region-focusable). Taşma yazı tipi, yakınlaştırma, pencere
 // ve veriyle çalışırken değiştiğinden bütün tablolara uygulanır; bölge adı (name) zorunludur (ESLint denetler).
-function table(headers, rows, name) {
+function table(headers, rows, name, amountColumns = []) {
   return h(
     'div',
     { class: 'table-wrap', role: 'region', 'aria-label': name, tabindex: '0' },
@@ -244,7 +258,7 @@ function table(headers, rows, name) {
         h(
           'tr',
           {},
-          headers.map(label => h('th', { scope: 'col' }, label))
+          headers.map((label, column) => h('th', { scope: 'col', class: amountColumns.includes(column) ? 'amount' : null }, label))
         )
       ),
       h(
@@ -254,7 +268,7 @@ function table(headers, rows, name) {
           h(
             'tr',
             {},
-            cells.map(cell => h('td', {}, cell))
+            cells.map((cell, column) => h('td', { class: amountColumns.includes(column) ? 'amount' : null }, cell))
           )
         )
       )
@@ -310,6 +324,7 @@ export {
   input,
   field,
   select,
+  giderTuruSelect,
   section,
   badge,
   help,

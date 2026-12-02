@@ -1,6 +1,6 @@
-import { h, input, select, field, help, section, table, distribution } from './ui-dom.js';
+import { h, input, select, giderTuruSelect, field, help, section, table, distribution } from './ui-dom.js';
 import { api, act, toast, formDialog, closeModal, isOpen, requestIdentity, requireEditor } from './ui-shell.js';
-import { isAbortError } from './ui-core.js';
+import { isAbortError, giderTuruAdi } from './ui-core.js';
 
 const base = '/api/ekstre-aktar';
 const names = { Gelir: 'Banka girişi', Gider: 'Banka çıkışı', KartHarcama: 'Kart harcaması', Atla: 'Satırı seçmeden bırak' };
@@ -53,7 +53,7 @@ export function createStatementRulesUi({ channels, banks, active, documentId = n
                     `${rule.kaynak === 'Kart' ? 'Kart' : 'Banka'} · ${banks.find(b => b.kod === rule.banka)?.ad || 'Tüm bankalar'} · ${rule.aciklamaIcerir} · ${rule.yon === 'Giris' ? 'Giriş' : rule.yon === 'Cikis' ? 'Çıkış' : 'Her yön'}`
                   )
                 ),
-                `${names[rule.islemTuru] || rule.islemTuru} · ${rule.dagilimTuru === 'Genel' ? 'Genel kasa' : rule.dagilimTuru === 'WebPosOrani' ? 'Web POS oranı' : (rule.kanalIds || []).map(id => channels.find(c => c.id === id)?.ad || `Silinmiş kanal #${id}`).join(', ')}`,
+                `${names[rule.islemTuru] || rule.islemTuru}${rule.giderTuru ? ` (${giderTuruAdi(rule.giderTuru)})` : ''} · ${rule.dagilimTuru === 'Genel' ? 'Genel kasa' : rule.dagilimTuru === 'WebPosOrani' ? 'Web POS oranı' : (rule.kanalIds || []).map(id => channels.find(c => c.id === id)?.ad || `Silinmiş kanal #${id}`).join(', ')}`,
                 rule.aktif ? 'Etkin' : 'Kapalı',
                 h(
                   'div',
@@ -121,6 +121,9 @@ export function createStatementRulesUi({ channels, banks, active, documentId = n
       initial.yon || ''
     );
     const kind = select('islemTuru', [], '');
+    // Gider türü yalnız gider kuralında (sunucu başka kuralda reddeder); boş seçim "" (türsüz) gider.
+    const giderTuru = giderTuruSelect('giderTuru', initial.giderTuru || '');
+    const giderTuruField = field('Gider türü', giderTuru);
     const enabled = input('aktif', '1', { type: 'checkbox', checked: initial.aktif ?? true });
     const allocation = distribution(
       channels,
@@ -133,6 +136,7 @@ export function createStatementRulesUi({ channels, banks, active, documentId = n
     );
     const webPosAllowed = () => source.value === 'Banka' && ['Gelir', 'Gider'].includes(kind.value);
     const updateAllocation = () => {
+      giderTuruField.hidden = kind.value !== 'Gider';
       const general = kind.value === 'Atla' || source.value === 'Banka';
       const options =
         kind.value === 'Atla'
@@ -183,7 +187,8 @@ export function createStatementRulesUi({ channels, banks, active, documentId = n
           field('Belge türü', source),
           field('Banka', bank),
           field('Hareket yönü', direction),
-          field('Önerilen işlem', kind)
+          field('Önerilen işlem', kind),
+          giderTuruField
         ),
         allocation.node,
         field('Kural etkin', enabled)
@@ -201,6 +206,7 @@ export function createStatementRulesUi({ channels, banks, active, documentId = n
           aciklamaIcerir: phrase.value.trim(),
           yon: direction.value || null,
           islemTuru: kind.value,
+          giderTuru: kind.value === 'Gider' ? giderTuru.value : null,
           dagilimTuru: shares.dagilimTuru,
           kanalIds: shares.dagilimlar.map(s => s.kanalId),
           aktif: enabled.checked,
@@ -250,5 +256,7 @@ export function createStatementRulesUi({ channels, banks, active, documentId = n
 
 function writeFields(rule) {
   const { surum, ad, kaynak, banka, aciklamaIcerir, yon, islemTuru, dagilimTuru, kanalIds, aktif } = rule;
-  return { surum, ad, kaynak, banka, aciklamaIcerir, yon, islemTuru, dagilimTuru, kanalIds, aktif };
+  // Gider kuralının türü açıkça gönderilir (türsüz: ""); gider dışı kuralda alan yoktur (null).
+  const giderTuru = islemTuru === 'Gider' ? (rule.giderTuru ?? '') : null;
+  return { surum, ad, kaynak, banka, aciklamaIcerir, yon, islemTuru, giderTuru, dagilimTuru, kanalIds, aktif };
 }

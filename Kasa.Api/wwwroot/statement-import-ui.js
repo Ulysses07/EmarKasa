@@ -1,6 +1,32 @@
-import { cents, dateText, money, sumCents, isAbortError, webPosMonth, webPosBasis } from './ui-core.js';
+import {
+  cents,
+  dateText,
+  money,
+  sumCents,
+  isAbortError,
+  webPosMonth,
+  webPosBasis,
+  giderTuruAdi,
+  giderTuruSecilebilirMi,
+  GIDER_TURU_KAYNAKLARI,
+} from './ui-core.js';
 import { createStatementRulesUi } from './statement-rules-ui.js';
-import { $, h, button, input, field, select, help, section, table, moneyNode, allocationTags, summary, distribution } from './ui-dom.js';
+import {
+  $,
+  h,
+  button,
+  input,
+  field,
+  select,
+  giderTuruSelect,
+  help,
+  section,
+  table,
+  moneyNode,
+  allocationTags,
+  summary,
+  distribution,
+} from './ui-dom.js';
 import {
   state,
   api,
@@ -396,6 +422,19 @@ export function createStatementImportUi() {
         allowedKinds.includes(source.onerilenIslem) ? source.onerilenIslem : '',
         { required: true }
       );
+      // Gider türü yalnız gider satırında seçilir ve gönderilir (sunucu başka satırda reddeder). Öneri (kural, hafıza, yapay zekâ ya da
+      // ekstre açıklaması) türü ve dayanağıyla gelir; kullanıcı değiştirdiyse sonraki öneri onu ezmez. Seçim yoksa "" (türsüz) gider.
+      const giderTuru = giderTuruSelect(`gider-turu-${source.no}`, '');
+      const giderTuruField = field('Gider türü', giderTuru);
+      const giderTuruNote = h('p', { class: 'help', role: 'status', hidden: true });
+      let giderTuruManual = false;
+      const syncGiderTuru = () => {
+        giderTuruField.hidden = kind.value !== 'Gider';
+      };
+      giderTuru.addEventListener('change', () => {
+        giderTuruManual = true;
+        invalidate();
+      });
       const card = select(
         `kart-${source.no}`,
         [
@@ -456,12 +495,14 @@ export function createStatementImportUi() {
           field('İşlem tarihi', date),
           field('Tutar (₺)', total),
           field('Kaydedilecek işlem', kind),
+          giderTuruField,
           descriptionField,
           cardField,
           refundField,
           matchField
         ),
         refundHelp,
+        giderTuruNote,
         allocation.node,
         webPosNote
       );
@@ -539,6 +580,7 @@ export function createStatementImportUi() {
         cardField.hidden = document.kaynak !== 'Banka' || kind.value !== 'KartOdemesi';
         refundField.hidden = kind.value !== 'KartIade';
         matchField.hidden = kind.value !== 'Eslestir';
+        syncGiderTuru();
         allocation.setKind(kind.value);
         allocation.node.hidden = kind.value === 'Eslestir';
         run(null, refreshWebPos);
@@ -627,6 +669,7 @@ export function createStatementImportUi() {
           if (proposal.islemTuru === 'Atla') {
             checked.checked = false;
             kind.value = '';
+            syncGiderTuru();
             allocation.setKind('');
             allocation.set({ dagilimTuru: '', dagilimlar: [] });
             selectionChanged();
@@ -669,6 +712,7 @@ export function createStatementImportUi() {
             aciklamaIcerir: text.value.slice(0, 200),
             yon: ['Giris', 'Cikis'].includes(source.yon) ? source.yon : null,
             islemTuru: kind.value,
+            giderTuru: kind.value === 'Gider' ? giderTuru.value : null,
             dagilimTuru: allocationValue.dagilimTuru === 'Ozel' ? 'Esit' : allocationValue.dagilimTuru,
             kanalIds: allocationValue.dagilimlar.map(s => s.kanalId),
             aktif: true,
@@ -687,6 +731,7 @@ export function createStatementImportUi() {
       };
       checked.addEventListener('change', selectionChanged);
       allocation.setKind(kind.value);
+      syncGiderTuru();
       cardField.hidden = document.kaynak !== 'Banka' || kind.value !== 'KartOdemesi';
       refundField.hidden = kind.value !== 'KartIade';
       matchField.hidden = kind.value !== 'Eslestir';
@@ -705,8 +750,16 @@ export function createStatementImportUi() {
         node,
         selectionChanged,
         apply,
+        giderTuru,
         proposal(value, supported) {
           proposal = value;
+          // Öneri türü: seçilebilir bir kodsa ve kullanıcı seçmediyse seçime konur; dayanağıyla yazılır.
+          const suggested = value?.durum !== 'Yok' && giderTuruSecilebilirMi(value?.giderTuru) ? value.giderTuru : null;
+          if (suggested && !giderTuruManual) giderTuru.value = suggested;
+          giderTuruNote.textContent = suggested
+            ? `Önerilen tür: ${giderTuruAdi(suggested)} (${GIDER_TURU_KAYNAKLARI[value.giderTuruKaynagi] || 'öneri'})`
+            : '';
+          giderTuruNote.hidden = !suggested;
           proposalText.textContent = value && value.durum !== 'Yok' ? `${(value.kuralAdlari || []).join(', ')} · ${value.aciklama}` : '';
           applyButton.hidden = !supported || value?.durum !== 'Oneri' || blocked || foreign;
         },
@@ -754,6 +807,7 @@ export function createStatementImportUi() {
             aciklama: row.text.value.trim(),
             tutar: total,
             islemTuru: row.kind.value,
+            ...(row.kind.value === 'Gider' ? { giderTuru: row.giderTuru.value } : {}),
             ...row.allocation.read(total),
             krediKartiId: cardId || null,
             kaynakHarcamaId: refundId || null,
