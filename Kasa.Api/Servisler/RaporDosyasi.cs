@@ -4,6 +4,7 @@ using System.Net;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using Kasa.Core.Kodlar;
 
 namespace Kasa.Api.Servisler;
 
@@ -15,20 +16,20 @@ public static class RaporDosyasi
         var name = $"kasa-giderler-{start:yyyyMMdd}-{end:yyyyMMdd}";
         if (format == "csv")
         {
-            var csv = new StringBuilder("Tarih;Ödeme yapılan yer;Kanal;Tür;Tutar (TL);Alış No;Açıklama\r\n");
+            var csv = new StringBuilder("Tarih;Ödeme yapılan yer;Kanal;Tür;Gider türü;Tutar (TL);Alış No;Açıklama\r\n");
             foreach (var r in rows)
-                csv.AppendLine(string.Join(';', Csv(r.Tarih.ToString("yyyy-MM-dd")), Csv(r.Cari), Csv(r.Kanal), Csv(r.Tip.ToString()), r.TutarTl.ToString("0.00", Tr), r.AlisId?.ToString() ?? "", Csv(r.Not)));
-            csv.Append("TOPLAM;;;;").Append(rows.Sum(r => r.TutarTl).ToString("0.00", Tr)).AppendLine(";;");
+                csv.AppendLine(string.Join(';', Csv(r.Tarih.ToString("yyyy-MM-dd")), Csv(r.Cari), Csv(r.Kanal), Csv(r.Tip.ToString()), Csv(GiderTurleri.Ad(r.GiderTuru)), r.TutarTl.ToString("0.00", Tr), r.AlisId?.ToString() ?? "", Csv(r.Not)));
+            csv.Append("TOPLAM;;;;;").Append(rows.Sum(r => r.TutarTl).ToString("0.00", Tr)).AppendLine(";;");
             return Results.File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray(), "text/csv; charset=utf-8", name + ".csv");
         }
         if (format == "xlsx")
             return Results.File(Excel(rows, start, end, channel), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name + ".xlsx");
         var html = new StringBuilder("<!doctype html><html lang=\"tr\"><meta charset=\"utf-8\"><title>Emar Kasa · Gider raporu</title><style>body{font:14px system-ui;color:#182d23;margin:32px}h1{font-size:24px}table{width:100%;border-collapse:collapse}td,th{padding:9px;text-align:left;border-bottom:1px solid #ddd}.money{text-align:right;white-space:nowrap}tfoot{font-weight:bold}@media print{.print-help{display:none}tr{break-inside:avoid}thead{display:table-header-group}}</style><h1>Emar Kasa · Gider raporu</h1>");
         html.Append($"<p>{start:dd.MM.yyyy} – {end:dd.MM.yyyy} · Kanal: {H(channel ?? "Tümü")}</p>");
-        html.Append("<p class=\"print-help\">Tarayıcının Yazdır menüsünden PDF olarak kaydedebilirsiniz.</p><p>Kanal filtresi, seçilen kanalla ilişkili giderlerin tamamını gösterir. Çok kanallı giderin tutarı tek kez listelenir.</p><table><thead><tr><th>Tarih</th><th>Ödeme yapılan yer</th><th>Kanal</th><th>Açıklama</th><th class=\"money\">Tutar (TL)</th></tr></thead><tbody>");
+        html.Append("<p class=\"print-help\">Tarayıcının Yazdır menüsünden PDF olarak kaydedebilirsiniz.</p><p>Kanal filtresi, seçilen kanalla ilişkili giderlerin tamamını gösterir. Çok kanallı giderin tutarı tek kez listelenir.</p><table><thead><tr><th>Tarih</th><th>Ödeme yapılan yer</th><th>Kanal</th><th>Gider türü</th><th>Açıklama</th><th class=\"money\">Tutar (TL)</th></tr></thead><tbody>");
         foreach (var r in rows)
-            html.Append($"<tr><td>{r.Tarih:dd.MM.yyyy}</td><td>{H(r.Cari)}</td><td>{H(r.Kanal)}</td><td>{H(r.Not)}</td><td class=\"money\">{r.TutarTl.ToString("N2", Tr)}</td></tr>");
-        html.Append($"</tbody><tfoot><tr><td colspan=\"4\">Toplam ({rows.Count} kayıt)</td><td class=\"money\">{rows.Sum(r => r.TutarTl).ToString("N2", Tr)}</td></tr></tfoot></table></html>");
+            html.Append($"<tr><td>{r.Tarih:dd.MM.yyyy}</td><td>{H(r.Cari)}</td><td>{H(r.Kanal)}</td><td>{H(GiderTurleri.Ad(r.GiderTuru))}</td><td>{H(r.Not)}</td><td class=\"money\">{r.TutarTl.ToString("N2", Tr)}</td></tr>");
+        html.Append($"</tbody><tfoot><tr><td colspan=\"5\">Toplam ({rows.Count} kayıt)</td><td class=\"money\">{rows.Sum(r => r.TutarTl).ToString("N2", Tr)}</td></tr></tfoot></table></html>");
         return Results.Content(html.ToString(), "text/html; charset=utf-8", Encoding.UTF8);
     }
 
@@ -73,10 +74,10 @@ public static class RaporDosyasi
             new XElement(ns + "row", Text("Emar Kasa · Gider raporu")),
             new XElement(ns + "row", Text($"{start:yyyy-MM-dd} / {end:yyyy-MM-dd}"), Text(channel ?? "Tüm kanallar")),
             new XElement(ns + "row", Text("Kanal filtresi eşleşen giderin tam tutarını gösterir.")),
-            new XElement(ns + "row", new[] { "Tarih", "Ödeme yapılan yer", "Kanal", "Tür", "Tutar (TL)", "Alış No", "Açıklama" }.Select(Text)));
+            new XElement(ns + "row", new[] { "Tarih", "Ödeme yapılan yer", "Kanal", "Tür", "Gider türü", "Tutar (TL)", "Alış No", "Açıklama" }.Select(Text)));
         foreach (var r in rows)
-            data.Add(new XElement(ns + "row", Text(r.Tarih.ToString("yyyy-MM-dd")), Text(r.Cari), Text(r.Kanal), Text(r.Tip.ToString()), Number(r.TutarTl), Text(r.AlisId?.ToString() ?? ""), Text(r.Not ?? "")));
-        data.Add(new XElement(ns + "row", Text("TOPLAM"), Text(""), Text(""), Text(""), Number(rows.Sum(r => r.TutarTl))));
+            data.Add(new XElement(ns + "row", Text(r.Tarih.ToString("yyyy-MM-dd")), Text(r.Cari), Text(r.Kanal), Text(r.Tip.ToString()), Text(GiderTurleri.Ad(r.GiderTuru)), Number(r.TutarTl), Text(r.AlisId?.ToString() ?? ""), Text(r.Not ?? "")));
+        data.Add(new XElement(ns + "row", Text("TOPLAM"), Text(""), Text(""), Text(""), Text(""), Number(rows.Sum(r => r.TutarTl))));
         using var result = new MemoryStream();
         using (var zip = new ZipArchive(result, ZipArchiveMode.Create, true))
         {

@@ -52,6 +52,9 @@ public static class KayitGirdileri
         v.Metin(dto.Not, "not", 2000, zorunlu: false);
         v.Para(dto.TutarTl, "tutarTl", negatifOlabilir: true);
         v.Kontrol(Enum.IsDefined(dto.Tip), "tip", "Geçerli bir gider tipi seçin.");
+        var (giderTuru, turHatasi) = GiderTuruGirdisi.Coz(dto.GiderTuru, mevcut?.GiderTuru, yeniKayit: mevcut is null);
+        if (turHatasi is not null)
+            v.Kontrol(false, "giderTuru", turHatasi);
         var kanal = v.Kanal(db, dto.Kanal);
         v.Kart(db, dto.KrediKartiId);
         if (dto.KrediKartiId is { } cardId)
@@ -72,6 +75,7 @@ public static class KayitGirdileri
             Tip = dto.KrediKartiId is not null ? GiderTipi.KrediKarti : dto.Tip,
             Not = dto.Not,
             KrediKartiId = dto.KrediKartiId,
+            GiderTuru = giderTuru,
             // Düzenlemede kayıt SetValues ile yazılır: sürüm mevcut kaydınki kalır, kaydetme kancası değişiklikte artırır (contract-6).
             Surum = mevcut?.Surum ?? 0,
         }, v.Sonuc());
@@ -100,12 +104,15 @@ public static class KayitGirdileri
         db.SaveChanges();
     }
 
-    /// <summary>İsteğin özeti. Sonradan eklenen taksit alanları yalnız doluyken katılır: taksitsiz isteğin özeti alanlar eklenmeden
+    /// <summary>İsteğin özeti. Sonradan eklenen taksit ve tür alanları yalnız doluyken katılır: taksitsiz isteğin özeti alanlar eklenmeden
     /// önceki kayıt biçimiyle (aynı alanlar, aynı sıra) birebir aynıdır.</summary>
     private static string IslemOzeti(IslemYazDto dto)
     {
         var ozet = FinansHesaplari.Ozet(new { dto.Tarih, dto.Cari, dto.TutarTl, dto.Kanal, dto.Tip, dto.Not, dto.KrediKartiId, IstekId = (Guid?)null });
-        return dto.TaksitSayisi is null && dto.IlkKesimTarihi is null ? ozet : FinansHesaplari.Ozet(new { ozet, dto.TaksitSayisi, dto.IlkKesimTarihi });
+        if (dto.TaksitSayisi is not null || dto.IlkKesimTarihi is not null)
+            ozet = FinansHesaplari.Ozet(new { ozet, dto.TaksitSayisi, dto.IlkKesimTarihi });
+        // Tür de yalnız doluyken katılır: türsüz isteğin özeti öncekiyle aynıdır.
+        return string.IsNullOrEmpty(dto.GiderTuru) ? ozet : FinansHesaplari.Ozet(new { ozet, dto.GiderTuru });
     }
 
     /// <summary>gap-coklu-giris-cift-sayim-mutabakat-6 iletisi: taksit alanları yalnız yeni takipteki kartla girilen yeni harcamada.</summary>

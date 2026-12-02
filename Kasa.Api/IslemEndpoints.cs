@@ -11,13 +11,17 @@ public static class IslemEndpoints
         var api = app.MapGroup("/api").RequireAuthorization("Finans");
 
         // Islemler
-        api.MapGet("/islemler", (DateOnly? baslangic, DateOnly? bitis, string? kanal, string? cari, IslemListeServisi svc) =>
-            svc.Liste(baslangic, bitis, kanal, cari));
+        api.MapGet("/islemler", (DateOnly? baslangic, DateOnly? bitis, string? kanal, string? cari, string? giderTuru, IslemListeServisi svc) =>
+            IslemListeServisi.GiderTuruSuzgeciGecerli(giderTuru)
+                ? Results.Ok(svc.Liste(baslangic, bitis, kanal, cari, giderTuru))
+                : Results.BadRequest(new { hata = GiderTuruGirdisi.SuzgecIletisi }));
         api.MapGet("/islemler/{id:int}", (int id, IslemListeServisi svc) =>
             svc.Oku(id) is { } kayit ? Results.Ok(kayit) : Results.NotFound());
         api.MapGet("/islemler/sayfa", (DateOnly? baslangic, DateOnly? bitis, string? kanal, string? cari,
-            string? imlec, int? limit, IslemListeServisi svc, CancellationToken ct) =>
+            string? imlec, int? limit, string? giderTuru, IslemListeServisi svc, CancellationToken ct) =>
         {
+            if (!IslemListeServisi.GiderTuruSuzgeciGecerli(giderTuru))
+                return Results.BadRequest(new { hata = GiderTuruGirdisi.SuzgecIletisi });
             if (baslangic > bitis)
                 return Results.BadRequest(new { hata = "Başlangıç tarihi bitiş tarihinden sonra olamaz." });
             var boyut = limit ?? IslemListeServisi.VarsayilanSayfa;
@@ -26,7 +30,7 @@ public static class IslemEndpoints
             var okunan = string.IsNullOrEmpty(imlec) ? null : IslemListeServisi.ImleciOku(imlec);
             if (!string.IsNullOrEmpty(imlec) && okunan is null)
                 return Results.BadRequest(new { hata = "Sayfa imleci geçersiz; listeyi yeniden açın." });
-            return Results.Ok(svc.Sayfala(baslangic, bitis, kanal, cari, okunan, boyut, ct));
+            return Results.Ok(svc.Sayfala(baslangic, bitis, kanal, cari, okunan, boyut, ct, giderTuru));
         });
         api.MapPost("/islemler", (IslemYazDto dto, KasaDbContext db) =>
         {
@@ -94,6 +98,54 @@ public static class IslemEndpoints
             transaction.Commit();
             return Results.Ok(e);
         }).RequireAuthorization("Editor");
+        // Yalnız türü değiştirir (docs/specs/2026-12-02-gider-turleri.md "Türü değiştir"): tutar, kanal ve tarih sabit kalır, bu yüzden
+        // ekstreden, alıştan, aylık giderden, hesaptan ya da krediden gelen (tam düzenlemesi kapalı) işlemde de çalışır. Ekstreden gelen
+        // işlemin ekstre kaydı aynı kayıtta güncellenir; ekstre hafızası kullanıcının düzeltmesini öğrenir. Kilitli ay mevcut kilit kuralıyla reddedilir.
+        api.MapPut("/islemler/{id:int}/gider-turu", (int id, GiderTuruYazDto dto, KasaDbContext db) =>
+        {
+            using var transaction = db.Database.BeginTransaction();
+            var ozet = FinansHesaplari.Ozet(new { id, dto.GiderTuru, dto.Surum });
+            if (dto.IstekId is { } istekId
+                && FinansHesaplari.Tekrar(db, istekId, GiderTuruIstekTuru, ozet, sonuc => db.Islemler.Find(sonuc) is { } kayit
+                    ? Results.Ok(kayit)
+                    : AlisEndpoints.Conflict("Bu istekle değiştirilen gider sonradan silinmiş.")) is { } tekrar)
+                return tekrar;
+            var e = db.Islemler.Find(id);
+            if (e is null)
+                return Results.NotFound();
+            if (CekirdekSurum.Denetle(dto.Surum, e.Surum, CekirdekSurum.GiderIletisi) is { } eskiSurum)
+                return eskiSurum;
+            var (tur, turHatasi) = GiderTuruGirdisi.Coz(dto.GiderTuru, e.GiderTuru, yeniKayit: false);
+            if (turHatasi is not null)
+            {
+                var v = new GirdiDogrulama();
+                v.Kontrol(false, "giderTuru", turHatasi);
+                return v.Sonuc()!;
+            }
+            var ekstreKaydi = db.EkstreKayitlar.SingleOrDefault(k => !k.Iptal && k.IslemId == id);
+            e.GiderTuru = tur;
+            if (ekstreKaydi is not null)
+                ekstreKaydi.GiderTuru = tur;
+            // Kaynak kuralları (ekstre ve aylık gider) bu işlemin başka yoldan değiştirilmesini engeller; yalnız tür değiştiği için geçilir.
+            db.EkstreDegisikligi = ekstreKaydi is not null;
+            db.AylikGiderDegisikligi = db.AylikGiderOdemeler.Any(p => p.IslemId == id);
+            try
+            {
+                db.SaveChanges();
+                if (dto.IstekId is { } kayitliIstek)
+                {
+                    FinansHesaplari.IstekKaydet(db, kayitliIstek, GiderTuruIstekTuru, ozet, id);
+                    db.SaveChanges();
+                }
+            }
+            finally
+            {
+                db.EkstreDegisikligi = false;
+                db.AylikGiderDegisikligi = false;
+            }
+            transaction.Commit();
+            return Results.Ok(e);
+        }).RequireAuthorization("Editor");
         api.MapDelete("/islemler/{id:int}", (int id, int? surum, KasaDbContext db) =>
         {
             using var transaction = db.Database.BeginTransaction();
@@ -129,6 +181,8 @@ public static class IslemEndpoints
         }).RequireAuthorization("Editor");
         return app;
     }
+
+    private const string GiderTuruIstekTuru = "IslemGiderTuru";
 
     private static string KartGideriEngeli(FinansTakipServisi.HarcamaEngeli engel, string islem) => engel switch
     {

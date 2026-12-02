@@ -112,6 +112,11 @@ public class AltinRaporTests
         // yalnız genişler: tutarlar, kanallar ve sıra değişmez; tohumdaki giderler göçten sonra düzenlenmediği için hepsinin sürümü 0.
         for (var i = 0; i < 17; i++)
             yield return new("/api/islemler", $"[{i}].surum", null, "0", "contract-6: gider sürümü okuma yanıtında (hesaba girmez)");
+        // Gider türü: gider listesi türü doluyken sonda taşır (boşsa alan yoktur). Tohumda yalnız alış ödemeleri (Tedarikci) ve aylık
+        // gider ödemesi (KiraAidat) türlüdür; tür yalnız sınıflandırmadır, tutar, kanal ve sıra değişmez.
+        foreach (var i in new[] { 2, 4, 5, 10 })
+            yield return new("/api/islemler", $"[{i}].giderTuru", null, "\"Tedarikci\"", "Gider türü: alış ödemesi tedarikçi ödemesi (hesaba girmez)");
+        yield return new("/api/islemler", "[13].giderTuru", null, "\"KiraAidat\"", "Gider türü: kira aylık gider ödemesi kira ve aidat (hesaba girmez)");
     }
 
     private static string Aylik(DateOnly ay) => $"/api/rapor/aylik?yil={ay.Year}&ay={ay.Month}";

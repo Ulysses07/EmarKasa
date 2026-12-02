@@ -1,4 +1,4 @@
-uç sayısı: 159
+uç sayısı: 160
 
 #1 Microsoft.AspNetCore.Routing.RouteEndpoint /health order=0
   görünen ad: HTTP: GET /health
@@ -2337,17 +2337,16 @@ uç sayısı: 159
   ad: - / rota adı: -
   yetki: politika=Finans roller=- şemalar=-
   hız sınırı: -
-  meta veri (11):
-    - System.Reflection.RuntimeMethodInfo: imza System.Collections.Generic.IReadOnlyList<Kasa.Api.Servisler.IslemOkuDto>~ (System.Nullable<System.DateOnly> baslangic, System.Nullable<System.DateOnly> bitis, System.String? kanal, System.String? cari, Kasa.Api.Servisler.IslemListeServisi svc)
+  meta veri (10):
+    - System.Reflection.RuntimeMethodInfo: imza Microsoft.AspNetCore.Http.IResult~ (System.Nullable<System.DateOnly> baslangic, System.Nullable<System.DateOnly> bitis, System.String? kanal, System.String? cari, System.String? giderTuru, Kasa.Api.Servisler.IslemListeServisi svc)
     - Microsoft.AspNetCore.Routing.HttpMethodMetadata: yöntemler=GET cors=False
     - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Finans roller=- şemalar=-
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=baslangic tür=System.Nullable<System.DateOnly> TryParse=True BindAsync=False isteğe bağlı=True
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=bitis tür=System.Nullable<System.DateOnly> TryParse=True BindAsync=False isteğe bağlı=True
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=kanal tür=System.String TryParse=True BindAsync=False isteğe bağlı=True
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=cari tür=System.String TryParse=True BindAsync=False isteğe bağlı=True
+    - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=giderTuru tür=System.String TryParse=True BindAsync=False isteğe bağlı=True
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=svc tür=Kasa.Api.Servisler.IslemListeServisi TryParse=False BindAsync=False isteğe bağlı=False
-    - Microsoft.AspNetCore.Http.ProducesResponseTypeMetadata: durum=200 tür=System.Collections.Generic.IReadOnlyList<Kasa.Api.Servisler.IslemOkuDto> içerik=application/json
-    - Microsoft.AspNetCore.Http.Metadata.DisableCookieRedirectMetadata
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/islemler
 
 #140 Microsoft.AspNetCore.Routing.RouteEndpoint /api/islemler/{id:int} order=0
@@ -2370,8 +2369,8 @@ uç sayısı: 159
   ad: - / rota adı: -
   yetki: politika=Finans roller=- şemalar=-
   hız sınırı: -
-  meta veri (12):
-    - System.Reflection.RuntimeMethodInfo: imza Microsoft.AspNetCore.Http.IResult~ (System.Nullable<System.DateOnly> baslangic, System.Nullable<System.DateOnly> bitis, System.String? kanal, System.String? cari, System.String? imlec, System.Nullable<System.Int32> limit, Kasa.Api.Servisler.IslemListeServisi svc, System.Threading.CancellationToken ct)
+  meta veri (13):
+    - System.Reflection.RuntimeMethodInfo: imza Microsoft.AspNetCore.Http.IResult~ (System.Nullable<System.DateOnly> baslangic, System.Nullable<System.DateOnly> bitis, System.String? kanal, System.String? cari, System.String? imlec, System.Nullable<System.Int32> limit, System.String? giderTuru, Kasa.Api.Servisler.IslemListeServisi svc, System.Threading.CancellationToken ct)
     - Microsoft.AspNetCore.Routing.HttpMethodMetadata: yöntemler=GET cors=False
     - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Finans roller=- şemalar=-
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=baslangic tür=System.Nullable<System.DateOnly> TryParse=True BindAsync=False isteğe bağlı=True
@@ -2380,6 +2379,7 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=cari tür=System.String TryParse=True BindAsync=False isteğe bağlı=True
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=imlec tür=System.String TryParse=True BindAsync=False isteğe bağlı=True
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=limit tür=System.Nullable<System.Int32> TryParse=True BindAsync=False isteğe bağlı=True
+    - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=giderTuru tür=System.String TryParse=True BindAsync=False isteğe bağlı=True
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=svc tür=Kasa.Api.Servisler.IslemListeServisi TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=ct tür=System.Threading.CancellationToken TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/islemler/sayfa
@@ -2419,7 +2419,25 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Editor roller=- şemalar=-
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/islemler/{id:int}
 
-#144 Microsoft.AspNetCore.Routing.RouteEndpoint /api/islemler/{id:int} order=0
+#144 Microsoft.AspNetCore.Routing.RouteEndpoint /api/islemler/{id:int}/gider-turu order=0
+  görünen ad: HTTP: PUT /api/islemler/{id:int}/gider-turu
+  yöntem: PUT
+  ad: - / rota adı: -
+  yetki: politika=Finans roller=- şemalar=- + politika=Editor roller=- şemalar=-
+  hız sınırı: -
+  meta veri (10):
+    - System.Reflection.RuntimeMethodInfo: imza Microsoft.AspNetCore.Http.IResult~ (System.Int32 id, Kasa.Api.GiderTuruYazDto dto, Kasa.Api.Data.KasaDbContext db)
+    - Microsoft.AspNetCore.Routing.HttpMethodMetadata: yöntemler=PUT cors=False
+    - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Finans roller=- şemalar=-
+    - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=id tür=System.Int32 TryParse=True BindAsync=False isteğe bağlı=False
+    - Microsoft.AspNetCore.Http.Metadata.AcceptsMetadata: istek=Kasa.Api.GiderTuruYazDto içerik=application/json isteğe bağlı=False
+    - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=dto tür=Kasa.Api.GiderTuruYazDto TryParse=False BindAsync=False isteğe bağlı=False
+    - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=db tür=Kasa.Api.Data.KasaDbContext TryParse=False BindAsync=False isteğe bağlı=False
+    - Microsoft.AspNetCore.Http.Metadata.DisableCookieRedirectMetadata
+    - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Editor roller=- şemalar=-
+    - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/islemler/{id:int}/gider-turu
+
+#145 Microsoft.AspNetCore.Routing.RouteEndpoint /api/islemler/{id:int} order=0
   görünen ad: HTTP: DELETE /api/islemler/{id:int}
   yöntem: DELETE
   ad: - / rota adı: -
@@ -2435,7 +2453,7 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Editor roller=- şemalar=-
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/islemler/{id:int}
 
-#145 Microsoft.AspNetCore.Routing.RouteEndpoint /api/kartodemeler order=0
+#146 Microsoft.AspNetCore.Routing.RouteEndpoint /api/kartodemeler order=0
   görünen ad: HTTP: GET /api/kartodemeler
   yöntem: GET
   ad: - / rota adı: -
@@ -2451,7 +2469,7 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Http.Metadata.DisableCookieRedirectMetadata
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/kartodemeler
 
-#146 Microsoft.AspNetCore.Routing.RouteEndpoint /api/kartodemeler order=0
+#147 Microsoft.AspNetCore.Routing.RouteEndpoint /api/kartodemeler order=0
   görünen ad: HTTP: POST /api/kartodemeler
   yöntem: POST
   ad: - / rota adı: -
@@ -2468,7 +2486,7 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Editor roller=- şemalar=-
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/kartodemeler
 
-#147 Microsoft.AspNetCore.Routing.RouteEndpoint /api/kartodemeler/{id:int} order=0
+#148 Microsoft.AspNetCore.Routing.RouteEndpoint /api/kartodemeler/{id:int} order=0
   görünen ad: HTTP: DELETE /api/kartodemeler/{id:int}
   yöntem: DELETE
   ad: - / rota adı: -
@@ -2483,7 +2501,7 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Editor roller=- şemalar=-
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/kartodemeler/{id:int}
 
-#148 Microsoft.AspNetCore.Routing.RouteEndpoint /api/gelenler order=0
+#149 Microsoft.AspNetCore.Routing.RouteEndpoint /api/gelenler order=0
   görünen ad: HTTP: GET /api/gelenler
   yöntem: GET
   ad: - / rota adı: -
@@ -2499,7 +2517,7 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Http.Metadata.DisableCookieRedirectMetadata
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/gelenler
 
-#149 Microsoft.AspNetCore.Routing.RouteEndpoint /api/gelenler/webpos order=0
+#150 Microsoft.AspNetCore.Routing.RouteEndpoint /api/gelenler/webpos order=0
   görünen ad: HTTP: GET /api/gelenler/webpos
   yöntem: GET
   ad: - / rota adı: -
@@ -2515,7 +2533,7 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Editor roller=- şemalar=-
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/gelenler/webpos
 
-#150 Microsoft.AspNetCore.Routing.RouteEndpoint /api/gelenler order=0
+#151 Microsoft.AspNetCore.Routing.RouteEndpoint /api/gelenler order=0
   görünen ad: HTTP: PUT /api/gelenler
   yöntem: PUT
   ad: - / rota adı: -
@@ -2532,7 +2550,7 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Editor roller=- şemalar=-
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/gelenler
 
-#151 Microsoft.AspNetCore.Routing.RouteEndpoint /api/gelenler/{id:int} order=0
+#152 Microsoft.AspNetCore.Routing.RouteEndpoint /api/gelenler/{id:int} order=0
   görünen ad: HTTP: DELETE /api/gelenler/{id:int}
   yöntem: DELETE
   ad: - / rota adı: -
@@ -2550,7 +2568,7 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Editor roller=- şemalar=-
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/gelenler/{id:int}
 
-#152 Microsoft.AspNetCore.Routing.RouteEndpoint /api/ayarlar order=0
+#153 Microsoft.AspNetCore.Routing.RouteEndpoint /api/ayarlar order=0
   görünen ad: HTTP: GET /api/ayarlar
   yöntem: GET
   ad: - / rota adı: -
@@ -2566,7 +2584,7 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=vekil tür=Kasa.Api.Auth.VekilDurumu TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/ayarlar
 
-#153 Microsoft.AspNetCore.Routing.RouteEndpoint /api/ayarlar order=0
+#154 Microsoft.AspNetCore.Routing.RouteEndpoint /api/ayarlar order=0
   görünen ad: HTTP: PUT /api/ayarlar
   yöntem: PUT
   ad: - / rota adı: -
@@ -2583,7 +2601,7 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Editor roller=- şemalar=-
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/ayarlar
 
-#154 Microsoft.AspNetCore.Routing.RouteEndpoint /api/ayarlar/izleyici-sifre order=0
+#155 Microsoft.AspNetCore.Routing.RouteEndpoint /api/ayarlar/izleyici-sifre order=0
   görünen ad: HTTP: PUT /api/ayarlar/izleyici-sifre
   yöntem: PUT
   ad: - / rota adı: -
@@ -2601,7 +2619,7 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Editor roller=- şemalar=-
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/ayarlar/izleyici-sifre
 
-#155 Microsoft.AspNetCore.Routing.RouteEndpoint /api/donemler order=0
+#156 Microsoft.AspNetCore.Routing.RouteEndpoint /api/donemler order=0
   görünen ad: HTTP: GET /api/donemler
   yöntem: GET
   ad: - / rota adı: -
@@ -2617,7 +2635,7 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Http.Metadata.DisableCookieRedirectMetadata
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/donemler
 
-#156 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/haftalik order=0
+#157 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/haftalik order=0
   görünen ad: HTTP: GET /api/rapor/haftalik
   yöntem: GET
   ad: - / rota adı: -
@@ -2633,7 +2651,7 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Http.Metadata.DisableCookieRedirectMetadata
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/rapor/haftalik
 
-#157 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/aylik order=0
+#158 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/aylik order=0
   görünen ad: HTTP: GET /api/rapor/aylik
   yöntem: GET
   ad: - / rota adı: -
@@ -2649,7 +2667,7 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=ct tür=System.Threading.CancellationToken TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/rapor/aylik
 
-#158 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/panel order=0
+#159 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/panel order=0
   görünen ad: HTTP: GET /api/rapor/panel
   yöntem: GET
   ad: - / rota adı: -
@@ -2665,7 +2683,7 @@ uç sayısı: 159
     - Microsoft.AspNetCore.Http.Metadata.DisableCookieRedirectMetadata
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/rapor/panel
 
-#159 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/ana-sayfa order=0
+#160 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/ana-sayfa order=0
   görünen ad: HTTP: GET /api/rapor/ana-sayfa
   yöntem: GET
   ad: - / rota adı: -
