@@ -73,6 +73,17 @@ public class GiderTuruRaporTests
         return (await c.GetFromJsonAsync<EkstreBelgeDto>($"/api/ekstre-aktar/{id}", Ct))!;
     }
 
+    /// <summary>Excel banka dışa aktarımını yükler (gerçek Excel okuyucusu): tarih, açıklama, işaretli tutar ve bakiye sütunları.</summary>
+    private static async Task<EkstreBelgeDto> ExcelBelge(HttpClient c, params Hareket[] hareketler)
+    {
+        var dosya = TestExcel.Xlsx(("Hareketler", [["Tarih", "Açıklama", "Tutar (TL)", "Bakiye"], .. hareketler.Select(h => new object?[] { h.Tarih, h.Aciklama, h.Tutar, h.Bakiye })]));
+        using var form = new MultipartFormDataContent
+        { { new StringContent("Banka"), "kaynak" }, { new StringContent("Akbank"), "banka" }, { new StringContent("İş hesabı"), "hesapAdi" }, { new ByteArrayContent(dosya), "dosya", "hareketler.xlsx" } };
+        var r = await c.PostAsync("/api/ekstre-aktar/yukle", form, Ct);
+        Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync(Ct));
+        return (await r.Content.ReadFromJsonAsync<EkstreBelgeDto>(Ct))!;
+    }
+
     /// <summary>Belgenin satırını gider olarak kaydeder (önizleme + kaydet).</summary>
     private static async Task<EkstreBelgeDto> Gider(HttpClient c, EkstreBelgeDto d, string? giderTuru, string dagilim, params int[] nolar)
     {
@@ -223,6 +234,42 @@ public class GiderTuruRaporTests
         var agustos = await Rapor(c, 2026, 8);
         Assert.Equal(new PosKalemiDto(7_000m, 0m, 0m), agustos.Pos.Magaza);
         Assert.Equal(new PosKalemiDto(0m, 0m, null), agustos.Pos.Web);
+    }
+
+    [Fact]
+    public async Task Ayni_donemi_kapsayan_iki_excel_belgesi_brutu_iki_kez_saymaz()
+    {
+        await using var f = KasaWebFactory.Sabit(Bugun);
+        using var c = await Editor(f);
+        // Bakiye sütunlu Excel'de ilk satırın yönü bakiyeden doğrulanamaz (Belirsiz): iki dosya da satış olmayan bir satırla başlar.
+        var ilk = await ExcelBelge(c,
+            new(Eylul(1), EftUcreti, -8m, 100_000m),
+            new(Eylul(5), WebBrut, 6_000m, 106_000m),
+            new(Eylul(6), MagazaBrut, 2_500m, 108_500m));
+        // İkinci dışa aktarım Ağustos sonundan başlar: ilk belgenin hareketleri başka Excel satırlarında yeniden gelir.
+        var ikinci = await ExcelBelge(c,
+            new(new DateOnly(2026, 8, 28), EftUcreti, -8m, 93_008m),
+            new(new DateOnly(2026, 8, 31), MagazaBrut, 7_000m, 100_008m),
+            new(Eylul(1), EftUcreti, -8m, 100_000m),
+            new(Eylul(5), WebBrut, 6_000m, 106_000m),
+            new(Eylul(6), MagazaBrut, 2_500m, 108_500m),
+            new(Eylul(16), WebBrut, 6_000m, 114_500m),
+            new(Eylul(18), WebBrut, 1_500m, 116_000m));
+        // Senaryonun dayanağı: yinelenen hareketler iki belgede de giriş, kaynak satırları Excel satır numarasıyla başlar ve farklıdır.
+        foreach (var gun in new[] { Eylul(5), Eylul(6) })
+        {
+            var (a, b) = (ilk.Satirlar.Single(s => s.Tarih == gun), ikinci.Satirlar.Single(s => s.Tarih == gun));
+            Assert.Equal(("Giris", "Giris"), (a.Yon, b.Yon));
+            Assert.StartsWith("Excel satır ", a.KaynakSatir);
+            Assert.NotEqual(a.KaynakSatir, b.KaynakSatir);
+        }
+
+        var rapor = await Rapor(c);
+
+        Assert.Equal(new PosKalemiDto(13_500m, 0m, 0m), rapor.Pos.Web);
+        Assert.Equal(new PosKalemiDto(2_500m, 0m, 0m), rapor.Pos.Magaza);
+        Assert.Equal(new PosKalemiDto(16_000m, 0m, 0m), rapor.Pos.Toplam);
+        Assert.Equal(new PosKalemiDto(7_000m, 0m, 0m), (await Rapor(c, 2026, 8)).Pos.Toplam);
     }
 
     [Fact]

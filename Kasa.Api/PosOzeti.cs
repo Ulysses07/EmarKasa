@@ -11,8 +11,11 @@ namespace Kasa.Api;
 /// Aylık tür dağılımının POS komisyonu oranı (docs/specs/2026-12-02-gider-turleri.md "Brüt kart satışı", "Bankanın satır kalıpları").
 /// - Brüt kart satışı: banka belgelerinin saklanan okunmuş satırlarından (<see cref="EkstreBelgeEntity.SatirlarJson"/>) tarihi ayın içinde
 ///   olan, giriş yönlü, "Kart İşlemleri" ile başlayan, üye işyeri numarası taşıyan ve ücret/komisyon/BSMV/iade satırı olmayan kart
-///   satışları. Aynı dönemi kapsayan belgeler iki kez sayılmaz: aynı (tarih, tutar, kaynak satır) bir kez; kaynak satır bakiyeyi de
-///   taşıdığından aynı gün aynı tutarlı ayrı satışlar ayrı sayılır. Yalnız bilgidir, gelir sayılmaz.
+///   satışları. Aynı (tarih, tutar, kaynak satır) bir kez sayılır; Excel okuyucusunun kaynak satırın başına yazdığı "Excel satır N: "
+///   öneki anahtardan çıkarılır (aynı hareket iki dışa aktarımda farklı satırdadır). Böylece aynı dönemi kapsayan iki PDF belgesi de iki
+///   Excel belgesi de brütü bir kez sayar; kaynak satır bakiyeyi de taşıdığından aynı gün aynı tutarlı ayrı satışlar ayrı sayılır. Bilinen
+///   sınırlar: aynı dönemin bir PDF'i ile bir Excel'i birbirine karşı tekilleştirilmez (kaynak satırları farklı biçimdedir); bakiye sütunu
+///   olmayan Excel'de aynı gün, aynı açıklama ve tutarlı iki satış bir kez sayılır. Yalnız bilgidir, gelir sayılmaz.
 /// - Web/mağaza ayrımı: üye işyeri numarası belirler. Bir numaranın banka belgelerindeki satırlarından herhangi birinde "WebPOS" ya da
 ///   "VPOS" geçiyorsa o numaranın bütün satırları web POS'tur; öteki numaralar mağaza POS'u.
 /// - Komisyon: toplam, tür dağılımındaki POS komisyonu satırının toplamıdır (elle girilenler dahil). Web ve mağaza payı iptal edilmemiş,
@@ -24,6 +27,8 @@ internal static class PosOzeti
 {
     // Normalize sonrası "İşyeri:700100200" → "ISYERI 700100200".
     private static readonly Regex UyeIsyeriRx = new(@"(?:^| )ISYERI (\d+)(?= |$)", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    // Excel okuyucusunun kaynak satır öneki (EkstreExcelOkuyucu: "Excel satır {No}: {Metin}").
+    private static readonly Regex ExcelSatirOnekiRx = new(@"^Excel satır \d+: ", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
     private static readonly HashSet<string> BrutDisi = new(["UCRET", "UCRETI", "KOMISYON", "KOMISYONU", "BSMV", "IADE", "IADESI"], StringComparer.Ordinal);
     private const string KartIslemleri = "KART ISLEMLERI ";
     private const string Giris = "Giris";
@@ -67,7 +72,7 @@ internal static class PosOzeti
             var normal = EkstreKuralServisi.Normalize(satir.Aciklama);
             if (!(normal + " ").StartsWith(KartIslemleri, StringComparison.Ordinal) || normal.Split(' ').Any(BrutDisi.Contains) || Numara(normal) is not { } numara)
                 continue;
-            if (!sayilan.Add((tarih, tutar, satir.KaynakSatir)))
+            if (!sayilan.Add((tarih, tutar, ExcelSatirOnekiRx.Replace(satir.KaynakSatir, ""))))
                 continue;
             if (web.Contains(numara))
                 brutWeb += tutar;
