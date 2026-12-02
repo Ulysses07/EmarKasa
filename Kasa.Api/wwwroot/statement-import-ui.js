@@ -753,8 +753,9 @@ export function createStatementImportUi() {
         giderTuru,
         proposal(value, supported) {
           proposal = value;
-          // Öneri türü: seçilebilir bir kodsa ve kullanıcı seçmediyse seçime konur; dayanağıyla yazılır.
-          const suggested = value?.durum !== 'Yok' && giderTuruSecilebilirMi(value?.giderTuru) ? value.giderTuru : null;
+          // Öneri türü: seçilebilir bir kodsa ve kullanıcı seçmediyse seçime konur; dayanağıyla yazılır. Tür işlem önerisinden
+          // bağımsızdır: kural, hafıza ve yapay zekâ yoksa ("Yok") da açıklama kalıbından gelebilir.
+          const suggested = giderTuruSecilebilirMi(value?.giderTuru) ? value.giderTuru : null;
           if (suggested && !giderTuruManual) giderTuru.value = suggested;
           giderTuruNote.textContent = suggested
             ? `Önerilen tür: ${giderTuruAdi(suggested)} (${GIDER_TURU_KAYNAKLARI[value.giderTuruKaynagi] || 'öneri'})`

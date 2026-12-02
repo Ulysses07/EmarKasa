@@ -8714,6 +8714,37 @@ test('ekstre satırında tür öneri olmadan da açıkça gider: seçim yoksa ""
   assert.equal(calls.find(call => call.path === '/api/ekstre-aktar/12/onizleme').body.satirlar[0].giderTuru, '');
 });
 
+test('kuralsız ve hafızasız satırda ("Yok") açıklama kalıbının türü seçili gelir ve gönderilir', async () => {
+  const { app, nodes, calls } = await openApp(
+    false,
+    importResponses(importDocument({ satirlar: [importRow({ aciklama: 'Kart İşlemleri - Üye İşyeri Ücreti' })] }), {
+      '/api/ekstre-aktar/12/oneriler': [
+        {
+          satirNo: 1,
+          durum: 'Yok',
+          kuralAdlari: [],
+          islemTuru: null,
+          dagilimTuru: null,
+          kanalIds: [],
+          aciklama: 'Eşleşen kişisel kural ya da hafıza yok.',
+          giderTuru: 'PosKomisyonu',
+          giderTuruKaynagi: 'Aciklama',
+        },
+      ],
+      '/api/ekstre-aktar/12/onizleme': importPreview(),
+    })
+  );
+  await app.navigate('imports', 12);
+  await settle();
+  const satir = importRowNode(nodes);
+  assert.equal(satir.find(node => node.attributes.name === 'gider-turu-1').value, 'PosKomisyonu', 'Öneri türü seçili gelir');
+  assert.match(satir.textContent, /Önerilen tür: POS komisyonu \(BSMV dahil\) \(ekstre açıklaması\)/);
+  assert.doesNotMatch(satir.textContent, /Eşleşen kişisel kural/, '"Yok" önerisinin metni yazılmaz');
+  await chooseImportRow(nodes, 1, 'Genel');
+  await clickView(nodes, 'Seçilenleri önizle');
+  assert.equal(calls.find(call => call.path === '/api/ekstre-aktar/12/onizleme').body.satirlar[0].giderTuru, 'PosKomisyonu');
+});
+
 test('kural formunda tür yalnız gider kuralında; kural listesi ve aç-kapa tür alanını korur', async () => {
   const kural = {
     id: 7,
