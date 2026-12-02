@@ -11,11 +11,12 @@ namespace Kasa.Api;
 /// Aylık tür dağılımının POS komisyonu oranı (docs/specs/2026-12-02-gider-turleri.md "Brüt kart satışı", "Bankanın satır kalıpları").
 /// - Brüt kart satışı: banka belgelerinin saklanan okunmuş satırlarından (<see cref="EkstreBelgeEntity.SatirlarJson"/>) tarihi ayın içinde
 ///   olan, giriş yönlü, "Kart İşlemleri" ile başlayan, üye işyeri numarası taşıyan ve ücret/komisyon/BSMV/iade satırı olmayan kart
-///   satışları. Aynı (tarih, tutar, kaynak satır) bir kez sayılır; Excel okuyucusunun kaynak satırın başına yazdığı "Excel satır N: "
-///   öneki anahtardan çıkarılır (aynı hareket iki dışa aktarımda farklı satırdadır). Böylece aynı dönemi kapsayan iki PDF belgesi de iki
-///   Excel belgesi de brütü bir kez sayar; kaynak satır bakiyeyi de taşıdığından aynı gün aynı tutarlı ayrı satışlar ayrı sayılır. Bilinen
-///   sınırlar: aynı dönemin bir PDF'i ile bir Excel'i birbirine karşı tekilleştirilmez (kaynak satırları farklı biçimdedir); bakiye sütunu
-///   olmayan Excel'de aynı gün, aynı açıklama ve tutarlı iki satış bir kez sayılır. Yalnız bilgidir, gelir sayılmaz.
+///   satışları. Tekilleştirme anahtarı (tarih, tutar, kaynak satır); Excel okuyucusunun kaynak satırın başına yazdığı "Excel satır N: "
+///   öneki anahtardan çıkarılır (aynı hareket iki dışa aktarımda farklı satırdadır). Bir belgenin içindeki aynı hareketler tekrar sayısıyla
+///   sayılır (ör. bakiye sütunu olmayan Excel'de aynı gün, aynı açıklama ve tutarlı iki satış); belgeler arasında anahtar başına en büyük
+///   tekrar sayısı alınır, böylece aynı dönemi kapsayan aynı biçimli belgeler (iki PDF ya da iki Excel) brütü bir kez sayar. Bilinen sınır:
+///   aynı dönemin bir PDF'i ile bir Excel'i birbirine karşı tekilleştirilmez (kaynak satırları farklı biçimdedir). Yalnız bilgidir, gelir
+///   sayılmaz.
 /// - Web/mağaza ayrımı: üye işyeri numarası belirler. Bir numaranın banka belgelerindeki satırlarından herhangi birinde "WebPOS" ya da
 ///   "VPOS" geçiyorsa o numaranın bütün satırları web POS'tur; öteki numaralar mağaza POS'u.
 /// - Komisyon: toplam, tür dağılımındaki POS komisyonu satırının toplamıdır (elle girilenler dahil). Web ve mağaza payı iptal edilmemiş,
@@ -63,22 +64,32 @@ internal static class PosOzeti
                     $"Ekstre belgesi #{belge.Id}: okunmuş satırları okunamadı; POS özetinin brüt kart satışına alınmadı");
         var web = WebNumaralari(belgeler.Values.SelectMany(s => s).Select(s => s.Aciklama));
 
-        decimal brutWeb = 0m, brutMagaza = 0m;
-        var sayilan = new HashSet<(DateOnly, decimal, string)>();
-        foreach (var satir in belgeler.Values.SelectMany(s => s))
+        // Brüt satış anahtarı başına üye işyeri numarası ve belgeler arasında en büyük tekrar sayısı: belgenin içindeki aynı hareketler
+        // tekrar sayısıyla, aynı dönemi kapsayan öteki belgede yeniden gelen hareketler bir kez sayılır.
+        var brut = new Dictionary<(DateOnly Tarih, decimal Tutar, string Kaynak), (string Numara, int Adet)>();
+        foreach (var satirlar in belgeler.Values)
         {
-            if (satir.Tarih is not { } tarih || tarih < ayBasi || tarih > aySonu || satir.Yon != Giris || satir.Tutar is not { } tutar)
-                continue;
-            var normal = EkstreKuralServisi.Normalize(satir.Aciklama);
-            if (!(normal + " ").StartsWith(KartIslemleri, StringComparison.Ordinal) || normal.Split(' ').Any(BrutDisi.Contains) || Numara(normal) is not { } numara)
-                continue;
-            if (!sayilan.Add((tarih, tutar, ExcelSatirOnekiRx.Replace(satir.KaynakSatir, ""))))
-                continue;
-            if (web.Contains(numara))
-                brutWeb += tutar;
-            else
-                brutMagaza += tutar;
+            var belgede = new Dictionary<(DateOnly Tarih, decimal Tutar, string Kaynak), (string Numara, int Adet)>();
+            foreach (var satir in satirlar)
+            {
+                if (satir.Tarih is not { } tarih || tarih < ayBasi || tarih > aySonu || satir.Yon != Giris || satir.Tutar is not { } tutar)
+                    continue;
+                var normal = EkstreKuralServisi.Normalize(satir.Aciklama);
+                if (!(normal + " ").StartsWith(KartIslemleri, StringComparison.Ordinal) || normal.Split(' ').Any(BrutDisi.Contains) || Numara(normal) is not { } numara)
+                    continue;
+                var anahtar = (tarih, tutar, ExcelSatirOnekiRx.Replace(satir.KaynakSatir, ""));
+                belgede[anahtar] = (numara, belgede.GetValueOrDefault(anahtar).Adet + 1);
+            }
+            foreach (var (anahtar, sayim) in belgede)
+                if (sayim.Adet > brut.GetValueOrDefault(anahtar).Adet)
+                    brut[anahtar] = sayim;
         }
+        decimal brutWeb = 0m, brutMagaza = 0m;
+        foreach (var (anahtar, (numara, adet)) in brut)
+            if (web.Contains(numara))
+                brutWeb += anahtar.Tutar * adet;
+            else
+                brutMagaza += anahtar.Tutar * adet;
 
         decimal komisyonWeb = 0m, komisyonMagaza = 0m;
         var kayitlar = db.EkstreKayitlar.AsNoTracking()

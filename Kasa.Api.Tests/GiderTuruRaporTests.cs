@@ -74,9 +74,16 @@ public class GiderTuruRaporTests
     }
 
     /// <summary>Excel banka dışa aktarımını yükler (gerçek Excel okuyucusu): tarih, açıklama, işaretli tutar ve bakiye sütunları.</summary>
-    private static async Task<EkstreBelgeDto> ExcelBelge(HttpClient c, params Hareket[] hareketler)
+    private static Task<EkstreBelgeDto> ExcelBelge(HttpClient c, params Hareket[] hareketler) =>
+        ExcelYukle(c, [["Tarih", "Açıklama", "Tutar (TL)", "Bakiye"], .. hareketler.Select(h => new object?[] { h.Tarih, h.Aciklama, h.Tutar, h.Bakiye })]);
+
+    /// <summary>Bakiye sütunu olmayan Excel banka dışa aktarımı (hareketin bakiyesi yazılmaz).</summary>
+    private static Task<EkstreBelgeDto> BakiyesizExcelBelge(HttpClient c, params Hareket[] hareketler) =>
+        ExcelYukle(c, [["Tarih", "Açıklama", "Tutar (TL)"], .. hareketler.Select(h => new object?[] { h.Tarih, h.Aciklama, h.Tutar })]);
+
+    private static async Task<EkstreBelgeDto> ExcelYukle(HttpClient c, object?[][] satirlar)
     {
-        var dosya = TestExcel.Xlsx(("Hareketler", [["Tarih", "Açıklama", "Tutar (TL)", "Bakiye"], .. hareketler.Select(h => new object?[] { h.Tarih, h.Aciklama, h.Tutar, h.Bakiye })]));
+        var dosya = TestExcel.Xlsx(("Hareketler", satirlar));
         using var form = new MultipartFormDataContent
         { { new StringContent("Banka"), "kaynak" }, { new StringContent("Akbank"), "banka" }, { new StringContent("İş hesabı"), "hesapAdi" }, { new ByteArrayContent(dosya), "dosya", "hareketler.xlsx" } };
         var r = await c.PostAsync("/api/ekstre-aktar/yukle", form, Ct);
@@ -270,6 +277,41 @@ public class GiderTuruRaporTests
         Assert.Equal(new PosKalemiDto(2_500m, 0m, 0m), rapor.Pos.Magaza);
         Assert.Equal(new PosKalemiDto(16_000m, 0m, 0m), rapor.Pos.Toplam);
         Assert.Equal(new PosKalemiDto(7_000m, 0m, 0m), (await Rapor(c, 2026, 8)).Pos.Toplam);
+    }
+
+    [Fact]
+    public async Task Ayni_belgedeki_ayni_gun_ayni_tutarli_iki_satis_ikisi_de_sayilir()
+    {
+        await using var f = KasaWebFactory.Sabit(Bugun);
+        using var c = await Editor(f);
+        // Bakiye sütunu olmayan Excel: aynı gün, aynı açıklama ve tutarlı iki ayrı satış yalnız Excel satır numarasında ayrışır. (Okuyucu
+        // işaretin anlamını belgede çıkış da varsa çözer; her iki dosyada da bir EFT ücreti var.)
+        var ilk = await BakiyesizExcelBelge(c,
+            new(Eylul(9), EftUcreti, -8m, 0m),
+            new(Eylul(10), WebBrut, 4_000m, 0m),
+            new(Eylul(10), WebBrut, 4_000m, 0m),
+            new(Eylul(11), MagazaBrut, 1_000m, 0m));
+        // Aynı dönemi kapsayan ikinci dışa aktarım: aynı iki satış başka satırlarda yeniden gelir, bir satış daha eklenir.
+        var ikinci = await BakiyesizExcelBelge(c,
+            new(Eylul(9), EftUcreti, -8m, 0m),
+            new(Eylul(10), WebBrut, 4_000m, 0m),
+            new(Eylul(10), WebBrut, 4_000m, 0m),
+            new(Eylul(11), MagazaBrut, 1_000m, 0m),
+            new(Eylul(12), WebBrut, 4_000m, 0m));
+        // Senaryonun dayanağı: satışlar giriş; iki satışın kaynak satırları satır numarası dışında aynı.
+        Assert.All(ilk.Satirlar.Concat(ikinci.Satirlar).Where(s => s.Aciklama != EftUcreti), s => Assert.Equal("Giris", s.Yon));
+        foreach (var d in new[] { ilk, ikinci })
+        {
+            var kaynaklar = d.Satirlar.Where(s => s.Tarih == Eylul(10)).Select(s => s.KaynakSatir).ToList();
+            Assert.Equal(2, kaynaklar.Distinct().Count());
+            Assert.Single(kaynaklar.Select(k => k[(k.IndexOf(": ", StringComparison.Ordinal) + 2)..]).Distinct());
+        }
+
+        var rapor = await Rapor(c);
+
+        Assert.Equal(new PosKalemiDto(12_000m, 0m, 0m), rapor.Pos.Web);
+        Assert.Equal(new PosKalemiDto(1_000m, 0m, 0m), rapor.Pos.Magaza);
+        Assert.Equal(new PosKalemiDto(13_000m, 0m, 0m), rapor.Pos.Toplam);
     }
 
     [Fact]
