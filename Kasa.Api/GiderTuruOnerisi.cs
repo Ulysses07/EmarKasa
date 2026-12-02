@@ -13,20 +13,25 @@ internal static class GiderTuruOnerisi
     /// <see cref="EkstreKuralServisi.Normalize"/> biçimindeki sözcük başlarıyladır ("UCRET" "ÜCRETİ"ni de tutar). Okuyucunun satır sınıfı
     /// (<see cref="EkstreMetinOkuyucu.Classify"/>) BSMV, KKDF ve vergiyi tek sınıfta topladığı için kullanılmaz: her BSMV satırı kendi kaynağını
     /// açıklamasında taşır ve vergi kalıbından önce yakalanır, bu yüzden BSMV hiçbir zaman <see cref="GiderTurleri.VergiSgk"/> olmaz.
-    /// Kart ödemesi satırı ("... nolu kart ödemesi") gider değildir, kalıplara uymaz.
+    /// Kart ödemesi satırı ("... nolu kart ödemesi") gider değildir, kalıplara uymaz. "-sız/-suz" ile biten sözcük olumsuzdur ("Ücretsiz FAST",
+    /// "Komisyonsuz", "Faizsiz", "Masrafsız") ve hiçbir kalıba sayılmaz. Taksit ya da anapara geçen faiz satırı kredi taksidinin tamamıdır
+    /// (faiz ayrılmaz, spec "Hedef olmayanlar"): faiz kalıbı ona uygulanmaz.
     /// </summary>
     /// <param name="tutar">Kasaya yönlü tutar: giriş artı, çıkış eksi, yönü bilinmiyorsa null. Giriş gider türü almaz.</param>
     internal static string? Aciklamadan(string aciklama, decimal? tutar)
     {
         if (tutar > 0)
             return null;
-        var metin = " " + EkstreKuralServisi.Normalize(aciklama) + " ";
+        // Olumsuz sözcük kalıba uymayan bir yer tutucuyla değişir: sözcük başı eşleşmez, komşu sözcükler de birleşmez.
+        var metin = " " + string.Join(' ', EkstreKuralServisi.Normalize(aciklama).Split(' ')
+            .Select(s => s.EndsWith("SIZ", StringComparison.Ordinal) || s.EndsWith("SUZ", StringComparison.Ordinal) ? "-" : s)) + " ";
         bool Var(string sozcukBasi) => metin.Contains(" " + sozcukBasi, StringComparison.Ordinal);
         // "Banka ve Sigorta Muameleleri Vergisi" BSMV'nin açık yazılışıdır.
         var bsmv = Var("BSMV") || Var("MUAMELE") && Var("VERGI");
         if (metin.StartsWith(" KART ISLEMLERI ", StringComparison.Ordinal) && (Var("UYE ISYERI UCRET") || bsmv))
             return GiderTurleri.PosKomisyonu;
-        if (Var("NAKDI KREDI") && (Var("KOMISYON") || bsmv || Var("MASRAF")) || Var("FAIZ") || Var("KKDF"))
+        var faiz = Var("FAIZ") && !Var("TAKSIT") && !Var("ANAPARA");
+        if (Var("NAKDI KREDI") && (Var("KOMISYON") || bsmv || Var("MASRAF")) || faiz || Var("KKDF"))
             return GiderTurleri.KrediMasrafi;
         if (Var("UCRET") || Var("KOMISYON") || bsmv)
             return GiderTurleri.BankaMasrafi;

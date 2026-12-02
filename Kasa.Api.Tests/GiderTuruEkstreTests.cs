@@ -92,6 +92,20 @@ public class GiderTuruEkstreTests
         Assert.Equal(GiderTurleri.BankaMasrafi, GiderTuruOnerisi.Aciklamadan(EftUcreti, null));
     }
 
+    /// <summary>"-sız/-suz" ile biten sözcük olumsuzdur (ücretsiz, komisyonsuz, faizsiz, masrafsız) ve kalıba sayılmaz; taksit ya da anapara geçen
+    /// faiz satırı kredinin tamamıdır, faiz varsayılanı almaz.</summary>
+    [Theory]
+    [InlineData("Transfer İşlemleri - Ücretsiz FAST Gönderimi")]
+    [InlineData("Transfer İşlemleri - Ücretsiz EFT")]
+    [InlineData("Hesap İşlemleri - Komisyonsuz Havale")]
+    [InlineData("Kredi İşlemleri - Faizsiz Kredi Kullandırımı")]
+    [InlineData("Diğer - 4401 numaralı Hesap Nakdi Kredi kullandırımına ait Masrafsız İşlem")]
+    [InlineData("Kredi İşlemleri - Taksit Tahsilatı Anapara+Faiz")]
+    [InlineData("Kredi İşlemleri - 4401 Kredi Taksit Tahsilatı Faiz")]
+    [InlineData("Kredi İşlemleri - Anapara ve Faiz Ödemesi")]
+    public void Aciklamadan_olumsuz_sozcuk_ve_taksit_faizi_tursuz(string aciklama) =>
+        Assert.Null(GiderTuruOnerisi.Aciklamadan(aciklama, -1_500m));
+
     [Theory]
     [InlineData(MagazaBsmv, GiderTurleri.PosKomisyonu)]
     [InlineData(MagazaTaksitBsmv, GiderTurleri.PosKomisyonu)]
