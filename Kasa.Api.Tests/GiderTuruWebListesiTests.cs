@@ -11,7 +11,8 @@ public class GiderTuruWebListesiTests
         for (var dizin = new DirectoryInfo(AppContext.BaseDirectory); dizin is not null; dizin = dizin.Parent)
         {
             var yol = Path.Combine(dizin.FullName, "Kasa.Api", "wwwroot", "ui-core.js");
-            if (File.Exists(yol)) return File.ReadAllText(yol);
+            if (File.Exists(yol))
+                return File.ReadAllText(yol);
         }
         throw new FileNotFoundException("Kasa.Api/wwwroot/ui-core.js bulunamadı.");
     }
