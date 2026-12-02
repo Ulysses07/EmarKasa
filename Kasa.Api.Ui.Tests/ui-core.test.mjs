@@ -33,6 +33,10 @@ const {
   runtimeRequestAllowed,
   cashEditingAllowed,
   incomeSelection,
+  incomeWebPos,
+  webPosInput,
+  webPosMonth,
+  webPosBasis,
 } = ui;
 
 // Exercise the real startup and render functions with an inert DOM and deterministic API data.
@@ -4427,6 +4431,7 @@ test('dönem geliri ± seçiciyle eksi girilir ve eski eksi toplam işaretle gö
     kanal: 'Normal',
     tutarTl: -15,
     surum: 0,
+    webPosTutarTl: 0,
   });
 });
 test('eski gelir grubu kilitliyken işaret seçici de kilitlidir', async () => {
@@ -6394,6 +6399,8 @@ const KAPI_DOM = {
     '        "Seçilen kanallara eşit"',
     '      option value="Ozel"',
     '        "Kanal tutarlarını gir"',
+    '      option value="WebPosOrani"',
+    '        "Web POS oranına göre"',
     '  div hidden',
   ],
   'import-gider': [
@@ -6411,6 +6418,8 @@ const KAPI_DOM = {
     '        "Seçilen kanallara eşit"',
     '      option value="Ozel"',
     '        "Kanal tutarlarını gir"',
+    '      option value="WebPosOrani"',
+    '        "Web POS oranına göre"',
     '  div hidden',
   ],
   'import-ozel': [
@@ -6428,6 +6437,8 @@ const KAPI_DOM = {
     '        "Seçilen kanallara eşit"',
     '      option value="Ozel"',
     '        "Kanal tutarlarını gir"',
+    '      option value="WebPosOrani"',
+    '        "Web POS oranına göre"',
     '  div',
     '    div class="monthly-allocation"',
     '      label',
@@ -6460,6 +6471,8 @@ const KAPI_DOM = {
     '        "Seçilen kanallara eşit"',
     '      option value="Ozel"',
     '        "Kanal tutarlarını gir"',
+    '      option value="WebPosOrani"',
+    '        "Web POS oranına göre"',
     '  div hidden',
   ],
   'import-otomatik': [
@@ -8075,4 +8088,345 @@ test('act() birleştirmesi kapısı: kart geçişi önizlemesinin önerilen tuta
     calls.some(call => call.path.endsWith('/gecis')),
     false
   );
+});
+
+// ---- Web POS oranı (docs/specs/2026-12-01-webpos-komisyon-orani.md): web arayüzü masaüstüyle aynı metin ve değişmezlerle çalışır ----
+const webPosAy = (overrides = {}) => ({
+  yil: 2026,
+  ay: 9,
+  toplam: 2000000,
+  girilenDonem: 3,
+  donemSayisi: 5,
+  kanallar: [
+    { kanalId: 1, kanal: 'TOPTAN', webPosTutarTl: 1500000 },
+    { kanalId: 2, kanal: 'MEZAT', webPosTutarTl: 500000 },
+  ],
+  ...overrides,
+});
+
+test('web POS dayanak metni masaüstüyle birebir: ay adı, girilen dönem, tr-TR para ve en çok bir ondalıklı yüzde', () => {
+  assert.equal(
+    webPosBasis(webPosAy({ ay: 12 }), 2026, 12, false),
+    'Aralık 2026 web POS (girilen dönem 3/5): TOPTAN 1.500.000,00 ₺ · MEZAT 500.000,00 ₺ → %75 / %25'
+  );
+  const third = webPosAy({
+    ay: 12,
+    toplam: 300,
+    kanallar: [
+      { kanalId: 1, kanal: 'A', webPosTutarTl: 100 },
+      { kanalId: 2, kanal: 'B', webPosTutarTl: 200 },
+    ],
+  });
+  assert.match(webPosBasis(third, 2026, 12, false), /→ %33,3 \/ %66,7$/);
+  assert.equal(
+    webPosBasis(webPosAy({ ay: 12, toplam: 0, kanallar: [] }), 2026, 12, false),
+    'Aralık 2026 için web POS tutarı girilmemiş. Önce o ayın haftalık kanal gelirlerine web POS tutarını girin.'
+  );
+  assert.equal(webPosBasis(null, 2026, 12, true), 'Web POS dayanağı alınamadı; kayıtta sunucu oranı hesaplar.');
+  assert.equal(webPosBasis(null, 2026, 12, false), null);
+  assert.equal(webPosBasis(webPosAy({ ay: 11 }), 2026, 12, false), null, 'başka ayın yanıtı gösterilmez');
+  // C# Math.Round(…, 1) gibi yarıya en yakın çifte: %12,25 → %12,2; %12,35 → %12,4.
+  const tie = (a, b) => ({
+    yil: 2026,
+    ay: 1,
+    toplam: a + b,
+    girilenDonem: 1,
+    donemSayisi: 1,
+    kanallar: [
+      { kanal: 'A', webPosTutarTl: a },
+      { kanal: 'B', webPosTutarTl: b },
+    ],
+  });
+  assert.match(webPosBasis(tie(1225, 8775), 2026, 1, false), /%12,2 \//);
+  assert.match(webPosBasis(tie(1235, 8765), 2026, 1, false), /%12,4 \//);
+});
+
+test('satır tarihinden web POS ayı ve gelir penceresi değeri doğrulanır', () => {
+  assert.deepEqual(webPosMonth('2026-12-05'), { yil: 2026, ay: 12 });
+  assert.equal(webPosMonth('2026-13-05'), null);
+  assert.equal(webPosMonth('05.12.2026'), null);
+  assert.equal(webPosMonth(''), null);
+  assert.equal(webPosInput('', 100), 0, 'boş alan 0 gönderilir');
+  assert.equal(webPosInput('  ', 100), 0);
+  assert.equal(webPosInput('40,5', 100), 40.5);
+  assert.equal(webPosInput('0', 100), 0);
+  assert.equal(webPosInput('100', 100), 100);
+  assert.equal(webPosInput('0', -5), 0);
+  assert.throws(() => webPosInput('100,01', 100), /Web POS kısmı dönem gelirini aşamaz\./);
+  assert.throws(() => webPosInput('1', -5), /Web POS kısmı dönem gelirini aşamaz\./);
+  assert.throws(() => webPosInput('-1', 100), /Web POS kısmı eksi olamaz\./);
+  assert.throws(() => webPosInput('abc', 100), /en çok iki ondalık/);
+  const rows = [
+    { kanalId: 7, kanal: 'A', tutarTl: 5, webPosTutarTl: 2.5 },
+    { kanalId: 8, kanal: 'B', tutarTl: 5, webPosTutarTl: 1 },
+  ];
+  assert.equal(incomeWebPos(rows, { id: 7, ad: 'A' }), 2.5);
+  assert.equal(incomeWebPos(rows, { id: 9, ad: 'C' }), 0);
+  assert.equal(incomeWebPos([{ kanalId: 7, kanal: 'A', tutarTl: 5 }], { id: 7, ad: 'A' }), 0);
+});
+
+test('dönem geliri penceresi web POS kısmını doldurur, doluysa gönderir, boşsa 0 gönderir ve değişmezi korur', async () => {
+  const period = '2026-09-14';
+  const { app, nodes, calls } = await openApp(false, {
+    '/api/rapor/haftalik': [{ donem: { start: period, end: '2026-09-20' } }],
+    '/api/kanallar': [
+      { id: 7, ad: 'Mağaza' },
+      { id: 8, ad: 'Normal' },
+    ],
+    [`/api/gelenler?donemStart=${period}`]: [{ kanalId: 7, kanal: 'Mağaza', tutarTl: 100, surum: 3, webPosTutarTl: 40 }],
+    '/api/gelenler': null,
+  });
+  await app.incomeDialog(period);
+  assert.match(nodes.get('#modal-content').textContent, /Web POS ile gelen \(₺\)/);
+  const channel = formField(nodes, 'kanal');
+  const webPos = formField(nodes, 'webPosTutarTl');
+  channel.value = 'Mağaza';
+  channel.listeners.change();
+  assert.equal(webPos.value, '40', 'mevcut satırın web POS kısmı alana dolar');
+  await submitDialog(nodes);
+  const put = () => calls.filter(call => call.path === '/api/gelenler' && call.method === 'PUT');
+  assert.deepEqual(put()[0].body, { donemStart: period, kanal: 'Mağaza', tutarTl: 100, surum: 3, webPosTutarTl: 40 });
+  // Boş alan: 0 gönderilir (alan kayıtlı değerle dolar; boşaltmak silmektir).
+  await app.incomeDialog(period);
+  formField(nodes, 'kanal').value = 'Normal';
+  formField(nodes, 'kanal').listeners.change();
+  assert.equal(formField(nodes, 'webPosTutarTl').value, '', 'satırı olmayan kanalda alan boş');
+  formField(nodes, 'tutarTl').value = '50';
+  await submitDialog(nodes);
+  assert.equal(put()[1].body.webPosTutarTl, 0);
+  // Dolu alan temizlenip kaydedilince de 0 gider.
+  await app.incomeDialog(period);
+  formField(nodes, 'kanal').value = 'Mağaza';
+  formField(nodes, 'kanal').listeners.change();
+  formField(nodes, 'webPosTutarTl').value = '';
+  await submitDialog(nodes);
+  assert.equal(put()[2].body.webPosTutarTl, 0);
+  // Toplamı aşan ve eksi değer sunucuya gitmeden reddedilir.
+  await app.incomeDialog(period);
+  formField(nodes, 'kanal').value = 'Normal';
+  formField(nodes, 'kanal').listeners.change();
+  formField(nodes, 'tutarTl').value = '50';
+  formField(nodes, 'webPosTutarTl').value = '50,01';
+  await submitDialog(nodes);
+  assert.match(nodes.get('#modal-content').textContent, /Web POS kısmı dönem gelirini aşamaz\./);
+  formField(nodes, 'webPosTutarTl').value = '-1';
+  await submitDialog(nodes);
+  assert.match(nodes.get('#modal-content').textContent, /Web POS kısmı eksi olamaz\./);
+  assert.equal(put().length, 3);
+});
+
+test('eski gelir grubu kilitliyken web POS alanı da kilitlidir', async () => {
+  const period = '2026-09-07';
+  const { app, nodes } = await openApp(false, {
+    '/api/rapor/haftalik': [{ donem: { start: period, end: '2026-09-13' } }],
+    '/api/kanallar': [{ id: 7, ad: 'Mağaza' }],
+    [`/api/gelenler?donemStart=${period}`]: [
+      { kanalId: 7, kanal: 'Mağaza', tutarTl: 10, eskiYinelenenGrup: true, webPosTutarTl: 1 },
+      { kanalId: 7, kanal: 'mağaza', tutarTl: 20, eskiYinelenenGrup: true, webPosTutarTl: 2 },
+    ],
+  });
+  await app.incomeDialog(period);
+  formField(nodes, 'kanal').value = 'Mağaza';
+  formField(nodes, 'kanal').listeners.change();
+  assert.equal(formField(nodes, 'webPosTutarTl').readOnly, true);
+  assert.equal(formField(nodes, 'webPosTutarTl').value, '3');
+});
+
+const webPosRow = (overrides = {}) => importRow({ onerilenIslem: 'Gider', yon: 'Cikis', ...overrides });
+
+test('ekstre satırında Web POS oranı yalnız banka Gelir/Gider için seçilir; dayanak gösterilir, gönderilen satır kanalsızdır', async () => {
+  const { app, nodes, calls } = await openApp(
+    false,
+    importResponses(importDocument({ satirlar: [webPosRow()] }), {
+      '/api/gelenler/webpos?yil=2026&ay=9': webPosAy(),
+      '/api/ekstre-aktar/12/onizleme': importPreview(),
+    })
+  );
+  await app.navigate('imports', 12);
+  await settle();
+  await chooseImportRow(nodes, 1, null);
+  const row = importRowNode(nodes);
+  const mode = row.find(n => n.attributes.name === 'dagilimTuru');
+  const optionNodes = () => mode.children.filter(n => n.tag === 'option');
+  assert.ok(optionNodes().some(o => o.value === 'WebPosOrani' && o.textContent === 'Web POS oranına göre'));
+  mode.value = 'WebPosOrani';
+  mode.listeners.change();
+  await settle();
+  assert.match(row.textContent, /Eylül 2026 web POS \(girilen dönem 3\/5\): TOPTAN 1\.500\.000,00 ₺ · MEZAT 500\.000,00 ₺ → %75 \/ %25/);
+  assert.equal(
+    row.find(n => n.attributes.name === 'pay-kanal-1'),
+    null,
+    'kanal seçimi yok'
+  );
+  await clickView(nodes, 'Seçilenleri önizle');
+  const preview = calls.find(c => c.path === '/api/ekstre-aktar/12/onizleme');
+  assert.equal(preview.body.satirlar[0].dagilimTuru, 'WebPosOrani');
+  assert.deepEqual(preview.body.satirlar[0].dagilimlar, []);
+  // Kart ödemesi otomatik dağılımlıdır: seçenek yoktur.
+  const kind = row.find(n => n.attributes.name === 'tur-1');
+  kind.value = 'KartOdemesi';
+  await kind.listeners.change();
+  await settle();
+  assert.equal(
+    optionNodes().some(o => o.value === 'WebPosOrani'),
+    false
+  );
+});
+
+test('ERP belgesinin Gelir/Gider satırında Web POS oranı seçeneği yoktur; banka belgesinde vardır', async () => {
+  for (const [kaynak, beklenen] of [
+    ['Erp', false],
+    ['Banka', true],
+  ]) {
+    const { app, nodes } = await openApp(false, importResponses(importDocument({ kaynak, satirlar: [webPosRow()] })));
+    await app.navigate('imports', 12);
+    await settle();
+    await chooseImportRow(nodes, 1, null);
+    const mode = importRowNode(nodes).find(n => n.attributes.name === 'dagilimTuru');
+    const values = mode.children.filter(n => n.tag === 'option').map(o => o.value);
+    assert.equal(values.includes('WebPosOrani'), beklenen, kaynak);
+    assert.ok(values.includes('Ozel'), kaynak);
+  }
+});
+
+test('web POS ayında tutar yoksa uyarı, dayanak alınamazsa kayıt engellenmeden bilgi verilir', async () => {
+  const { app, nodes } = await openApp(
+    false,
+    importResponses(importDocument({ satirlar: [webPosRow(), webPosRow({ no: 2, tarih: '2026-10-02' })] }), {
+      '/api/gelenler/webpos?yil=2026&ay=9': webPosAy({ toplam: 0, girilenDonem: 0, kanallar: [] }),
+      '/api/gelenler/webpos?yil=2026&ay=10': { $status: 500, message: 'Hata' },
+    })
+  );
+  await app.navigate('imports', 12);
+  await settle();
+  for (const no of [1, 2]) await chooseImportRow(nodes, no, 'WebPosOrani');
+  await settle();
+  assert.match(
+    importRowNode(nodes, 1).textContent,
+    /Eylül 2026 için web POS tutarı girilmemiş\. Önce o ayın haftalık kanal gelirlerine web POS tutarını girin\./
+  );
+  assert.match(importRowNode(nodes, 2).textContent, /Web POS dayanağı alınamadı; kayıtta sunucu oranı hesaplar\./);
+});
+
+test('Web POS oranı önerisi toplu uygulamada süzülmez; satırdan kural yaparken kanalsız kalır', async () => {
+  const { app, nodes, calls } = await openApp(
+    false,
+    importResponses(importDocument({ satirlar: [webPosRow()] }), {
+      '/api/gelenler/webpos?yil=2026&ay=9': webPosAy(),
+      '/api/ekstre-aktar/12/oneriler': [
+        {
+          satirNo: 1,
+          durum: 'Oneri',
+          kuralAdlari: ['POS'],
+          islemTuru: 'Gider',
+          dagilimTuru: 'WebPosOrani',
+          kanalIds: [],
+          aciklama: 'Kural önerisi',
+        },
+      ],
+    })
+  );
+  await app.navigate('imports', 12);
+  await settle();
+  await clickView(nodes, 'Uygun önerileri uygula');
+  const row = importRowNode(nodes);
+  assert.equal(row.find(n => n.attributes.name === 'dagilimTuru').value, 'WebPosOrani');
+  assert.equal(viewField(nodes, 'sec-1').checked, false);
+  await settle();
+  assert.match(row.textContent, /web POS/);
+  viewField(nodes, 'sec-1').checked = true;
+  await viewField(nodes, 'sec-1').listeners.change();
+  const remember = row.find(n => n.tag === 'button' && n.textContent === 'Bu seçimi hatırla');
+  await remember.listeners.click({ currentTarget: remember });
+  await settle();
+  assert.equal(formField(nodes, 'dagilimTuru').value, 'WebPosOrani');
+  formField(nodes, 'ad').value = 'POS';
+  formField(nodes, 'aciklamaIcerir').value = 'POS';
+  await submitDialog(nodes);
+  const request = calls.find(c => c.method === 'POST' && c.path === '/api/ekstre-aktar/kurallar');
+  assert.equal(request.body.dagilimTuru, 'WebPosOrani');
+  assert.deepEqual(request.body.kanalIds, []);
+});
+
+test('kural düzenleyicisi Web POS oranı kuralını korur; seçenek yalnız Banka Gelir/Gider için vardır', async () => {
+  const rule = {
+    id: 9,
+    surum: 2,
+    ad: 'WEBPOS',
+    kaynak: 'Banka',
+    banka: null,
+    aciklamaIcerir: 'WEBPOS',
+    yon: 'Cikis',
+    islemTuru: 'Gider',
+    dagilimTuru: 'WebPosOrani',
+    kanalIds: [],
+    aktif: true,
+  };
+  const { app, nodes, calls } = await openApp(
+    false,
+    importResponses(importDocument(), {
+      '/api/ekstre-aktar/kurallar': [rule],
+      '/api/ekstre-aktar/kurallar/9': { ...rule, surum: 3 },
+    })
+  );
+  await app.navigate('imports', 12);
+  await settle();
+  assert.match(nodes.get('#view').textContent, /Banka çıkışı · Web POS oranı/);
+  await clickView(nodes, 'Düzenle');
+  const mode = formField(nodes, 'dagilimTuru');
+  const has = () => mode.children.some(n => n.tag === 'option' && n.value === 'WebPosOrani' && n.textContent === 'Web POS oranına göre');
+  assert.equal(mode.value, 'WebPosOrani');
+  assert.equal(has(), true);
+  const kind = formField(nodes, 'islemTuru');
+  kind.value = 'Atla';
+  kind.listeners.change();
+  assert.equal(has(), false, 'Atla satırında seçenek yok');
+  kind.value = 'Gelir';
+  kind.listeners.change();
+  assert.equal(has(), true);
+  const source = formField(nodes, 'kaynak');
+  source.value = 'Kart';
+  source.listeners.change();
+  assert.equal(has(), false, 'kart kuralında seçenek yok');
+  source.value = 'Banka';
+  source.listeners.change();
+  kind.value = 'Gider';
+  kind.listeners.change();
+  mode.value = 'WebPosOrani';
+  mode.listeners.change();
+  await submitDialog(nodes);
+  const update = calls.find(c => c.method === 'PUT' && c.path === '/api/ekstre-aktar/kurallar/9');
+  assert.equal(update.body.dagilimTuru, 'WebPosOrani');
+  assert.deepEqual(update.body.kanalIds, []);
+  assert.equal(update.body.surum, 2);
+});
+
+test('Web POS oranlı kuralı açıp hemen kaydetmek oranı korur, kanalsız gönderir', async () => {
+  const rule = {
+    id: 9,
+    surum: 2,
+    ad: 'WEBPOS',
+    kaynak: 'Banka',
+    banka: null,
+    aciklamaIcerir: 'WEBPOS',
+    yon: 'Cikis',
+    islemTuru: 'Gider',
+    dagilimTuru: 'WebPosOrani',
+    kanalIds: [],
+    aktif: true,
+  };
+  const { app, nodes, calls } = await openApp(
+    false,
+    importResponses(importDocument(), {
+      '/api/ekstre-aktar/kurallar': [rule],
+      '/api/ekstre-aktar/kurallar/9': { ...rule, surum: 3 },
+    })
+  );
+  await app.navigate('imports', 12);
+  await settle();
+  await clickView(nodes, 'Düzenle');
+  await submitDialog(nodes);
+  const update = calls.find(c => c.method === 'PUT' && c.path === '/api/ekstre-aktar/kurallar/9');
+  assert.equal(update.body.dagilimTuru, 'WebPosOrani');
+  assert.deepEqual(update.body.kanalIds, []);
 });

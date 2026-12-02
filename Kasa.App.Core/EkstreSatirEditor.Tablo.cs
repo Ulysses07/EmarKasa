@@ -1,4 +1,6 @@
 using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Kasa.ApiClient;
 using Kasa.Core.Kodlar;
 
 namespace Kasa.App.Core;
@@ -12,9 +14,46 @@ public partial class EkstreSatirEditor
     public string TurKanalMetni => Kayitli ? "Kaydedildi" : YokSayildi ? "Yok sayıldı"
         : IslemTuru is not { } tur ? "—" : DagilimMetni() is { Length: > 0 } dagilim ? $"{tur.Ad} · {dagilim}" : tur.Ad;
 
+    // ---- Web POS oranı (docs/specs/2026-12-01-webpos-komisyon-orani.md) ----
+
+    /// <summary>Satır komisyonu kanallara web POS oranında bölünecek (kanal seçilmez; sunucu o ayın web POS tutarlarıyla böler).</summary>
+    public bool WebPosMu => DagilimTuru?.Kod == DagilimBicimleri.WebPosOrani;
+    /// <summary>Satırın tarihinin ayının web POS dayanağı (<see cref="EkstreAktarmaViewModel.WebPosAyiniYukleAsync"/> doldurur).</summary>
+    [ObservableProperty] private WebPosAyDto? _webPosAyi;
+    /// <summary>Dayanak sunucudan alınamadı (kayıt engellenmez; sunucu yine hesaplar).</summary>
+    [ObservableProperty] private bool _webPosAyiAlinamadi;
+
+    /// <summary>Satırın tarihinin ayı; tarih yıl-ay-gün biçiminde değilse false.</summary>
+    public bool WebPosAySorgusu(out int yil, out int ay)
+    {
+        var tamam = DateOnly.TryParseExact(TarihMetni.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var tarih);
+        (yil, ay) = tamam ? (tarih.Year, tarih.Month) : (0, 0);
+        return tamam;
+    }
+
+    /// <summary>Oranın dayanağı: "Aralık 2026 web POS (girilen dönem 3/5): TOPTAN 1.000.000,00 ₺ · MEZAT 1.000.000,00 ₺ → %50 / %50"; o ay web POS
+    /// tutarı yoksa kayıt denemesinden önce uyarı. Web POS oranı seçili değilse, dayanak gelmediyse ya da satırın tarihi başka aya geçtiyse null.</summary>
+    public string? WebPosDayanagi
+    {
+        get
+        {
+            if (!WebPosMu || !WebPosAySorgusu(out var yil, out var ay))
+                return null;
+            if (WebPosAyi is not { } a || a.Yil != yil || a.Ay != ay)
+                return WebPosAyiAlinamadi ? "Web POS dayanağı alınamadı; kayıtta sunucu oranı hesaplar." : null;
+            var adi = new DateTime(yil, ay, 1).ToString("MMMM yyyy", Tr);
+            if (a.Toplam <= 0)
+                return $"{adi} için web POS tutarı girilmemiş. Önce o ayın haftalık kanal gelirlerine web POS tutarını girin.";
+            return $"{adi} web POS (girilen dönem {a.GirilenDonem}/{a.DonemSayisi}): "
+                + string.Join(" · ", a.Kanallar.Select(k => $"{k.Kanal} {Bicim.Tl(k.WebPosTutarTl)} ₺"))
+                + " → " + string.Join(" / ", a.Kanallar.Select(k => "%" + Math.Round(100m * k.WebPosTutarTl / a.Toplam, 1).ToString("0.#", Tr)));
+        }
+    }
+
     private string DagilimMetni() => DagilimTuru?.Kod switch
     {
         DagilimBicimleri.Genel => "Genel",
+        DagilimBicimleri.WebPosOrani => "Web POS oranı",
         DagilimBicimleri.Esit or DagilimBicimleri.Ozel => string.Join(", ", Paylar.Select(p => p.Kanal?.Ad).OfType<string>()),
         _ => ""
     };

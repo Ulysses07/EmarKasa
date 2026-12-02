@@ -84,10 +84,12 @@ public static class EkstreHafizaServisi
         return sonuc;
     }
 
-    /// <summary>Kararın dağılımı: tek kanallı özel dağılım eşit tek kanaldır; çok kanallı özel dağılımın tutarları taşınmaz.</summary>
+    /// <summary>Kararın dağılımı: web POS oranı kanalsız taşınır (paylar her satırda ayın tutarlarından yeniden hesaplanır); tek kanallı özel dağılım eşit tek kanaldır; çok kanallı özel dağılımın tutarları taşınmaz.</summary>
     private static (string Tur, IReadOnlyList<int> Kanallar) Dagilim(string islemTuru, string dagilimTuru, string json)
     {
         if (islemTuru is not (EkstreIslemTurleri.Gelir or EkstreIslemTurleri.Gider or EkstreIslemTurleri.KartHarcama) || dagilimTuru == DagilimBicimleri.Genel)
+            return (dagilimTuru, []);
+        if (dagilimTuru == DagilimBicimleri.WebPosOrani)
             return (dagilimTuru, []);
         var kanallar = Read<TakipKanalPayi>(json).Select(p => p.KanalId).OfType<int>().Distinct().Order().ToList();
         return (dagilimTuru == DagilimBicimleri.Ozel && kanallar.Count == 1 ? DagilimBicimleri.Esit : dagilimTuru, kanallar);

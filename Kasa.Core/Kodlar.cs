@@ -44,6 +44,8 @@ public static class DagilimBicimleri
     public const string Otomatik = "Otomatik";
     /// <summary>Mevcut kayıtla eşleştirilen satır (<see cref="EkstreIslemTurleri.Eslestir"/>): dağılım eşleşen kayıttadır.</summary>
     public const string Eslesme = "Eslesme";
+    /// <summary>Banka gelir/gideri satır ayının web POS tutarları oranında kanallara bölünür; paylar sunucuda hesaplanıp sabitlenir.</summary>
+    public const string WebPosOrani = "WebPosOrani";
 }
 
 /// <summary>Ekstre satırının işlem türü (EkstreKayitEntity.IslemTuru, EkstreSatirYaz.IslemTuru, EkstreOkunanSatir.OnerilenIslem).

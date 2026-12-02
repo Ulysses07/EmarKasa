@@ -472,7 +472,11 @@ public partial class EkstreAktarmaTests
         public IReadOnlyList<EkstreKuralOnerisi> Oneriler = [];
         public Task<IReadOnlyList<EkstreKuralOnerisi>>? OneriYaniti;
         public Exception? KuralHatasi;
-        public Task<IReadOnlyList<EkstreKuralDto>> EkstreKurallarAsync() => KuralHatasi is { } error ? Task.FromException<IReadOnlyList<EkstreKuralDto>>(error) : Task.FromResult<IReadOnlyList<EkstreKuralDto>>([]);
+        public List<EkstreKuralDto> Kuralar = [];
+        public List<(int? Id, EkstreKuralYaz Yaz)> KuralYazilari = [];
+        public Task<IReadOnlyList<EkstreKuralDto>> EkstreKurallarAsync() => KuralHatasi is { } error ? Task.FromException<IReadOnlyList<EkstreKuralDto>>(error) : Task.FromResult<IReadOnlyList<EkstreKuralDto>>(Kuralar);
+        public Task<EkstreKuralDto> EkstreKuralEkleAsync(EkstreKuralYaz g) { KuralYazilari.Add((null, g)); return Task.FromResult(new EkstreKuralDto(99, 1, g.Ad, g.Kaynak, g.Banka, g.AciklamaIcerir, g.Yon, g.IslemTuru, g.DagilimTuru, g.KanalIds, g.Aktif)); }
+        public Task<EkstreKuralDto> EkstreKuralDuzenleAsync(int id, EkstreKuralYaz g) { KuralYazilari.Add((id, g)); return Task.FromResult(new EkstreKuralDto(id, g.Surum + 1, g.Ad, g.Kaynak, g.Banka, g.AciklamaIcerir, g.Yon, g.IslemTuru, g.DagilimTuru, g.KanalIds, g.Aktif)); }
         public Task<IReadOnlyList<EkstreKuralOnerisi>> EkstreOnerilerAsync(int id) => OneriYaniti ?? Task.FromResult(Oneriler);
         public IReadOnlyList<EkstreHafizaDto> Hafiza = [];
         public Exception? HafizaHatasi;

@@ -169,8 +169,10 @@ function distribution(
       onChange();
     },
     read(total) {
-      if (!['Genel', 'Esit', 'Ozel'].includes(mode.value)) throw new Error(messages.mode);
+      if (!['Genel', 'Esit', 'Ozel', 'WebPosOrani'].includes(mode.value)) throw new Error(messages.mode);
       if (mode.value === 'Genel') return { dagilimTuru: 'Genel', dagilimlar: [] };
+      // Web POS oranı kanalsızdır: paylar sunucuda o ayın web POS tutarlarından hesaplanır.
+      if (mode.value === 'WebPosOrani') return { dagilimTuru: 'WebPosOrani', dagilimlar: [] };
       if (!selected.size) throw new Error(messages.channel);
       const ids = sortById ? [...selected].sort((a, b) => a - b) : channels.map(channel => channel.id).filter(id => selected.has(id));
       const result = ids.map(id => ({ kanalId: id, tutar: mode.value === 'Esit' ? 0 : cents(totals.get(id), { allowZero: false }) / 100 }));

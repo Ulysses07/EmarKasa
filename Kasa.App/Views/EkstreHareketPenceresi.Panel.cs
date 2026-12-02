@@ -260,7 +260,9 @@ public sealed partial class EkstreHareketPenceresi
                     Children = {
                     Metin("Eşit: kanalları seçin. Özel: payların toplamı hareket tutarı olmalı."),
                     IkincilDugmeler(Paylar(s.Paylar, s.PayEkle)) }
-                }, nameof(s.DagilimGorunur)),
+                }, nameof(s.PayGorunur)),
+                // Web POS oranında kanal seçilmez; sunucunun kullanacağı oranın dayanağı (ya da eksikliği) gösterilir.
+                Goster(BagliMetin(nameof(s.WebPosDayanagi)), nameof(s.WebPosMu)),
             }
         };
         icerik.BindingContext = s;

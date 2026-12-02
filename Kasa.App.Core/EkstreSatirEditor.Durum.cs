@@ -99,8 +99,12 @@ public partial class EkstreSatirEditor
             // Seçilen kanallardan biri artık yoksa pay sessizce kalanlara kaymaz.
             || kanalIds.Any(id => !Kanallar.Any(k => k.Id == id)))
             return false;
+        // Bu belgede olmayan dağılım (kart/ERP12'de web POS oranı) ya da türüne uymayan web POS oranı satırı değiştirmez.
+        if (DagilimTurleri.FirstOrDefault(d => d.Kod == dagilimKodu) is not { } dagilim
+            || dagilim.Kod == DagilimBicimleri.WebPosOrani && tur.Kod is not (EkstreIslemTurleri.Gelir or EkstreIslemTurleri.Gider))
+            return false;
         IslemTuru = tur;
-        DagilimTuru = DagilimTurleri.Single(d => d.Kod == dagilimKodu);
+        DagilimTuru = dagilim;
         Paylar.Clear();
         foreach (var kanal in Kanallar.Where(k => kanalIds.Contains(k.Id)))
             Paylar.Add(new(Kanallar) { Kanal = kanal });

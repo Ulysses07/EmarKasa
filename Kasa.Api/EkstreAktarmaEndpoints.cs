@@ -423,7 +423,7 @@ public static partial class EkstreAktarmaEndpoints
         if (row.IslemTuru is EkstreIslemTurleri.KartOdemesi or EkstreIslemTurleri.KartIade)
             Require(row.DagilimTuru == DagilimBicimleri.Otomatik && row.Dagilimlar.Count == 0, "Kart ödemesi/iadesi kaynak borçtan otomatik dağılır.");
         else
-            ResolveShares(db, row);
+            ResolveShares(db, doc, row);
         Require(row.IslemTuru == EkstreIslemTurleri.KartIade || row.KaynakHarcamaId is null, "Kaynak harcama yalnız kart iadesinde seçilir.");
         if (row.IslemTuru is EkstreIslemTurleri.Gelir or EkstreIslemTurleri.Gider)
             Require(row.KrediKartiId is null, "Banka gelir/giderinde kart seçilemez.");
@@ -580,8 +580,10 @@ public static partial class EkstreAktarmaEndpoints
         _ => null
     };
 
-    private static List<KanalPayYaz> ResolveShares(KasaDbContext db, EkstreSatirYaz row)
+    private static List<KanalPayYaz> ResolveShares(KasaDbContext db, EkstreBelgeEntity doc, EkstreSatirYaz row)
     {
+        if (row.DagilimTuru == DagilimBicimleri.WebPosOrani)
+            return WebPosPaylari(db, doc, row);
         if (row.DagilimTuru == DagilimBicimleri.Genel)
         {
             Require(row.IslemTuru is EkstreIslemTurleri.Gelir or EkstreIslemTurleri.Gider && row.Dagilimlar.Count == 0, "Yalnız banka gelir/gideri genel kasaya yazılabilir.");
@@ -594,6 +596,20 @@ public static partial class EkstreAktarmaEndpoints
         { Require(row.Dagilimlar.All(p => p.Tutar == 0), "Eşit dağılımda kanal tutarı sıfır gönderilmeli."); return EsitPaylar(ids, row.Tutar); }
         Require(row.Dagilimlar.All(p => p.Tutar > 0 && p.Tutar <= row.Tutar && decimal.Round(p.Tutar, 2) == p.Tutar) && row.Dagilimlar.Sum(p => p.Tutar) == row.Tutar, "Kanal tutarları pozitif olmalı ve hareket tutarına eşitlenmeli.");
         return row.Dagilimlar.OrderBy(p => p.KanalId).ToList();
+    }
+
+    /// <summary>Web POS oranı (docs/specs/2026-12-01-webpos-komisyon-orani.md, kural 1–5): satır tarihinin ayındaki web POS tutarları kanal
+    /// başına ağırlıktır; paylar burada hesaplanıp kayda sabitlenir. Yalnız banka belgesinin gelir/gideri; kanal ve tutar istemciden gelmez.</summary>
+    private static List<KanalPayYaz> WebPosPaylari(KasaDbContext db, EkstreBelgeEntity doc, EkstreSatirYaz row)
+    {
+        Require(doc.Kaynak == EkstreKaynaklari.Banka && row.IslemTuru is EkstreIslemTurleri.Gelir or EkstreIslemTurleri.Gider, "Web POS oranı yalnız banka gelir/giderinde kullanılır.");
+        Require(row.Dagilimlar.Count == 0, "Web POS oranında kanal ve tutar sunucuda hesaplanır.");
+        var ay = WebPosOranlari.Ay(db, row.Tarih.Year, row.Tarih.Month);
+        var ayAdi = WebPosOranlari.AyAdi(row.Tarih.Year, row.Tarih.Month);
+        Require(ay.Toplam > 0, $"{ayAdi} için web POS tutarı girilmemiş. Önce o ayın haftalık kanal gelirlerine web POS tutarını girin.");
+        Require(row.Tutar <= ay.Toplam, $"Tutar, {ayAdi} web POS toplamından ({ay.Toplam.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} ₺) büyük; web POS tutarlarını kontrol edin.");
+        return FinansTakipServisi.Oranla(ay.Kanallar.Select(k => new KanalPayYaz(k.KanalId, k.WebPosTutarTl)).ToList(), row.Tutar)
+            .OrderBy(p => p.KanalId).ToList();
     }
 
     private static int CardId(EkstreBelgeEntity doc, EkstreSatirYaz row)
@@ -630,7 +646,7 @@ public static partial class EkstreAktarmaEndpoints
         }
         if (row.IslemTuru is EkstreIslemTurleri.Gelir or EkstreIslemTurleri.Gider)
         {
-            var shares = Adlandir(db, ResolveShares(db, row));
+            var shares = Adlandir(db, ResolveShares(db, doc, row));
             result.DagilimJson = Json(shares);
             if (row.IslemTuru == EkstreIslemTurleri.Gider)
             {
@@ -668,7 +684,7 @@ public static partial class EkstreAktarmaEndpoints
             else
             {
                 var refund = row.IslemTuru == EkstreIslemTurleri.KartIade;
-                var shares = refund ? new List<KanalPayYaz>() : ResolveShares(db, row);
+                var shares = refund ? new List<KanalPayYaz>() : ResolveShares(db, doc, row);
                 FinansTakipEndpoints.ApplyCardCharge(db, cardId, new KartHarcamaYaz(Guid.NewGuid(), track.Surum, row.Tarih, aciklama,
                     refund ? -row.Tutar : row.Tutar, 1, null, shares, row.KaynakHarcamaId));
                 var charge = db.TakipHarcamalar.Where(h => h.KrediKartiId == cardId).OrderByDescending(h => h.Id).First();

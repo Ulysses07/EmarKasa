@@ -55,16 +55,19 @@ export function dataHealthWarning(weeks) {
       .find(text => typeof text === 'string' && text.trim()) || null
   );
 }
-export function incomeSelection(rows, channel) {
+function incomeRows(rows, channel) {
   const channelId = Number(channel?.id);
   const channelName = typeof channel === 'string' ? channel : channel?.ad || '';
   // SQLite NOCASE folds only ASCII A-Z; Turkish dotted/dotless letters stay distinct.
   const sqliteName = value => String(value || '').replace(/[A-Z]/g, letter => letter.toLowerCase());
-  const selected = rows.filter(row =>
+  return rows.filter(row =>
     row.kanalId != null
       ? Number.isInteger(channelId) && channelId > 0 && Number(row.kanalId) === channelId
       : channelName && sqliteName(row.kanal) === sqliteName(channelName)
   );
+}
+export function incomeSelection(rows, channel) {
+  const selected = incomeRows(rows, channel);
   const readOnly = selected.length > 1 || selected.some(row => row.eskiYinelenenGrup === true);
   return {
     total: selected.reduce((sum, row) => sum + Math.round(row.tutarTl * 100), 0) / 100,
@@ -74,6 +77,54 @@ export function incomeSelection(rows, channel) {
     // eklendiyse sunucu 409 verir.
     surum: selected.length === 1 && !readOnly ? Number(selected[0].surum) || 0 : 0,
   };
+}
+// Dönem gelirinin web POS ile gelen kısmı (TL): seçilen kanalın satır(lar)ının toplamı; web POS bilgisi olmayan sunucu 0 sayılır.
+export function incomeWebPos(rows, channel) {
+  return sumCents(incomeRows(rows, channel).map(row => row.webPosTutarTl)) / 100;
+}
+// Gelir penceresindeki "Web POS ile gelen (₺)" alanı: alan kayıtlı değerle dolar, boş bırakılırsa 0 gönderilir. Değişmez
+// 0 ≤ web POS ≤ max(toplam, 0) sunucudaki ve masaüstündeki iletilerle istemcide de denetlenir.
+export function webPosInput(text, total) {
+  const typed = String(text ?? '').trim();
+  if (!typed) return 0;
+  if (typed.startsWith('-')) {
+    if (cents(typed.slice(1).trim()) > 0) throw new Error('Web POS kısmı eksi olamaz.');
+    return 0;
+  }
+  const value = cents(typed);
+  if (value > Math.max(Math.round(Number(total) * 100), 0)) throw new Error('Web POS kısmı dönem gelirini aşamaz.');
+  return value / 100;
+}
+// Ekstre satırının tarihinin ayı (yyyy-MM-dd); web POS dayanağı o ayın haftalık gelirlerinden alınır.
+export function webPosMonth(date) {
+  const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(String(date ?? '').trim());
+  const month = match ? Number(match[2]) : 0;
+  return month >= 1 && month <= 12 ? { yil: Number(match[1]), ay: month } : null;
+}
+const webPosMoney = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Yüzde en çok bir ondalık, sondaki sıfır yazılmaz; yarıya en yakın çifte yuvarlanır (masaüstündeki Math.Round ile aynı).
+function webPosPercent(partCents, totalCents) {
+  const scaled = partCents * 1000;
+  let tenths = Math.floor(scaled / totalCents);
+  const twice = (scaled - tenths * totalCents) * 2;
+  if (twice > totalCents || (twice === totalCents && tenths % 2 === 1)) tenths++;
+  return `%${tenths % 10 === 0 ? tenths / 10 : `${Math.floor(tenths / 10)},${tenths % 10}`}`;
+}
+// Web POS oranına göre dağılımın dayanağı (masaüstündeki EkstreSatirEditor.WebPosDayanagi ile aynı metin). data: GET
+// /api/gelenler/webpos yanıtı; failed: yanıt alınamadı. Gösterilecek bir şey yoksa null.
+export function webPosBasis(data, yil, ay, failed) {
+  if (!data || data.yil !== yil || data.ay !== ay) return failed ? 'Web POS dayanağı alınamadı; kayıtta sunucu oranı hesaplar.' : null;
+  const name = new Date(yil, ay - 1, 1).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
+  const label = name.charAt(0).toLocaleUpperCase('tr-TR') + name.slice(1);
+  const total = serverCents(data.toplam);
+  if (total <= 0) return `${label} için web POS tutarı girilmemiş. Önce o ayın haftalık kanal gelirlerine web POS tutarını girin.`;
+  const channels = data.kanallar || [];
+  return (
+    `${label} web POS (girilen dönem ${data.girilenDonem}/${data.donemSayisi}): ` +
+    channels.map(k => `${k.kanal} ${webPosMoney.format(serverCents(k.webPosTutarTl) / 100)} ₺`).join(' · ') +
+    ' → ' +
+    channels.map(k => webPosPercent(serverCents(k.webPosTutarTl), total)).join(' / ')
+  );
 }
 export function childValues(values) {
   return values.flat(Infinity).filter(value => value != null && value !== false);

@@ -1,4 +1,4 @@
-import { cents, dateText, money, sumCents, isAbortError } from './ui-core.js';
+import { cents, dateText, money, sumCents, isAbortError, webPosMonth, webPosBasis } from './ui-core.js';
 import { createStatementRulesUi } from './statement-rules-ui.js';
 import { $, h, button, input, field, select, help, section, table, moneyNode, allocationTags, summary, distribution } from './ui-dom.js';
 import {
@@ -277,7 +277,7 @@ export function createStatementImportUi() {
   // Ekstre satırının kanal dağılımı: ortak dağıtım düzenleyicisi (distribution) bu ekranın adları, iletileri ve seçenekleriyle.
   // Seçenekler işlem türüne göre değişir (setKind); kart ödemesi ve iadesinde dağılım otomatiktir. Paylar kanal listesi
   // sırasıyla gider, gizli liste boşaltılır, dağılım değişikliği önizlemeyi geçersiz kılar (changed).
-  function allocationEditor(channels, changed) {
+  function allocationEditor(channels, changed, bank) {
     const allocation = distribution(channels, null, {
       prefix: 'pay',
       choices: [],
@@ -308,6 +308,8 @@ export function createStatementImportUi() {
               ...(['Gelir', 'Gider'].includes(kind) ? [{ value: 'Genel', label: 'Yalnız genel kasa' }] : []),
               { value: 'Esit', label: 'Seçilen kanallara eşit' },
               { value: 'Ozel', label: 'Kanal tutarlarını gir' },
+              // Yalnız banka belgesinin giriş/çıkış satırı (ERP12 belgesinde sunucu da reddeder): kanal seçilmez, paylar sunucuda o ayın web POS tutarlarından hesaplanır.
+              ...(bank && ['Gelir', 'Gider'].includes(kind) ? [{ value: 'WebPosOrani', label: 'Web POS oranına göre' }] : []),
             ];
         const previous = mode.value;
         mode.replaceChildren(...options.map(option => h('option', { value: option.value }, option.label)));
@@ -315,6 +317,7 @@ export function createStatementImportUi() {
         mode.disabled = automatic;
         allocation.redraw();
       },
+      webPos: () => mode.value === 'WebPosOrani',
       read(total) {
         if (mode.value === 'Otomatik') return { dagilimTuru: 'Otomatik', dagilimlar: [] };
         return allocation.read(total);
@@ -336,6 +339,17 @@ export function createStatementImportUi() {
     let previewSequence = 0;
     const rows = [];
     const active = () => stillHere(generation, epoch);
+    // Web POS dayanağı: ay başına bir istek (aynı aydaki satırlar paylaşır); alınamayan yanıt önbellekte kalmaz.
+    const webPosMonths = new Map();
+    const loadWebPosMonth = (yil, ay) => {
+      const key = `${yil}-${ay}`;
+      if (!webPosMonths.has(key)) {
+        const request = api(`/api/gelenler/webpos?yil=${yil}&ay=${ay}`);
+        webPosMonths.set(key, request);
+        request.catch(() => webPosMonths.get(key) === request && webPosMonths.delete(key));
+      }
+      return webPosMonths.get(key);
+    };
     let rules;
     const invalidate = () => {
       preview = null;
@@ -366,6 +380,7 @@ export function createStatementImportUi() {
       const changed = () => {
         if (!applying) manual = true;
         invalidate();
+        run(null, refreshWebPos);
       };
       const checked = input(`sec-${source.no}`, '1', {
         type: 'checkbox',
@@ -399,7 +414,31 @@ export function createStatementImportUi() {
       const match = select(`eslesme-${source.no}`, [{ value: '', label: 'Önce eşleşme adaylarını getir' }], '');
       const matchField = field('Eşleşecek mevcut kayıt', match);
       let matchSequence = 0;
-      const allocation = allocationEditor(channels, changed);
+      const allocation = allocationEditor(channels, changed, document.kaynak === 'Banka');
+      // Web POS oranında seçilen dayanak: satırın tarihinin ayında kanalların web POS tutarları (ya da eksikliği).
+      const webPosNote = h('p', { class: 'help', role: 'status', hidden: true });
+      let webPosSequence = 0;
+      async function refreshWebPos() {
+        const sequence = ++webPosSequence;
+        const month = webPosMonth(date.value);
+        if (!allocation.webPos() || !month) {
+          webPosNote.hidden = true;
+          webPosNote.textContent = '';
+          return;
+        }
+        let data = null;
+        let failed = false;
+        try {
+          data = await loadWebPosMonth(month.yil, month.ay);
+        } catch (error) {
+          if (isAbortError(error)) return;
+          failed = true;
+        }
+        if (!active() || sequence !== webPosSequence || !allocation.webPos()) return;
+        const text = webPosBasis(data, month.yil, month.ay, failed);
+        webPosNote.textContent = text || '';
+        webPosNote.hidden = !text;
+      }
       const descriptionField = field('Açıklama', text);
       descriptionField.className = 'span-all';
       const fields = h(
@@ -423,7 +462,8 @@ export function createStatementImportUi() {
           matchField
         ),
         refundHelp,
-        allocation.node
+        allocation.node,
+        webPosNote
       );
       // Adaylar satırın (düzenlenmiş) tarih ve tutarıyla aranır: aynı tutar, en çok 3 gün farklı tarih, belge türüne uygun kayıtlar.
       const loadMatches = async () => {
@@ -501,6 +541,7 @@ export function createStatementImportUi() {
         matchField.hidden = kind.value !== 'Eslestir';
         allocation.setKind(kind.value);
         allocation.node.hidden = kind.value === 'Eslestir';
+        run(null, refreshWebPos);
         refundHelp.textContent =
           kind.value === 'KartOdemesi'
             ? 'Bu satır gerçek kart ödemesi olarak kasadan düşer. Aynı ödeme daha önce girildiyse tekrar seçme; mevcut ödemeyle eşleştir.'
@@ -590,7 +631,10 @@ export function createStatementImportUi() {
             allocation.set({ dagilimTuru: '', dagilimlar: [] });
             selectionChanged();
           } else {
-            if (!allowedKinds.includes(proposal.islemTuru) || !['Genel', 'Esit'].includes(proposal.dagilimTuru)) return false;
+            if (!allowedKinds.includes(proposal.islemTuru) || !['Genel', 'Esit', 'WebPosOrani'].includes(proposal.dagilimTuru))
+              return false;
+            // Web POS oranı yalnız banka belgesinin giriş/çıkış satırında seçilebilir.
+            if (proposal.dagilimTuru === 'WebPosOrani' && !['Gelir', 'Gider'].includes(proposal.islemTuru)) return false;
             kind.value = proposal.islemTuru;
             updateKind();
             allocation.set({ dagilimTuru: proposal.dagilimTuru, dagilimlar: proposal.kanalIds.map(kanalId => ({ kanalId, tutar: 0 })) });
@@ -830,7 +874,13 @@ export function createStatementImportUi() {
             h('span', {}, `#${row.satirNo} · ${dateText(row.tarih)}`, h('small', { class: 'table-sub' }, row.aciklama)),
             kinds[row.islemTuru] || row.islemTuru,
             moneyNode(row.tutar),
-            row.islemTuru === 'Eslestir' ? 'Kasa etkisi yok' : row.dagilimTuru === 'Genel' ? 'Yalnız genel kasa' : shares(row.dagilimlar),
+            row.islemTuru === 'Eslestir'
+              ? 'Kasa etkisi yok'
+              : row.dagilimTuru === 'Genel'
+                ? 'Yalnız genel kasa'
+                : row.dagilimTuru === 'WebPosOrani' && !row.dagilimlar?.length
+                  ? 'Web POS oranı'
+                  : shares(row.dagilimlar),
             row.iptal ? h('span', {}, 'İptal', h('small', { class: 'table-sub' }, cancelNote(row))) : recordState(row),
             !row.iptal && act('Kaydı iptal et', () => cancelDialog(document, row, generation, epoch), 'small danger'),
           ]),

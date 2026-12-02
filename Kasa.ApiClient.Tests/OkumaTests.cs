@@ -37,6 +37,26 @@ public class OkumaTests
     }
 
     [Fact]
+    public async Task Web_pos_ayi_yil_ve_ay_sorgusuyla_okunur_gelir_web_pos_alani_gelir()
+    {
+        var (c, h) = Kur();
+        h.Kuyrukla(HttpStatusCode.OK, """
+            {"yil":2026,"ay":12,"toplam":2000000.0,"girilenDonem":3,"donemSayisi":5,
+             "kanallar":[{"kanalId":1,"kanal":"TOPTAN","webPosTutarTl":1500000.0},{"kanalId":2,"kanal":"MEZAT","webPosTutarTl":500000.0}]}
+            """);
+
+        var ay = await c.WebPosAyAsync(2026, 12);
+
+        Assert.Equal("/api/gelenler/webpos", h.SonIstek!.RequestUri!.AbsolutePath);
+        Assert.Equal("?yil=2026&ay=12", h.SonIstek.RequestUri.Query);
+        Assert.Equal((2026, 12, 2000000m, 3, 5), (ay.Yil, ay.Ay, ay.Toplam, ay.GirilenDonem, ay.DonemSayisi));
+        Assert.Equal([(1, "TOPTAN", 1500000m), (2, "MEZAT", 500000m)], ay.Kanallar.Select(k => (k.KanalId, k.Kanal, k.WebPosTutarTl)));
+
+        h.Kuyrukla(HttpStatusCode.OK, """[{"id":1,"donemStart":"2026-12-07","kanal":"TOPTAN","tutarTl":10.0,"webPosTutarTl":4.5}]""");
+        Assert.Equal(4.5m, (await c.GelenlerAsync())[0].WebPosTutarTl);
+    }
+
+    [Fact]
     public async Task Haftalik_donem_ve_kanallar_eslenir()
     {
         var (c, h) = Kur();

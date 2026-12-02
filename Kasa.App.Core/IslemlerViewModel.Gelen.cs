@@ -26,6 +26,8 @@ public partial class IslemlerViewModel
     [ObservableProperty] private DonemDto? _gelenDonem;
     [ObservableProperty] private string _gelenKanal = "";
     [ObservableProperty] private decimal _gelenTutar;
+    /// <summary>Dönem gelirinin içindeki web POS ile gelen kısım (boş = 0); ekstredeki web POS komisyonu kanallara bu orana göre bölünür.</summary>
+    [ObservableProperty] private decimal _gelenWebPos;
     [ObservableProperty] private bool _gelenYukleniyor;
     [ObservableProperty] private bool _gelenYuklemeHatasi;
     [ObservableProperty] private string? _gelenBilgi;
@@ -114,6 +116,7 @@ public partial class IslemlerViewModel
     private void GelenFormunuDoldur()
     {
         GelenTutar = GelenSecim.Toplam;
+        GelenWebPos = GelenSecim.WebPos;
         GelenBilgiYenile();
     }
 
@@ -125,7 +128,7 @@ public partial class IslemlerViewModel
             : GelenYuklemeHatasi ? "Dönem gelirleri yüklenemedi. Başka dönem seçip yeniden deneyin; mevcut bilgilerle kayıt yapılamaz."
             : s.SaltOkunur ? $"Bu dönem ve kanal için {s.Sayi} eski gelir kaydı var. Toplam {Bicim.Tl(s.Toplam)} ₺ kasaya dahildir. Geçmiş tutarları korumak için bu grup burada değiştirilemez; yanlışsa grubu silip dönem toplamını yeniden girebilirsiniz."
             : "Buraya seçilen kanalın bu dönemdeki toplam gelirini yazın. Kayıt varsa yeni tutar öncekinin yerine geçer; üzerine eklenmez."
-              + (s.Sayi == 1 ? $" Kayıtlı toplam: {Bicim.Tl(s.Toplam)} ₺." : "");
+              + (s.Sayi == 1 ? $" Kayıtlı toplam: {Bicim.Tl(s.Toplam)} ₺" + (s.WebPos > 0 ? $", bunun {Bicim.Tl(s.WebPos)} ₺'si web POS" : "") + "." : "");
         OnPropertyChanged(nameof(GelenMevcutToplam));
         OnPropertyChanged(nameof(GelenSaltOkunur));
         OnPropertyChanged(nameof(GelenKaydedilebilir));
@@ -151,6 +154,12 @@ public partial class IslemlerViewModel
     }
 
     partial void OnGelenTutarChanged(decimal value)
+    {
+        _gelenSifirOnayi = false;
+        GelenBilgiYenile();
+    }
+
+    partial void OnGelenWebPosChanged(decimal value)
     {
         _gelenSifirOnayi = false;
         GelenBilgiYenile();
@@ -184,12 +193,18 @@ public partial class IslemlerViewModel
         var secim = GelenSecim;
         if (secim.SaltOkunur)
         { Hata = "Bu eski gelir grubu geçmiş tutarları korumak için değiştirilemez."; return; }
-        if (!ParaAyristirici.GecerliMi(GelenTutar))
+        if (!ParaAyristirici.HepsiGecerli(GelenTutar, GelenWebPos))
         { Hata = ParaAyristirici.GecersizMesaji; return; }
         var yeni = GelenTutar;
+        var webPos = GelenWebPos;
+        // Değişmez: 0 ≤ web POS ≤ max(toplam, 0); eksi toplam (düzeltme) web POS 0 ile kaydedilebilir.
+        if (webPos < 0)
+        { Hata = "Web POS kısmı eksi olamaz."; return; }
+        if (webPos > Math.Max(yeni, 0))
+        { Hata = "Web POS kısmı dönem gelirini aşamaz."; return; }
         if (secim.Sayi == 0 && yeni == 0)
         { Hata = "Dönem toplam gelirini girin."; return; }
-        if (secim.Sayi > 0 && yeni == secim.Toplam)
+        if (secim.Sayi > 0 && yeni == secim.Toplam && webPos == secim.WebPos)
         { GelenBilgi = "Tutar değişmedi."; return; }
         if (secim.Toplam != 0 && yeni == 0 && !_gelenSifirOnayi)
         {
@@ -200,7 +215,7 @@ public partial class IslemlerViewModel
         var kanal = GelenKanal;
         GelenDto sonuc;
         try
-        { sonuc = await _api.GelenKaydetAsync(new GelenYaz(donem.Start, kanal, yeni, secim.Surum, secim.Id)); }
+        { sonuc = await _api.GelenKaydetAsync(new GelenYaz(donem.Start, kanal, yeni, secim.Surum, secim.Id, webPos)); }
         // contract-6: dönem ve kanalın geliri arada başka oturumda değiştiyse (ya da eklendiyse) 409: ileti gösterilir, dönemin güncel
         // toplamı yeniden yüklenip forma dolar; kullanıcı onu görerek yeniden kaydeder.
         catch (KasaApiException e) when (e.DurumKodu == HttpStatusCode.Conflict)

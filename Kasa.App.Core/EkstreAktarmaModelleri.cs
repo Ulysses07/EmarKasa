@@ -23,7 +23,8 @@ public partial class EkstreSatirEditor : ObservableObject
     public string Uyarilar => string.Join("\n", Kaynak.Uyarilar.Concat(Kayitli ? [EslesmeDurumu is { } durum ? $"{durum}. Bağı kaldırmak için kaydını iptal edin." : "Bu satır zaten kaydedildi. Yeniden kaydetmek için önce kaydını iptal edin."] : []).Concat(!TlMi && !Kapali ? ["Yalnız TL hareketleri kaydedilebilir."] : []));
     public string Ozet => $"#{Kaynak.No} · {TarihYazisi} · {Aciklama} · {TutarYazisi}" + (EslesmeDurumu is { } durum ? $" · {durum}" : "");
     public IReadOnlyList<EkstreSecenek> IslemTurleri { get; }
-    public IReadOnlyList<EkstreSecenek> DagilimTurleri { get; } = [new(DagilimBicimleri.Genel, "Yalnız genel kasa"), new(DagilimBicimleri.Esit, "Seçilen kanallara eşit"), new(DagilimBicimleri.Ozel, "Özel kanal tutarları"), new(DagilimBicimleri.Otomatik, "Kartın kayıtlı dağılımı")];
+    /// <summary>Banka belgesinde "Web POS oranına göre" da vardır (yalnız Gelir/Gider satırında kaydedilir); kart ve ERP12 belgesinde yoktur.</summary>
+    public IReadOnlyList<EkstreSecenek> DagilimTurleri { get; }
     public IReadOnlyList<KartTakipDto> Kartlar { get; }
     public IReadOnlyList<KanalDto> Kanallar { get; }
     public ObservableCollection<TakipPayEditor> Paylar { get; } = new();
@@ -44,6 +45,8 @@ public partial class EkstreSatirEditor : ObservableObject
     /// <summary>Satır mevcut bir kayda bağlanır (yeni kayıt, kasa ve kart borcu etkisi yok); kanal dağılımı seçilmez.</summary>
     public bool EslesmeMi => IslemTuru?.Kod == EkstreIslemTurleri.Eslestir;
     public bool DagilimGorunur => !EslesmeMi;
+    /// <summary>Kanal payı düzenleyicileri (kanal ekle, tutar) görünür: web POS oranında kanal seçilmez, sunucu böler.</summary>
+    public bool PayGorunur => DagilimGorunur && !WebPosMu;
 
     public EkstreSatirEditor(EkstreOkunanSatir kaynak, EkstreBelgeDto belge, IReadOnlyList<KanalDto> kanallar, IReadOnlyList<KartTakipDto> kartlar, Action degisti)
     {
@@ -59,6 +62,8 @@ public partial class EkstreSatirEditor : ObservableObject
         Kanallar = kanallar;
         Kartlar = kartlar;
         KartSecimiGorunur = belge.Kaynak == EkstreKaynaklari.Banka;
+        DagilimTurleri = [new(DagilimBicimleri.Genel, "Yalnız genel kasa"), new(DagilimBicimleri.Esit, "Seçilen kanallara eşit"), new(DagilimBicimleri.Ozel, "Özel kanal tutarları"),
+            .. KartSecimiGorunur ? (EkstreSecenek[])[new(DagilimBicimleri.WebPosOrani, "Web POS oranına göre")] : [], new(DagilimBicimleri.Otomatik, "Kartın kayıtlı dağılımı")];
         _erpBelgesi = belge.Kaynak == EkstreKaynaklari.Erp;
         IslemTurleri = _erpBelgesi ? [new(EkstreIslemTurleri.Gelir, "Gelir"), new(EkstreIslemTurleri.Gider, "Gider"), new(EkstreIslemTurleri.Eslestir, "Mevcut kayıtla eşleştir")]
             : belge.Kaynak == EkstreKaynaklari.Kart
@@ -83,6 +88,7 @@ public partial class EkstreSatirEditor : ObservableObject
         OnPropertyChanged(nameof(IadeMi));
         OnPropertyChanged(nameof(EslesmeMi));
         OnPropertyChanged(nameof(DagilimGorunur));
+        OnPropertyChanged(nameof(PayGorunur));
         if (!EslesmeMi)
             AdaylariTemizle();
     }
@@ -134,6 +140,15 @@ public partial class EkstreSatirEditor : ObservableObject
         {
             base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(EtkinYon)));
             base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(YonMetni)));
+        }
+        if (e.PropertyName is nameof(DagilimTuru) or nameof(TarihMetni) or nameof(WebPosAyi) or nameof(WebPosAyiAlinamadi))
+        {
+            base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(WebPosDayanagi)));
+            if (e.PropertyName == nameof(DagilimTuru))
+            {
+                base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(WebPosMu)));
+                base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(PayGorunur)));
+            }
         }
         // "Kontrol edin" nedeni satırın alanlarından hesaplanır (hareket penceresi): alan değişince yeniden okunur.
         if (e.PropertyName is nameof(IslemTuru) or nameof(DagilimTuru) or nameof(Kart) or nameof(KaynakHarcama) or nameof(TarihMetni) or nameof(TutarMetni)
@@ -202,6 +217,12 @@ public partial class EkstreSatirEditor : ObservableObject
                 hatalar.Add("Dağıtılacak kanalları birer kez seçin.");
             else
                 paylar = Paylar.Select(p => new KanalPayYaz(p.Kanal!.Id, 0)).ToList();
+        }
+        else if (dagilim == DagilimBicimleri.WebPosOrani)
+        {
+            // Kanal ve tutar gönderilmez: sunucu o ayın web POS tutarlarına göre böler. Yalnız banka belgesinin Gelir/Gider satırı.
+            if (tur is not (EkstreIslemTurleri.Gelir or EkstreIslemTurleri.Gider))
+                hatalar.Add("Web POS oranı yalnız gelir ve gider satırında seçilir.");
         }
         else if (dagilim != DagilimBicimleri.Genel || tur == EkstreIslemTurleri.KartHarcama)
             hatalar.Add("Bu hareket için kanal dağılımını seçin.");

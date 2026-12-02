@@ -81,6 +81,7 @@ internal static class KancaDisiOlaylar
         [nameof(GelenEntity.Kanal)] = g.Kanal,
         [nameof(GelenEntity.KanalId)] = g.KanalId,
         [nameof(GelenEntity.TutarTl)] = g.TutarTl,
+        [nameof(GelenEntity.WebPosTutarTl)] = g.WebPosTutarTl,
         [nameof(GelenEntity.EskiYinelenenGrup)] = g.EskiYinelenenGrup,
     };
 

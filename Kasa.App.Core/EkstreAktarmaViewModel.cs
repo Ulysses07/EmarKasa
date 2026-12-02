@@ -130,6 +130,7 @@ public partial class EkstreAktarmaViewModel(IEkstreAktarmaApi api, IKasaApi fina
         _iptalKey.Temizle();
         _gecmisImleci = null;
         EskiBelgeVar = false;
+        _webPosAylari.Clear();
     }
     public Task YukleAsync() => YurutAsync(async n =>
     {
@@ -318,6 +319,10 @@ public partial class EkstreAktarmaViewModel(IEkstreAktarmaApi api, IKasaApi fina
             SeciliSatir = koru && ayniBelge && !acik.Kapali ? satirlar.FirstOrDefault(s => s.Kaynak.No == acik.Kaynak.No && !s.Kapali) : null;
         Belge = b;
         TakipMetni.Doldur(Satirlar, satirlar);
+        // Haftalık gelirler başka yerde değişmiş olabilir: belge her yenilenişinde web POS dayanakları yeniden alınır.
+        _webPosAylari.Clear();
+        foreach (var satir in satirlar.Where(s => !s.Kapali && s.WebPosMu))
+            _ = WebPosAyiniYukleAsync(satir);
         SekmeleriDoldur();
         if (!ayniBelge || TopluTurler.Count == 0)
             TopluSecenekleriKur(b);

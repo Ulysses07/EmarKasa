@@ -19,11 +19,28 @@ public static class GelenEndpoints
                 q = q.Where(g => g.DonemStart == d);
             return q.ToList();
         });
+        // Ekstre web POS komisyonunun kanallara oranının dayanağı (docs/specs/2026-12-01-webpos-komisyon-orani.md): ayın web POS toplamı.
+        api.MapGet("/gelenler/webpos", (int yil, int ay, KasaDbContext db) =>
+        {
+            var v = new GirdiDogrulama();
+            v.Kontrol(yil is >= 2000 and <= 2100, "yil", "Yıl 2000 ile 2100 arasında olmalıdır.");
+            v.Kontrol(ay is >= 1 and <= 12, "ay", "Ay 1 ile 12 arasında olmalıdır.");
+            return v.Sonuc() ?? Results.Ok(WebPosOranlari.Ay(db, yil, ay));
+        }).RequireAuthorization("Editor");
         api.MapPut("/gelenler", (GelenUpsertDto dto, KasaDbContext db) =>
         {
             var v = new GirdiDogrulama();
             v.Tarih(dto.DonemStart, "donemStart");
             v.Para(dto.TutarTl, "tutarTl", negatifOlabilir: true);
+            if (dto.WebPosTutarTl is { } girilenWebPos)
+            {
+                if (girilenWebPos < 0)
+                    v.Kontrol(false, "webPosTutarTl", "Web POS kısmı eksi olamaz.");
+                else
+                    v.Para(girilenWebPos, "webPosTutarTl");
+                if (girilenWebPos > 0)
+                    v.Kontrol(girilenWebPos <= Math.Max(dto.TutarTl, 0), "webPosTutarTl", "Web POS kısmı dönem gelirini aşamaz.");
+            }
             var kanal = v.Kanal(db, dto.Kanal, ortakOlabilir: false);
             var takipBaslangic = db.Ayarlar.Select(a => a.TakipBaslangic).First();
             v.Kontrol(dto.DonemStart >= takipBaslangic
@@ -43,14 +60,17 @@ public static class GelenEndpoints
             // Gördüğü satırın kimliğini (Id) gönderen istemci yalnız o satırı günceller: silinip yeniden girilen satırın sürümü yine 1'den
             // başladığı için yalnız sürüm yetmez.
             var onceki = db.Gelenler.AsNoTracking().SingleOrDefault(g => g.DonemStart == dto.DonemStart && g.KanalId == kanal!.Id && !g.EskiYinelenenGrup);
+            // Web POS kısmı SQL'de hesaplanmaz (decimal SQLite'ta metin): alan gönderilmediyse (eski istemci) mevcut değer korunur ama yeni
+            // toplamı aşamaz; yeni satırda 0. Değişmez: 0 <= web POS <= max(tutar, 0).
+            var webPos = dto.WebPosTutarTl ?? (onceki is null ? 0m : Math.Min(onceki.WebPosTutarTl, Math.Max(dto.TutarTl, 0)));
             using var transaction = KancaDisiOlaylar.ErteliTransaction(db);
             var affected = db.Database.ExecuteSqlInterpolated($"""
-                INSERT INTO "Gelenler" ("DonemStart", "Kanal", "KanalId", "TutarTl", "Surum")
-                SELECT {dto.DonemStart}, {kanal!.Ad}, {kanal.Id}, {dto.TutarTl}, 1
+                INSERT INTO "Gelenler" ("DonemStart", "Kanal", "KanalId", "TutarTl", "WebPosTutarTl", "Surum")
+                SELECT {dto.DonemStart}, {kanal!.Ad}, {kanal.Id}, {dto.TutarTl}, {webPos}, 1
                 WHERE ({dto.Surum} IS NULL OR {dto.Surum} = 0) AND {dto.Id} IS NULL
                    OR EXISTS (SELECT 1 FROM "Gelenler" v WHERE v."DonemStart" = {dto.DonemStart} AND v."KanalId" = {kanal.Id} AND v."EskiYinelenenGrup" = 0)
                 ON CONFLICT ("DonemStart", "KanalId") WHERE "EskiYinelenenGrup" = 0
-                DO UPDATE SET "TutarTl" = excluded."TutarTl", "Kanal" = excluded."Kanal", "Surum" = "Gelenler"."Surum" + 1
+                DO UPDATE SET "TutarTl" = excluded."TutarTl", "WebPosTutarTl" = excluded."WebPosTutarTl", "Kanal" = excluded."Kanal", "Surum" = "Gelenler"."Surum" + 1
                 WHERE NOT EXISTS (SELECT 1 FROM "HesapHareketler" h WHERE h."GelenId" = "Gelenler"."Id")
                   AND ({dto.Surum} IS NULL OR "Gelenler"."Surum" = {dto.Surum})
                   AND ({dto.Id} IS NULL OR "Gelenler"."Id" = {dto.Id})
@@ -64,6 +84,8 @@ public static class GelenEndpoints
                     return Results.Conflict(new { hata = CekirdekSurum.GelenIletisi });
                 if (e.TutarTl != dto.TutarTl)
                     return Results.Conflict(new { hata = "Hesaba bağlı gelir tutarı buradan değiştirilemez." });
+                if (e.WebPosTutarTl != webPos)
+                    return Results.Conflict(new { hata = "Hesaba bağlı gelirin web POS kısmı buradan değiştirilemez." });
             }
             if (affected > 0)
                 KancaDisiOlaylar.GelenUpsert(db, onceki, e);

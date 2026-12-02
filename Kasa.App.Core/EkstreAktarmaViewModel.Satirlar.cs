@@ -123,7 +123,8 @@ public partial class EkstreAktarmaViewModel
         TakipMetni.Doldur(TopluTurler, kart ? [TurKalsin, new(EkstreIslemTurleri.KartHarcama, "Kart harcaması")]
             : [TurKalsin, new(EkstreIslemTurleri.Gelir, "Gelir"), new(EkstreIslemTurleri.Gider, "Gider")]);
         EkstreSecenek esit = new(DagilimBicimleri.Esit, "Seçilen kanallara eşit");
-        TakipMetni.Doldur(TopluDagilimlar, kart ? [esit] : [new(DagilimBicimleri.Genel, "Yalnız genel kasa"), esit]);
+        TakipMetni.Doldur(TopluDagilimlar, kart ? [esit] : [new(DagilimBicimleri.Genel, "Yalnız genel kasa"), esit,
+            .. b.Kaynak == EkstreKaynaklari.Banka ? (EkstreSecenek[])[new(DagilimBicimleri.WebPosOrani, "Web POS oranına göre")] : []]);
         TakipMetni.Doldur(TopluKanallar, Kanallar.Select(k => new TakipKanalSecimi(k)));
         TopluTur = TopluTurler[0];
         TopluDagilim = kart ? TopluDagilimlar[0] : null;
@@ -271,6 +272,9 @@ public partial class EkstreAktarmaViewModel
     }
     private void SatirDegisti(EkstreSatirEditor satir)
     {
+        // Toplu uygulama, kural ve hafıza satırı web POS oranına çevirince de dayanak istenir; ay değişmediyse önbellek yeter.
+        if (EditorMu && !satir.Kapali && satir.WebPosMu && satir.WebPosAySorgusu(out var yil, out var ay) && (satir.WebPosAyi?.Yil, satir.WebPosAyi?.Ay) != (yil, ay))
+            _ = WebPosAyiniYukleAsync(satir);
         if (_topluDegisiklik)
             return;
         HatalariKaldir(satir.Kaynak.No);
