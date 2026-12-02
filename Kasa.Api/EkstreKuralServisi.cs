@@ -51,7 +51,7 @@ public static class EkstreKuralServisi
             // Öneri kuraldansa (KuralAdlari dolu) hafıza ayrıca okunur: türsüz ya da çelişen kural türü sıradaki adıma bırakır.
             var hafizaTuru = oneri.Hafiza is { } h ? h.GiderTuru : kuralTuru is null && oneri.KuralAdlari.Count > 0 ? hafiza.Oneri(row)?.Hafiza?.GiderTuru : null;
             var yapayZekaTuru = yapayZeka.TryGetValue(row.No, out var yz) && yz.IslemTuru == EkstreIslemTurleri.Gider && GiderTuruListesi.SecilebilirMi(yz.Kategori) ? yz.Kategori : null;
-            var (tur, kaynak) = GiderTuruOnerisi.Sec(kuralTuru, hafizaTuru, yapayZekaTuru, () => GiderTuruOnerisi.Aciklamadan(row.Aciklama, -row.Tutar));
+            var (tur, kaynak) = GiderTuruOnerisi.Sec(kuralTuru, hafizaTuru, yapayZekaTuru, () => GiderTuruOnerisi.Aciklamadan(row.Aciklama, row.Yon == "Giris" ? row.Tutar : -row.Tutar));
             return oneri with { GiderTuru = tur, GiderTuruKaynagi = kaynak };
         }).ToList();
 

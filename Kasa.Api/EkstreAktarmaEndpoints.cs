@@ -658,7 +658,9 @@ public static partial class EkstreAktarmaEndpoints
             if (row.IslemTuru == EkstreIslemTurleri.Gider)
             {
                 // Tür yalnız sınıflandırmadır: tutar, kanal ve kasa etkisi türden bağımsızdır.
-                result.GiderTuru = GiderTuruGirdisi.Coz(row.GiderTuru, null, yeniKayit: true, GiderTuruOnerisi.Aciklamadan(original.Aciklama, -row.Tutar)).Deger;
+                // Okunan tutar mutlaktır, yön ayrıdır: gider diye kaydedilen giriş satırı (eski istemci) kalıptan tür almaz.
+                result.GiderTuru = GiderTuruGirdisi.Coz(row.GiderTuru, null, yeniKayit: true,
+                    GiderTuruOnerisi.Aciklamadan(original.Aciklama, original.Yon == "Giris" ? row.Tutar : -row.Tutar)).Deger;
                 var expense = new IslemEntity
                 {
                     Tarih = row.Tarih,

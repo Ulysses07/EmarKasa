@@ -173,6 +173,26 @@ public class GiderTuruEkstreTests
         Assert.Null(kayitlar[4].Kayit);
     }
 
+    /// <summary>Okunan satırın tutarı mutlaktır, yönü ayrıdır: eski istemcinin gider diye kaydettiği giriş satırı (ücret iadesi) açıklama
+    /// kalıbından tür almaz.</summary>
+    [Fact]
+    public async Task Eski_istemci_giris_satirini_gider_kaydederse_tur_almaz()
+    {
+        await using var f = KasaWebFactory.Sabit(Bugun);
+        using var c = await Editor(f);
+        var d = await Banka(c, S(G(3), "Transfer İşlemleri - 5566 EFT Ücreti İadesi", 8), S(G(3), EftUcreti, -8));
+        Assert.Equal(new[] { "Giris", "Cikis" }, d.Satirlar.Select(s => s.Yon));
+        object Eski(int no)
+        {
+            var s = d.Satirlar.Single(s => s.No == no);
+            return new { satirNo = no, tarih = s.Tarih, aciklama = s.Aciklama, tutar = s.Tutar, islemTuru = EkstreIslemTurleri.Gider, dagilimTuru = DagilimBicimleri.Genel, dagilimlar = Array.Empty<object>() };
+        }
+        await Kaydet(c, d.Id, d.Surum, [Eski(1), Eski(2)]);
+        var kayitlar = Kayitlar(f, d.Id);
+        Assert.Equal(((string?)null, (string?)null, (decimal?)8m), kayitlar[1]);
+        Assert.Equal((GiderTurleri.BankaMasrafi, GiderTurleri.BankaMasrafi, (decimal?)8m), kayitlar[2]);
+    }
+
     [Fact]
     public async Task Gider_olmayan_satirda_tur_reddedilir()
     {
