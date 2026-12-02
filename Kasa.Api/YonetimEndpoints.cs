@@ -10,7 +10,7 @@ public static class YonetimEndpoints
     /// <summary>Desteklenen en eski masaüstü istemci sürümü (/api/surum "minimumIstemci"): daha eski istemci güncelleme ister
     /// (GuvenlikViewModel). Sunucu sürümünden (<see cref="SunucuSurumu"/>, KasaSurumu) bağımsızdır; yalnız eski istemcinin
     /// artık desteklenmediğine karar verilince elle yükseltilir.</summary>
-    public const string MinimumIstemci = "2.4.1";
+    public const string MinimumIstemci = "2.7.0";
 
     public static WebApplication MapYonetimEndpoints(this WebApplication app)
     {
@@ -24,7 +24,7 @@ public static class YonetimEndpoints
                 surum = SunucuSurumu.Deger,
                 minimumIstemci = windows.MinimumIstemci,
                 indirmeAdresi = GuvenliIndirme(cfg["Kasa:IndirmeAdresi"]),
-                notlar = "Sade arayüz, Kasa kontrolü sayfası, ekstre hareket penceresi ve kayıt özeti; yeni görünüm için Windows 2.6.0 uygulamasını kurun.",
+                notlar = "Web POS komisyon oranı ve kayıt silme; kayıtları değiştirmek için Windows 2.7.0 uygulamasını kurun.",
                 windows,
                 ios,
             });
