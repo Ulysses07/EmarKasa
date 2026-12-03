@@ -90,8 +90,8 @@ Haftanın tarih aralığına (pazartesi–pazar, ay sonunda kesilen dönem; `Don
 | Takipli kredi taksidi | taksit tarihi | durumu `Bekliyor` (tarihi bugünden sonra; tarihi gelen taksit kendiliğinden işlenir ve ödenenlere düşer) | taksidin saklanan dağılımı; yoksa "Kanal dışı" |
 | Aylık gider | `PlanlananTarih` | durumu `Planlandi` | şablon sürümünün dağılımı; `Genel` ise "Kanal dışı" |
 
-- **Gecikmiş**: içinde bulunulan haftanın ayrıntısı, vadesi bu haftadan önce olup hâlâ ödenmemiş kalemleri de
-  "gecikmiş" işaretiyle gösterir (sahibinin "hangi kanal açık verecek" sorusu için). Sınır (benim kararım): açık ya da
+- **Gecikmiş**: vadesi bugünden önce geçmiş ve ödenmemiş kalem (bu haftanın önceki bir günü de dahil). İçinde bulunulan
+  haftanın ayrıntısı, vadesi bu haftadan önce olup hâlâ ödenmemiş kalemleri de "gecikmiş" işaretiyle gösterir (sahibinin "hangi kanal açık verecek" sorusu için). Sınır (benim kararım): açık ya da
   karşılıksız verilen çek ve kalanı olan kesilmiş kart ekstresi gerçek borç olduğu için ödenene kadar; aylık gider yalnız
   **kapatılmamış** aylarda (kapatılmış ayın planı zaten ödenemez). Ekstreden ya da elle ödenmiş ama plana bağlanmamış
   aylık gider gecikmiş görünür; sahibi ödemeyi plana bağlayarak kapatır. Geçmiş haftaların
@@ -114,12 +114,16 @@ Haftanın tarih aralığına (pazartesi–pazar, ay sonunda kesilen dönem; `Don
   (izleyici okur). Tarih bugünden 8 haftadan ileri ya da takip başlangıcından önceyse 400 (uygulayıcı mevcut tarih
   doğrulama iletileri biçimini izler).
 - Yanıt (adlar uygulayıcının kararı, biçim bu):
-  - `donem` (başlangıç, bitiş), `kanallar` (kanal adları, raporun sırası), `durum` ("gecmis" | "bu-hafta" | "gelecek"),
+  - `donem` (başlangıç, bitiş), `kanallar` (kanal adları, raporun sırası), `durum` (`Gecmis` | `BuHafta` | `Gelecek`),
   - `ozet`: haftalık rapordaki o dönemin satırı (gelecek haftada boş),
   - `odenenler`: satırlar `{ tarih, aciklama, kaynak, giderTuru, otomatik, kanallar[{kanal, tutar}], kanalDisi, toplam }`,
-  - `odenecekler`: satırlar `{ vade, aciklama, kaynak, giderTuru, gecikmis, kanallar[...], kanalDisi, toplam }`,
+  - `odenecekler`: satırlar `{ tarih, aciklama, kaynak, giderTuru, gecikmis, kanallar[...], kanalDisi, toplam }`,
   - `toplamlar`: kanal başına ödenen ve ödenecek toplamları ve kanal dışı toplamlar,
-  - `tahmin`: yalnız "bu-hafta"da; kanal başına tahmini hafta sonu, kanal dışı ve genel kasa.
+  - `tahmin`: yalnız `BuHafta`'da; kanal başına tahmini hafta sonu, kanal dışı ve genel kasa,
+  - `uyari` (string | null): bir ödenecek kaynağı (bozuk kart, aylık gider ya da çek kaydı) okunamadıysa yanıtın geri
+    kalanı yine döner ve `uyari` "Ödenecekler eksik olabilir: …" diye neyin atlandığını söyler; tek bozuk kayıt raporu
+    düşürmez. Üç istemci de ödenecekler listesinin üstünde gösterir.
+  - Kalem tarihi iki listede de `tarih`tir (ödenende kasadan çıktığı gün, ödenecekte vade).
 - **Değişmez (testle)**: geçmiş haftada her kanalın ödenen sütun toplamı = `/api/rapor/haftalik`'taki aynı dönemin
   Giden'i; ödenenler kanal + kanal dışı toplamı = o dönemin ToplamGiden'i. İçinde bulunulan haftada aynı eşitlik
   bugüne kadarki özetle (ileri tarihli kayıt yokken haftalık raporla da) kurulur.
@@ -129,6 +133,9 @@ Haftanın tarih aralığına (pazartesi–pazar, ay sonunda kesilen dönem; `Don
 
 ### Masaüstü / iOS (Kasa.App.Core + Kasa.App)
 
+- Ekranda içinde bulunulan haftanın özeti, ayrıntı yüklenince ayrıntının `ozet`inden (bugüne kadarki) çizilir; bu haftada
+  "Bugüne kadar girilmiş gelir ve giderle." notu özetin ve tahminin altında her zaman görünür. Gelecek haftada hiçbir
+  istemci özet göstermez.
 - Haftalık sayfasında bir haftaya dokunmak haftanın ayrıntısını açar (yeni sayfa ya da aynı sayfada açılan bölüm;
   uygulayıcının kararı, mevcut gezinme desenine uygun). İleriye en çok 8 hafta gidilebilir ("Sonraki hafta").
 - Ayrıntı: özet, Ödenenler ve Ödenecekler tabloları (kanal sütunları + Kanal dışı + Toplam), gecikmiş satırlar belirgin,
