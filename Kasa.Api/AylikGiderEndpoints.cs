@@ -277,6 +277,31 @@ public static class AylikGiderEndpoints
         return revisions.Where(r => r.Aktif || payments.ContainsKey(r.SablonId))
             .Select(r => payments.TryGetValue(r.SablonId, out var paid) ? Paid(db, paid) : Row(db, r, month)).OrderBy(r => r.PlanlananTarih).ThenBy(r => r.Ad).ToList();
     }
+    /// <summary><see cref="AySatirlari"/>'nın okuyamayacağı veri sorunları (yalnız onun okuduğu kayıtlarda): gider tanımı (revizyonu)
+    /// bulunamayan ödeme, aynı şablonun ayda ikinci ödemesi, dağılımı okunamayan (bozuk ya da boş öğeli) gider tanımı. Boş liste: ayın
+    /// kayıtları okunabiliyor. Haftanın ayrıntısı ayı okumadan önce sorar: bozuk ay ödeneceklerden atlanır, uç düşmez.</summary>
+    internal static IReadOnlyList<string> AySatirlariSorunlari(KasaDbContext db, int yil, int ay)
+    {
+        var month = Month(yil, ay);
+        var revisions = Revisions(db, month);
+        var templates = revisions.Select(r => r.SablonId).ToHashSet();
+        var monthPayments = db.AylikGiderOdemeler.AsNoTracking().Where(p => p.Ay == month && !p.Iptal).OrderBy(p => p.Id).ToList();
+        var payments = monthPayments.Where(p => templates.Contains(p.SablonId)).ToList();
+        var paidIds = payments.Select(p => p.RevizyonId).Distinct().ToArray();
+        var paidRevisions = db.AylikGiderRevizyonlar.AsNoTracking().Where(r => paidIds.Contains(r.Id)).ToList();
+        var sorunlar = new List<string>();
+        void Ekle(string sorun, IEnumerable<int> idler)
+        {
+            var liste = idler.Distinct().Select(id => "#" + id.ToString(CultureInfo.InvariantCulture)).ToList();
+            if (liste.Count > 0)
+                sorunlar.Add(sorun + ": " + string.Join(", ", liste));
+        }
+        Ekle("gider tanımı bulunamayan ödeme", payments.Where(p => paidRevisions.All(r => r.Id != p.RevizyonId)).Select(p => p.Id));
+        Ekle("aynı şablonun ikinci ödemesi", monthPayments.GroupBy(p => p.SablonId).SelectMany(g => g.Skip(1)).Select(p => p.Id));
+        var read = revisions.Where(r => r.Aktif && payments.All(p => p.SablonId != r.SablonId)).Concat(paidRevisions);
+        Ekle("dağılımı okunamayan gider tanımı (revizyon)", read.Where(r => VeriKarantinasi.Oku<KanalPayYaz>(r.DagilimJson) is null).Select(r => r.Id));
+        return sorunlar;
+    }
     private static List<AylikGiderRevizyonEntity> Revisions(KasaDbContext db, DateOnly month) => db.AylikGiderRevizyonlar.AsNoTracking().Where(r => r.GecerliAy <= month).ToList()
         .GroupBy(r => r.SablonId).Select(g => g.OrderByDescending(r => r.GecerliAy).ThenByDescending(r => r.Surum).First()).ToList();
     private static AylikGiderSablonDto Template(KasaDbContext db, AylikGiderRevizyonEntity r) => new(r.SablonId, r.Surum, r.Ad, r.Tur, r.Tutar, r.OdemeGunu, r.DagilimTuru,

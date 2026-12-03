@@ -17,15 +17,19 @@ namespace Kasa.Api.Servisler;
 /// - ileri tarihli kayıtlı gider: tam yükün (<see cref="HesapServisi.TamDokum"/>) bugünden sonraki genel gider satırları, döküm kuralıyla.
 /// Kanal payı uydurulmaz: payı bilinmeyen (kasası seçilmemiş, dağılımı okunamayan ya da tutarı karşılamayan, silinmiş kanala bağlı) tutar kanal
 /// dışıdır. Eski (takipsiz) kart ve kredi kayıtları ödeneceklere girmez (vade ve ödeme bilgisi takipte yok).
+/// Bozuk kayıt raporu düşürmez (<see cref="VeriKarantinasi"/>, ana sayfa özetinin kuralı): okunamayan kaynak (bir kart, bir ayın aylık
+/// giderleri, çek kayıtları) ödeneceklerden atlanır, adı yanıtın uyarısına ve (kayıt başına bir kez) loga yazılır; özet, ödenenler ve okunabilen
+/// ödenecekler döner. Okunamayan sayılan: istisnası veri hatası türünden olan ya da kayıtları doğrulanıp sorun bulunan kaynak. Kaynağın verisi
+/// temizken kod hatası türünden istisna çıkarsa yükselir.
 /// </summary>
 public sealed partial class HaftaAyrintisiServisi
 {
     /// <summary>Kesim tarihi bugünden sonra olan ekstrenin ödenecek notu: kalan o anki tutardır.</summary>
     public const string KesilmemisEkstreNotu = "Ekstre henüz kesilmedi, tutar artabilir.";
 
-    /// <summary>Dönemin ödenecekleri. <paramref name="buHafta"/>: içinde bulunulan hafta (gecikmişler de). Sıra: gecikmişler önce, sonra vade,
-    /// sonra toplam büyükten küçüğe.</summary>
-    private List<HamKalem> Odenecekler(TakipHesapBaglami takip, Donem donem, DateOnly takipBaslangici, bool buHafta)
+    /// <summary>Dönemin ödenecekleri ve okunamayan kaynakların uyarısı (yoksa null). <paramref name="buHafta"/>: içinde bulunulan hafta
+    /// (gecikmişler de). Sıra: gecikmişler önce, sonra vade, sonra toplam büyükten küçüğe.</summary>
+    private (List<HamKalem> Kalemler, string? Uyari) Odenecekler(TakipHesapBaglami takip, Donem donem, DateOnly takipBaslangici, bool buHafta)
     {
         var bugun = takip.Bugun;
         // Vadesi dönemde ya da (bu haftada) bugünden önce geçmiş: ikisine birden uyan kalem bir kez alınır.
@@ -33,8 +37,31 @@ public sealed partial class HaftaAyrintisiServisi
         HamKalem Kalem(DateOnly vade, string aciklama, string kaynak, string? giderTuru, bool otomatik, string? not, IReadOnlyDictionary<string, decimal> paylar,
             decimal toplam) => new(vade, aciklama, kaynak, giderTuru, otomatik, Gecikmis: vade < bugun, not, paylar, toplam);
         var kalemler = new List<HamKalem>();
+        var okunamayanlar = new List<string>();
+        void Atla(string anahtar, string ad, IReadOnlyList<string> sorunlar, Exception? hata)
+        {
+            okunamayanlar.Add(ad);
+            VeriKarantinasi.Logla(db, "HaftaAyrintisi:" + anahtar,
+                $"Haftanın ayrıntısı: {ad} okunamadı{(sorunlar.Count > 0 ? " (" + string.Join("; ", sorunlar) + ")" : "")}; ödenecekler onsuz döndü.", hata);
+        }
+        // Kaynağı okur; okunamazsa (istisna veri hatası türündense ya da kaynağın kayıtlarında sorun bulunursa) atlar. Temiz veride kod hatası yükselir.
+        bool Oku(string anahtar, string ad, Action oku, Func<IReadOnlyList<string>> sorunlar)
+        {
+            try
+            { oku(); return true; }
+            catch (Exception e) when (VeriKarantinasi.VeriKaynakliOlabilir(e))
+            {
+                var bulunan = sorunlar();
+                if (!VeriKarantinasi.VeriHatasiMi(e) && bulunan.Count == 0)
+                    throw;
+                Atla(anahtar, ad, bulunan, e);
+                return false;
+            }
+        }
 
-        foreach (var k in CekServisi.Oku(db))
+        List<CekServisi.Kayit> cekler = [];
+        Oku("Cekler", "çek kayıtları", () => cekler = CekServisi.Oku(db), () => []);
+        foreach (var k in cekler)
         {
             var c = k.Cek;
             if (c.Yon != CekYonleri.Verilen || c.Teminat || k.Durum.Kalan <= 0 || !(k.Durum.Acik || k.Durum.Durum == CekDurumlari.Karsiliksiz) || !Kapsar(c.VadeTarihi))
@@ -44,15 +71,23 @@ public sealed partial class HaftaAyrintisiServisi
                 Paylar(takip, [(c.KanalId, k.Durum.Kalan)], k.Durum.Kalan), k.Durum.Kalan));
         }
 
-        foreach (var kartId in db.TakipKartlar.AsNoTracking().OrderBy(t => t.KrediKartiId).Select(t => t.KrediKartiId).ToList())
+        var takipliKartlar = db.KrediKartlari.AsNoTracking().Where(k => db.TakipKartlar.Any(t => t.KrediKartiId == k.Id)).OrderBy(k => k.Id)
+            .Select(k => new { k.Id, k.Ad }).ToList();
+        foreach (var kart in takipliKartlar)
         {
-            var kart = FinansTakipServisi.Kart(takip, kartId);
-            // Tarihten türetilen boş ekstre (Id 0) kalansızdır; kalanı olan her ekstre kayıtlıdır. Gecikmiş yalnız kesilmiş ekstrede olur: son
-            // ödeme kesimden önce olamaz, kesilmemiş ekstrenin vadesi bugünden sonradır.
-            foreach (var e in kart.Ekstreler.Where(e => e.Kalan > 0 && Kapsar(e.SonOdemeTarihi)))
-                kalemler.Add(Kalem(e.SonOdemeTarihi, $"{kart.Ad} ekstresi", HaftaOdenecekTurleri.KartEkstresi, GiderTurleri.KartOdemesi, false,
-                    e.KesimTarihi > bugun ? KesilmemisEkstreNotu : null,
-                    Paylar(takip, FinansTakipServisi.EkstreKanalPaylari(takip, kartId, e.Id).Select(p => (p.KanalId, p.Tutar)), e.Kalan), e.Kalan));
+            // Kartın kalemleri bütün olarak eklenir: hesabı yarıda kalan kartın hiçbir ekstresi listeye girmez.
+            var ekstreler = new List<HamKalem>();
+            if (!Oku("KrediKarti:" + kart.Id, $"kredi kartı #{kart.Id} ('{kart.Ad}')", () =>
+            {
+                // Tarihten türetilen boş ekstre (Id 0) kalansızdır; kalanı olan her ekstre kayıtlıdır. Gecikmiş yalnız kesilmiş ekstrede olur: son
+                // ödeme kesimden önce olamaz, kesilmemiş ekstrenin vadesi bugünden sonradır.
+                foreach (var e in FinansTakipServisi.Kart(takip, kart.Id).Ekstreler.Where(e => e.Kalan > 0 && Kapsar(e.SonOdemeTarihi)))
+                    ekstreler.Add(Kalem(e.SonOdemeTarihi, $"{kart.Ad} ekstresi", HaftaOdenecekTurleri.KartEkstresi, GiderTurleri.KartOdemesi, false,
+                        e.KesimTarihi > bugun ? KesilmemisEkstreNotu : null,
+                        Paylar(takip, FinansTakipServisi.EkstreKanalPaylari(takip, kart.Id, e.Id).Select(p => (p.KanalId, p.Tutar)), e.Kalan), e.Kalan));
+            }, () => VeriKarantinasi.KartVerisiSorunlari(db, kart.Id)))
+                continue;
+            kalemler.AddRange(ekstreler);
         }
 
         // Takipli kredinin bekleyen taksidi (TaksitDurumlari.Bekliyor: iptal edilmemiş, tarihi bugünden sonra); gecikmiş olamaz.
@@ -71,14 +106,30 @@ public sealed partial class HaftaAyrintisiServisi
         {
             if (kilitSonu is { } son && ay <= son)
                 continue;
-            foreach (var s in AylikGiderEndpoints.AySatirlari(db, ay.Year, ay.Month).Where(s => s.Durum == AylikGiderDurumlari.Planlandi && Kapsar(s.PlanlananTarih)))
+            // Ayın kayıtları önce doğrulanır: eksik gider tanımı gibi sorunlar okumada kod hatası türünden istisna verir, onlar yakalanmaz.
+            var (yil, no) = (ay.Year, ay.Month);
+            var ayAdi = AyKanalKumesi.AyMetni((yil, no)) + " ayının aylık giderleri";
+            var sorunlar = AylikGiderEndpoints.AySatirlariSorunlari(db, yil, no);
+            IReadOnlyList<AylikGiderSatirDto> satirlar = [];
+            if (sorunlar.Count > 0)
+            {
+                Atla("AylikGider:" + AyKanalKumesi.AyMetni((yil, no)), ayAdi, sorunlar, null);
+                continue;
+            }
+            if (!Oku("AylikGider:" + AyKanalKumesi.AyMetni((yil, no)), ayAdi, () => satirlar = AylikGiderEndpoints.AySatirlari(db, yil, no), () => sorunlar))
+                continue;
+            foreach (var s in satirlar.Where(s => s.Durum == AylikGiderDurumlari.Planlandi && Kapsar(s.PlanlananTarih)))
                 kalemler.Add(Kalem(s.PlanlananTarih, s.Ad, HaftaOdenecekTurleri.AylikGider, AylikGiderEndpoints.SablonGiderTuru(s.Tur), false, null,
                     s.DagilimTuru == DagilimBicimleri.Genel ? Paylar(takip, null, s.Tutar) : Paylar(takip, s.Dagilimlar.Select(p => (p.KanalId, p.Tutar)), s.Tutar), s.Tutar));
         }
 
         kalemler.AddRange(IleriTarihliGiderler(takip, donem));
-        return kalemler.OrderByDescending(k => k.Gecikmis).ThenBy(k => k.Tarih).ThenByDescending(k => k.Toplam).ToList();
+        return (kalemler.OrderByDescending(k => k.Gecikmis).ThenBy(k => k.Tarih).ThenByDescending(k => k.Toplam).ToList(), OkunamayanUyarisi(okunamayanlar));
     }
+
+    /// <summary>Okunamayan ödenecek kaynaklarının uyarısı (rapor uyarılarının biçimi: ne okunamadı, sonucu ne, ne yapılmalı); yoksa null.</summary>
+    internal static string? OkunamayanUyarisi(IReadOnlyCollection<string> okunamayanlar) => okunamayanlar.Count == 0 ? null
+        : $"Ödenecekler eksik olabilir: {string.Join(", ", okunamayanlar)} okunamadı. Kayıt düzeltilene dek bu kalemler ödeneceklerde ve tahminde yok; kaydı düzeltin.";
 
     /// <summary>Bugünden sonraya tarihli kayıtlı (genel) giderler: tam yükün dökümünde dönemdeki ve bugünden sonraki satırları, ödenenlerle aynı
     /// döküm kuralıyla (aynı kaynak tek satır; kanal devrine girmeyen kısım kanal dışı). Eski kartın ay sonu düşümü eski kart kaydıdır, sayılmaz.

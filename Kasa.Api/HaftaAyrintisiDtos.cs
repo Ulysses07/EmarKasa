@@ -33,6 +33,8 @@ public record HaftaTahminiDto(IReadOnlyList<HaftaKanalTutari> Kanallar, decimal 
 /// sonunda kesilir, takip başlangıcında açılır). <paramref name="Durum"/>: <see cref="Kasa.Core.Kodlar.HaftaDurumlari"/>.
 /// <paramref name="Kanallar"/>: raporun kanal sırasıyla aktif kanallar ve o hafta tutarı olan pasif kanallar. <paramref name="Ozet"/>
 /// gelecek haftada null; <paramref name="Odenenler"/> gelecek haftada, <paramref name="Odenecekler"/> geçmiş haftada boş (sıra: gecikmişler,
-/// vade, tutar büyükten). <paramref name="Tahmin"/> yalnız içinde bulunulan haftada.</summary>
+/// vade, tutar büyükten). <paramref name="Tahmin"/> yalnız içinde bulunulan haftada. <paramref name="Uyari"/>: ödeneceklerin bir kaynağı
+/// okunamadıysa (bozuk kart, aylık gider ya da çek kaydı) neyin okunamadığını ve ödeneceklerin eksik olabileceğini söyleyen uyarı; yoksa null.</summary>
 public record HaftaAyrintisiDto(DateOnly Baslangic, DateOnly Bitis, string Durum, IReadOnlyList<string> Kanallar, HaftaOzetiDto? Ozet,
-    IReadOnlyList<HaftaKalemiDto> Odenenler, IReadOnlyList<HaftaKalemiDto> Odenecekler, HaftaToplamlariDto Toplamlar, HaftaTahminiDto? Tahmin);
+    IReadOnlyList<HaftaKalemiDto> Odenenler, IReadOnlyList<HaftaKalemiDto> Odenecekler, HaftaToplamlariDto Toplamlar, HaftaTahminiDto? Tahmin,
+    string? Uyari = null);

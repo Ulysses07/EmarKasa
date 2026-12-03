@@ -48,7 +48,7 @@ public class HaftaOdeneceklerTests
     private static HaftaKalemiDto Kalem(IEnumerable<HaftaKalemiDto> satirlar, string aciklama) => Assert.Single(satirlar, s => s.Aciklama == aciklama);
 
     /// <summary>Ödeneceklerin kendi içinde tutarlılığı: her satırda bütün sütunlar yanıtın sırasıyla, toplam = kanallar + kanal dışı; toplamlar
-    /// satırların toplamı; bir kalem hem ödenen hem ödenecek değildir.</summary>
+    /// satırların toplamı; bir kalem hem ödenen hem ödenecek değildir; uyarı yok.</summary>
     private static void Tutarli(HaftaAyrintisiDto hafta)
     {
         Assert.All(hafta.Odenecekler, s =>
@@ -61,6 +61,8 @@ public class HaftaOdeneceklerTests
             Assert.Equal(hafta.Odenecekler.Sum(s => s.Kanallar[i].Tutar), hafta.Toplamlar.Odenecek[i].Tutar);
         Assert.Equal(hafta.Odenecekler.Sum(s => s.KanalDisi), hafta.Toplamlar.OdenecekKanalDisi);
         Assert.DoesNotContain(hafta.Odenecekler, s => hafta.Odenenler.Any(o => o.Aciklama == s.Aciklama && o.Tarih == s.Tarih));
+        // Sağlam veride okunamayan kaynak yok (bozuk kayıt: RaporDayaniklilikTests).
+        Assert.Null(hafta.Uyari);
     }
 
     [Fact]

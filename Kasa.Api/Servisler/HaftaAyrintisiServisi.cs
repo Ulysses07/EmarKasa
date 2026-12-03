@@ -47,13 +47,13 @@ public sealed partial class HaftaAyrintisiServisi(KasaDbContext db, HesapServisi
         var donem = DonemUretici.Uret(ayBasi > baslangic ? ayBasi : baslangic, aySonu).Single(d => d.Icerir(tarih));
         var durum = donem.End < bugun ? HaftaDurumlari.Gecmis : donem.Start > bugun ? HaftaDurumlari.Gelecek : HaftaDurumlari.BuHafta;
         // Geçmiş haftada ödenecek gösterilmez: o haftanın kalemi ya ödendi ya da bugünün haftasında gecikmiş görünür.
-        var odenecekler = durum == HaftaDurumlari.Gecmis ? [] : Odenecekler(takip, donem, baslangic, durum == HaftaDurumlari.BuHafta);
+        var (odenecekler, uyari) = durum == HaftaDurumlari.Gecmis ? ([], null) : Odenecekler(takip, donem, baslangic, durum == HaftaDurumlari.BuHafta);
         if (durum == HaftaDurumlari.Gelecek)
         {
             // Raporun kanal sırası: HesapServisi'nin yüklemesiyle aynı sorgu.
             var gelecekKanallari = db.Kanallar.AsNoTracking().OrderBy(k => k.Sira).ToList()
                 .Where(k => k.Aktif || Payi(odenecekler, k.Ad)).Select(k => k.Ad).ToList();
-            return Yanit(donem, durum, gelecekKanallari, null, [], odenecekler);
+            return Yanit(donem, durum, gelecekKanallari, null, [], odenecekler, uyari);
         }
 
         var (dokum, haftalik) = hesap.DokumVeHaftalik(takip);
@@ -66,17 +66,18 @@ public sealed partial class HaftaAyrintisiServisi(KasaDbContext db, HesapServisi
             .Where(k => k.Aktif || Payi(odenenler, k.Ad) || Payi(odenecekler, k.Ad) || satir.Kanallar.Any(s => s.Kanal == k.Ad && (s.Gelen != 0 || s.Giden != 0)))
             .Select(k => k.Ad).ToList();
         return Yanit(donem, durum, kanallar, new HaftaOzetiDto(satir.Kanallar, satir.ToplamGelen, satir.ToplamGiden, satir.KasaSonucu, satir.KasaDevir),
-            odenenler, odenecekler);
+            odenenler, odenecekler, uyari);
     }
 
-    /// <summary>Yanıt: kalemler yanıtın kanal sütunlarına dökülür; toplamlar sütunlardan, tahmin yalnız içinde bulunulan haftada.</summary>
+    /// <summary>Yanıt: kalemler yanıtın kanal sütunlarına dökülür; toplamlar sütunlardan, tahmin yalnız içinde bulunulan haftada.
+    /// <paramref name="uyari"/>: okunamayan ödenecek kaynaklarının uyarısı.</summary>
     private static HaftaAyrintisiDto Yanit(Donem donem, string durum, IReadOnlyList<string> kanallar, HaftaOzetiDto? ozet,
-        IReadOnlyList<HamKalem> odenenler, IReadOnlyList<HamKalem> odenecekler)
+        IReadOnlyList<HamKalem> odenenler, IReadOnlyList<HamKalem> odenecekler, string? uyari)
     {
         var odenen = odenenler.Select(k => k.Dto(kanallar)).ToList();
         var odenecek = odenecekler.Select(k => k.Dto(kanallar)).ToList();
         return new(donem.Start, donem.End, durum, kanallar, ozet, odenen, odenecek, Toplamlar(kanallar, odenen, odenecek),
-            durum == HaftaDurumlari.BuHafta && ozet is not null ? Tahmin(ozet, kanallar, odenecek) : null);
+            durum == HaftaDurumlari.BuHafta && ozet is not null ? Tahmin(ozet, kanallar, odenecek) : null, uyari);
     }
 
     /// <summary>Gider döküm satırlarından ödenenler: aynı kaynağın (<see cref="KasaHareketi.KaynakAnahtari"/>) aynı günkü satırları kanal
