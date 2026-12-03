@@ -39,6 +39,8 @@ public partial class AppShell : Shell
         UygulamaGuncellemeViewModel guncellemeler)
     {
         InitializeComponent();
+        // Haftalık'ın üstüne yığılan ayrıntı sayfası (menüde öğesi yok; Haftalık seçili kalır).
+        Routing.RegisterRoute(Views.HaftaAyrintisiPage.Rota, typeof(Views.HaftaAyrintisiPage));
         _auth = auth;
         _guncellemeler = guncellemeler;
         _guncellemeler.KurulumEngeli = () => UygulamaKurulumKarari.Engel(CurrentPage is Views.HaftalikPage or Views.LoginPage, KurulumBaglamlari());

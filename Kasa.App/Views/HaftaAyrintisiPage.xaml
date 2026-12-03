@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Emar Kasa · HaftaAyrintisiPage — haftanın ayrıntısı: özet, Ödenenler, Ödenecekler, tahmini hafta sonu. Yalnız okur (izleyici de görür). -->
+<ContentPage
+    x:Class="Kasa.App.Views.HaftaAyrintisiPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:ctl="clr-namespace:Kasa.App.Controls"
+    xmlns:core="clr-namespace:Kasa.App.Core;assembly=Kasa.App.Core"
+    x:DataType="core:HaftaAyrintisiViewModel"
+    Title="Haftanın ayrıntısı"
+    BackgroundColor="{StaticResource AppBg}">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="{OnIdiom Desktop='28,22', Default='16,14'}" Spacing="20" MaximumWidthRequest="1160">
+            <!-- Sayfanın kendi hata kutusu: Haftalık listesi bozulmaz, aşağıdaki önceki veri soluk kalır. -->
+            <ctl:SayfaBasligi Baslik="Haftanın ayrıntısı" Mesgul="{Binding Mesgul}" Hata="{Binding Hata}" HataKutusu="True" VeriEski="{Binding VeriEski}"
+                              SonGuncellemeMetni="{Binding SonGuncellemeMetni}" YenileCommand="{Binding YenileCommand}" />
+
+            <Button Text="← Haftalık" Style="{StaticResource BtnLink}" Clicked="HaftalikaDonTiklandi"
+                    SemanticProperties.Description="Haftalık listesine dön" />
+
+            <ctl:UyumluIzgara ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" DarSutunlar="*,*" RowSpacing="8">
+                <Button Text="← Önceki hafta" Style="{StaticResource BtnSecondary}" Command="{Binding OncekiHaftaCommand}"
+                        ctl:UyumluIzgara.DarSatir="1" ctl:UyumluIzgara.DarSutun="0" HorizontalOptions="Start"
+                        SemanticProperties.Description="Önceki haftanın ayrıntısı" />
+                <Label Grid.Column="1" Text="{Binding Baslik}" Style="{StaticResource LblSection}" FontSize="17"
+                       ctl:UyumluIzgara.DarSatir="0" ctl:UyumluIzgara.DarSutunAraligi="2"
+                       HorizontalTextAlignment="Center" VerticalOptions="Center" SemanticProperties.HeadingLevel="Level2" />
+                <Button Grid.Column="2" Text="Sonraki hafta →" Style="{StaticResource BtnSecondary}" Command="{Binding SonrakiHaftaCommand}"
+                        ctl:UyumluIzgara.DarSatir="1" ctl:UyumluIzgara.DarSutun="1" HorizontalOptions="End"
+                        SemanticProperties.Description="Sonraki haftanın ayrıntısı" />
+            </ctl:UyumluIzgara>
+
+            <VerticalStackLayout Spacing="20" IsVisible="{Binding VeriVar}">
+                <!-- Son yükleme hata verdiyse önceki haftanın verisi soluk gösterilir (HD-01). -->
+                <VerticalStackLayout.Triggers>
+                    <DataTrigger TargetType="VerticalStackLayout" Binding="{Binding VeriEski}" Value="True">
+                        <Setter Property="Opacity" Value="0.55" />
+                    </DataTrigger>
+                </VerticalStackLayout.Triggers>
+
+                <Border x:Name="OzetKarti" Style="{StaticResource Card}" Padding="0,14,0,6">
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="Özet" Style="{StaticResource LblSection}" Margin="18,0" SemanticProperties.HeadingLevel="Level2" />
+                        <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                            <ContentView x:Name="OzetYeri" />
+                        </ScrollView>
+                        <Label Text="{Binding BuguneKadarNotu}" IsVisible="{Binding BuguneKadarNotu, Converter={StaticResource DoluIse}}"
+                               Style="{StaticResource LblRowSecondary}" FontSize="12" Margin="18,0,18,8" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Padding="0,14,0,6">
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="Ödenenler" Style="{StaticResource LblSection}" Margin="18,0" SemanticProperties.HeadingLevel="Level2" />
+                        <Label Text="{Binding OdenenBos}" IsVisible="{Binding OdenenBos, Converter={StaticResource DoluIse}}"
+                               Style="{StaticResource LblRowSecondary}" Margin="18,0,18,10" />
+                        <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                            <ContentView x:Name="OdenenYeri" />
+                        </ScrollView>
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Padding="0,14,0,6" IsVisible="{Binding OdenecekBolumuVar}">
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="Ödenecekler" Style="{StaticResource LblSection}" Margin="18,0" SemanticProperties.HeadingLevel="Level2" />
+                        <!-- Bir ödenecek kaynağı okunamadıysa sunucunun uyarısı tablonun üstünde. -->
+                        <Border Style="{StaticResource ErrorBox}" Margin="18,0" IsVisible="{Binding Uyari, Converter={StaticResource DoluIse}}">
+                            <Label Text="{Binding Uyari}" Style="{StaticResource LblError}" />
+                        </Border>
+                        <Label Text="{Binding OdenecekBos}" IsVisible="{Binding OdenecekBos, Converter={StaticResource DoluIse}}"
+                               Style="{StaticResource LblRowSecondary}" Margin="18,0,18,10" />
+                        <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                            <ContentView x:Name="OdenecekYeri" />
+                        </ScrollView>
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border x:Name="TahminKarti" Style="{StaticResource Card}" Padding="0,14,0,6" IsVisible="False">
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="Tahmini hafta sonu" Style="{StaticResource LblSection}" Margin="18,0" SemanticProperties.HeadingLevel="Level2" />
+                        <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                            <ContentView x:Name="TahminYeri" />
+                        </ScrollView>
+                        <Label Text="{Binding TahminNotu}" Style="{StaticResource LblRowSecondary}" FontSize="12" Margin="18,0,18,8" />
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
