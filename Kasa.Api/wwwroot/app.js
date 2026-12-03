@@ -707,6 +707,32 @@ function weekDetailSections(data) {
     data.tahmin && weekForecast(data.tahmin, data.kanallar),
   ];
 }
+// Seçilen haftanın özeti (devir, gelen, giden, kanal tablosu). Ayrıntı yüklenince sunucunun bugüne kadar sınırlı özetiyle yeniden çizilir;
+// bugünün haftasında "bugüne kadar" notu eşlik eder.
+function weekSummary(row, untilToday = false) {
+  return [
+    h(
+      'div',
+      { class: 'summary-strip' },
+      summary('Genel kasa devri', money(row.kasaDevir)),
+      summary('Dönem gelen', money(row.toplamGelen)),
+      summary('Dönem giden', money(row.toplamGiden))
+    ),
+    pendingNotice(row.dagilimBekleyenTutar),
+    table(
+      ['Kanal', 'Gelen', 'Diğer gider', 'Dönem sonucu', 'Kanal devri'],
+      row.kanallar.map(k => [k.kanal, moneyNode(k.gelen), moneyNode(k.giden), moneyNode(k.sonuc), moneyNode(k.devir)]),
+      'Dönemin kanal sonuçları'
+    ),
+    h(
+      'p',
+      { class: 'plan-note' },
+      `Genel kasa dönem sonucu: ${money(row.kasaSonucu)}. Yeni kart takibinde kaydedilen ödemeler kasadan düşer; eski kartlarda geçiş öncesi erteleme kuralı sürer. Kredi taksitleri kendi tarihinde otomatik işlenir.`
+    ),
+    ,
+    untilToday && help(HAFTA_BU_HAFTA_NOTU),
+  ];
+}
 async function renderWeekly(generation) {
   page('Haftalık kasa', 'Dönem gelirleri, giderleri ve devirler');
   const weeks = await api('/api/rapor/haftalik');
@@ -718,6 +744,7 @@ async function renderWeekly(generation) {
   let selected = currentPeriod(weeks);
   let selectedStart = selected.donem.start;
   const details = h('div');
+  const summaryHost = h('div');
   const detail = h('div');
   let detailRequest = 0;
   const periods = [...gelecekDonemler(weeks).reverse(), ...[...weeks].reverse().map(w => w.donem)];
@@ -748,36 +775,19 @@ async function renderWeekly(generation) {
     }
     if (request !== detailRequest || generation !== renderId) return;
     detail.replaceChildren(...childValues(weekDetailSections(data)));
+    // Haftalık satır bugünle sınırlı değildir (ileri tarihli kayıt dönemi uzatır): ayrıntıdaki özet varsa özet ondan çizilir.
+    if (selected && data.ozet)
+      summaryHost.replaceChildren(...childValues(weekSummary({ ...selected, ...data.ozet }, data.durum === 'BuHafta')));
   };
   const income = canEditCash() && act('Dönem geliri gir', () => incomeDialog(selected.donem.start), 'primary');
   const draw = () => {
     if (income) income.disabled = !selected;
     details.replaceChildren(
       ...childValues(
-        selected
-          ? [
-              h(
-                'div',
-                { class: 'summary-strip' },
-                summary('Genel kasa devri', money(selected.kasaDevir)),
-                summary('Dönem gelen', money(selected.toplamGelen)),
-                summary('Dönem giden', money(selected.toplamGiden))
-              ),
-              pendingNotice(selected.dagilimBekleyenTutar),
-              table(
-                ['Kanal', 'Gelen', 'Diğer gider', 'Dönem sonucu', 'Kanal devri'],
-                selected.kanallar.map(k => [k.kanal, moneyNode(k.gelen), moneyNode(k.giden), moneyNode(k.sonuc), moneyNode(k.devir)]),
-                'Dönemin kanal sonuçları'
-              ),
-              h(
-                'p',
-                { class: 'plan-note' },
-                `Genel kasa dönem sonucu: ${money(selected.kasaSonucu)}. Yeni kart takibinde kaydedilen ödemeler kasadan düşer; eski kartlarda geçiş öncesi erteleme kuralı sürer. Kredi taksitleri kendi tarihinde otomatik işlenir.`
-              ),
-            ]
-          : [help('Bu hafta henüz başlamadı; haftalık rapor satırı yok. Vadesi düşen ödemeler aşağıdadır.')]
+        selected ? [summaryHost] : [help('Bu hafta henüz başlamadı; haftalık rapor satırı yok. Vadesi düşen ödemeler aşağıdadır.')]
       )
     );
+    summaryHost.replaceChildren(...childValues(selected ? weekSummary(selected) : []));
     loadDetail();
   };
   // Sunucunun veri sağlığı uyarısı (ör. rapor ufkunun ötesinde tarihli kayıt) yalnız son dönemde gelir ama raporun tamamı için

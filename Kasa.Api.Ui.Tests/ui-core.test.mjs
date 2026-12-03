@@ -9316,3 +9316,33 @@ test('web haftalık: izleyici aynı ayrıntıyı görür ve hiçbir yazma düğm
   assert.ok(salt.requests.includes(haftaYolu(ui.today())));
   assert.ok(bolum(salt.nodes, 'Ödenenler'));
 });
+
+test('web haftalık: bu haftanın özeti ayrıntıdaki bugüne kadarki özetten çizilir ve not görünür; geçmiş haftada not yoktur', async () => {
+  // Haftalık satır ileri tarihli gideri de sayar (giden 550); ayrıntının özeti yalnız bugüne kadarki hareketleri (giden 300).
+  const ozet = {
+    kanallar: [{ kanal: 'MEZAT', gelen: 0, giden: 300, sonuc: -300, devir: 8700, krediGirisi: 0 }],
+    toplamGelen: 0,
+    toplamGiden: 300,
+    kasaSonucu: -300,
+    kasaDevir: 9700,
+  };
+  const { nodes } = await gelecekHaftaAcilis({}, haftaAyrintisi({ ozet }));
+  const metin = nodes.get('#view').textContent;
+  assert.match(metin, /Dönem giden₺300,00/);
+  assert.doesNotMatch(metin, /Dönem giden₺550,00/);
+  assert.match(metin, /Genel kasa dönem sonucu: -₺300,00/);
+  assert.match(metin, /Genel kasa devri.*9\.700,00/);
+  const kanal = nodes.get('#view').find(n => n.attributes['aria-label'] === 'Dönemin kanal sonuçları');
+  assert.match(kanal.textContent, /MEZAT.*8\.700,00/);
+  assert.equal((metin.match(/Bugüne kadar girilmiş gelir ve giderle\./g) || []).length, 2, 'özetin altında ve tahminde');
+  temizMetin(metin);
+  // Ayrıntı alınamazsa haftalık satır olduğu gibi kalır.
+  const { nodes: hata } = await gelecekHaftaAcilis({ [haftaYolu(ui.today())]: new Error('Sunucuya ulaşılamadı.') });
+  assert.match(hata.get('#view').textContent, /Dönem giden₺550,00/);
+  assert.doesNotMatch(hata.get('#view').textContent, /Bugüne kadar girilmiş/);
+  // Geçmiş hafta: özet ayrıntıdan, not yok.
+  const gecmis = haftaAyrintisi({ durum: 'Gecmis', ozet, tahmin: null, odenecekler: [] });
+  const { nodes: g } = await gelecekHaftaAcilis({}, gecmis);
+  assert.match(g.get('#view').textContent, /Dönem giden₺300,00/);
+  assert.doesNotMatch(g.get('#view').textContent, /Bugüne kadar girilmiş/);
+});

@@ -1311,3 +1311,38 @@ test('mobil haftanın ayrıntısında izleyici için yazma eylemi yoktur', async
     []
   );
 });
+
+test('mobil dönem özeti ayrıntıdaki bugüne kadarki özetten çizilir ve not görünür; geçmiş haftada not yoktur', async () => {
+  const ozet = {
+    kanallar: [{ kanal: 'MEZAT', gelen: 0, giden: 300, sonuc: -300, devir: 8700 }],
+    toplamGelen: 0,
+    toplamGiden: 300,
+    kasaSonucu: -300,
+    kasaDevir: 9700,
+  };
+  const yol = '/api/rapor/hafta?tarih=2026-12-01';
+  // Haftalık satır giden 550 der (ileri tarihli gider dahil); ayrıntının özeti 300.
+  const { donem } = await haftaEkranlari(haftaApi({ [yol]: haftaYanit({ ozet }) }));
+  const kok = await donem({ bas: '2026-12-01' }, () => true);
+  assert.match(kok.textContent, /Toplam giden550 ₺/, 'yüklenene kadar haftalık satır');
+  await bekle();
+  const metin = kok.textContent;
+  assert.match(metin, /Toplam giden300 ₺/);
+  assert.doesNotMatch(metin, /Toplam giden550/);
+  assert.match(metin, /Kasa devri9700 ₺/);
+  assert.match(metin, /Giden300 ₺.*Kanal devri8700 ₺/);
+  assert.equal((metin.match(/Bugüne kadar girilmiş gelir ve giderle\./g) || []).length, 2);
+  temizmi(metin);
+  // Ayrıntı alınamazsa satır olduğu gibi kalır, not yok.
+  const { donem: d2 } = await haftaEkranlari(haftaApi({ [yol]: new Error('kesildi') }));
+  const k2 = await d2({ bas: '2026-12-01' }, () => true);
+  await bekle();
+  assert.match(k2.textContent, /Toplam giden550 ₺/);
+  assert.doesNotMatch(k2.textContent, /Bugüne kadar girilmiş/);
+  // Geçmiş hafta: özet ayrıntıdan, not yok.
+  const { donem: d3 } = await haftaEkranlari(haftaApi({ [yol]: haftaYanit({ durum: 'Gecmis', ozet, tahmin: null, odenecekler: [] }) }));
+  const k3 = await d3({ bas: '2026-12-01' }, () => true);
+  await bekle();
+  assert.match(k3.textContent, /Toplam giden300 ₺/);
+  assert.doesNotMatch(k3.textContent, /Bugüne kadar girilmiş/);
+});

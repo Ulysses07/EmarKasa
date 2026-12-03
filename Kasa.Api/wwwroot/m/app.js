@@ -862,7 +862,7 @@ function haftaBolumleri(a) {
   ];
 }
 // kutu: ayrıntının yazılacağı yer. baslik: dönem ekranı listedeki bir haftaya ait değilse (gelecek hafta) başlığı ayrıntı yazar.
-async function haftaAyrintisiYukle(kutu, tarih, guncelMi, baslik = false) {
+async function haftaAyrintisiYukle(kutu, tarih, guncelMi, baslik = false, ozetGuncelle = null) {
   let a;
   try {
     a = await api(`/api/rapor/hafta?tarih=${tarih}`);
@@ -887,20 +887,12 @@ async function haftaAyrintisiYukle(kutu, tarih, guncelMi, baslik = false) {
       h('button', { type: 'button', class: 'dugme', onclick: () => git('donem', { bas: sonraki }) }, 'Sonraki hafta'),
   ];
   kutu.replaceChildren(...icerik.flat(Infinity).filter(x => x != null && x !== false));
+  ozetGuncelle?.(a);
 }
 
-EKRANLAR.donem = async (ekran, guncelMi = () => true) => {
-  const liste = durum.donemOnbellek.length ? durum.donemOnbellek : await haftalar();
-  // Raporda satırı olmayan (gelecek) hafta istenmişse bugünün haftasına düşülmez: ayrıntı yalnız sunucudan gelir.
-  const w = liste.find(x => x.donem.start === ekran.bas) || (ekran.bas ? null : acikDonem(liste));
-  if (!w && ekran.bas) {
-    const ayrinti = h('div', { class: 'ekran' });
-    haftaAyrintisiYukle(ayrinti, ekran.bas, guncelMi, true);
-    return ayrinti;
-  }
-  if (!w) return h('div', { class: 'ekran' }, h('div', { class: 'bos' }, 'Dönem bulunamadı.'));
-  const ayrintiKutusu = h('div', { class: 'ayrinti-kutusu' });
-  haftaAyrintisiYukle(ayrintiKutusu, w.donem.start, guncelMi);
+// Dönem özeti (kasa sonucu, devir, toplamlar, kanal kutuları). Ayrıntı yüklenince sunucunun bugüne kadar sınırlı özetiyle yeniden çizilir;
+// bugünün haftasında "bugüne kadar" notu eşlik eder.
+function haftaOzetBolumu(w, buguneKadar = false) {
   const { disiGider, genelGelir } = haftaSatirlari(w);
   const satirlar = [
     ['Toplam gelen', tl(w.toplamGelen)],
@@ -909,23 +901,7 @@ EKRANLAR.donem = async (ekran, guncelMi = () => true) => {
   ];
   if (genelGelir) satirlar.push(['Yalnız genel kasa geliri', tl(genelGelir)]);
   if (w.dagilimBekleyenTutar > 0) satirlar.push(['Dağılım bekleyen', tl(w.dagilimBekleyenTutar)]);
-  return h(
-    'div',
-    { class: 'ekran' },
-    h(
-      'div',
-      { style: { display: 'flex', flexDirection: 'column', gap: '2px', padding: '0 2px' } },
-      h('div', { style: { fontSize: '22px', fontWeight: 700 } }, donemAdi(w.donem)),
-      h(
-        'div',
-        { class: 'alt-yazi', style: { fontSize: '13px' } },
-        bolunmusMu(w.donem)
-          ? 'Ay sonunda bölünmüş dönem'
-          : w === acikDonem(liste) && w.donem.end === isoGun()
-            ? 'Devam eden dönem · bugüne kadar'
-            : 'Pazartesi–pazar dönemi'
-      )
-    ),
+  return [
     h(
       'div',
       { class: 'ikili' },
@@ -964,6 +940,52 @@ EKRANLAR.donem = async (ekran, guncelMi = () => true) => {
         ].map(([a, b]) => h('div', { class: 'kv' }, h('span', {}, a), h('span', {}, b)))
       )
     ),
+    buguneKadar && h('div', { class: 'aciklama' }, HAFTA_BU_HAFTA_NOTU),
+  ];
+}
+EKRANLAR.donem = async (ekran, guncelMi = () => true) => {
+  const liste = durum.donemOnbellek.length ? durum.donemOnbellek : await haftalar();
+  // Raporda satırı olmayan (gelecek) hafta istenmişse bugünün haftasına düşülmez: ayrıntı yalnız sunucudan gelir.
+  const w = liste.find(x => x.donem.start === ekran.bas) || (ekran.bas ? null : acikDonem(liste));
+  if (!w && ekran.bas) {
+    const ayrinti = h('div', { class: 'ekran' });
+    haftaAyrintisiYukle(ayrinti, ekran.bas, guncelMi, true);
+    return ayrinti;
+  }
+  if (!w) return h('div', { class: 'ekran' }, h('div', { class: 'bos' }, 'Dönem bulunamadı.'));
+  const ayrintiKutusu = h('div', { class: 'ayrinti-kutusu' });
+  haftaAyrintisiYukle(ayrintiKutusu, w.donem.start, guncelMi, false, a => {
+    if (a.ozet)
+      ozetKutusu.replaceChildren(
+        ...haftaOzetBolumu({ ...w, ...a.ozet }, a.durum === 'BuHafta')
+          .flat(Infinity)
+          .filter(x => x != null && x !== false)
+      );
+  });
+  const ozetKutusu = h('div', { class: 'ayrinti-kutusu' });
+  ozetKutusu.replaceChildren(
+    ...haftaOzetBolumu(w)
+      .flat(Infinity)
+      .filter(x => x != null && x !== false)
+  );
+  return h(
+    'div',
+    { class: 'ekran' },
+    h(
+      'div',
+      { style: { display: 'flex', flexDirection: 'column', gap: '2px', padding: '0 2px' } },
+      h('div', { style: { fontSize: '22px', fontWeight: 700 } }, donemAdi(w.donem)),
+      h(
+        'div',
+        { class: 'alt-yazi', style: { fontSize: '13px' } },
+        bolunmusMu(w.donem)
+          ? 'Ay sonunda bölünmüş dönem'
+          : w === acikDonem(liste) && w.donem.end === isoGun()
+            ? 'Devam eden dönem · bugüne kadar'
+            : 'Pazartesi–pazar dönemi'
+      )
+    ),
+    ozetKutusu,
     ayrintiKutusu,
     h(
       'button',
