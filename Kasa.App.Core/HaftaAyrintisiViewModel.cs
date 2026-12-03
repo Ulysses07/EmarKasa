@@ -50,8 +50,9 @@ public partial class HaftaAyrintisiViewModel : RaporViewModel
     public ObservableCollection<HaftaKalemSatiri> Odenenler { get; } = new();
     public ObservableCollection<HaftaKalemSatiri> Odenecekler { get; } = new();
     public ObservableCollection<HaftaTahminSatiri> TahminSatirlari { get; } = new();
-    /// <summary>Tahmin gelir tahmini içermez; ekranda tahminin yanında gösterilir.</summary>
-    public string TahminNotu => "Girilmiş gelirle.";
+    /// <summary>Bu haftanın özetinin ve tahminin notu (spec sabit iletisi).</summary>
+    public const string BuHaftaNotu = "Bugüne kadar girilmiş gelir ve giderle.";
+    public string TahminNotu => BuHaftaNotu;
 
     protected override void SonVeriyiSifirla()
     {
@@ -90,7 +91,7 @@ public partial class HaftaAyrintisiViewModel : RaporViewModel
         Baslik = HaftaBasligi(d.Baslangic, d.Bitis);
         Durum = d.Durum;
         Uyari = string.IsNullOrWhiteSpace(d.Uyari) ? null : d.Uyari;
-        BuguneKadarNotu = d.Durum == HaftaDurumlari.BuHafta ? "Bugüne kadar olan hareketler." : null;
+        BuguneKadarNotu = d.Durum == HaftaDurumlari.BuHafta ? BuHaftaNotu : null;
         KanalAdlari.Clear();
         foreach (var k in kanallar)
             KanalAdlari.Add(k);

@@ -87,10 +87,10 @@ public class HaftaAyrintisiTests
         api.HaftaAyrintisi = buHafta;
         await vm.YukleAsync(Bugun);
         Assert.True(vm.OdenecekBolumuVar);
-        Assert.False(string.IsNullOrWhiteSpace(vm.BuguneKadarNotu));
+        Assert.Equal("Bugüne kadar girilmiş gelir ve giderle.", vm.BuguneKadarNotu);
         Assert.Equal(["MEZAT", "PERAKENDE", "Kanal dışı", "Genel kasa"], vm.TahminSatirlari.Select(t => t.Ad));
         Assert.Equal(new[] { 900m, -120m, 300m, 1_080m }, vm.TahminSatirlari.Select(t => t.Tutar));
-        Assert.Equal("Girilmiş gelirle.", vm.TahminNotu);
+        Assert.Equal("Bugüne kadar girilmiş gelir ve giderle.", vm.TahminNotu);
 
         // Gelecek haftada özet yok; ödenecekler bölümü görünür.
         api.HaftaAyrintisi = Hafta(new DateOnly(2026, 12, 7), new DateOnly(2026, 12, 13), HaftaDurumlari.Gelecek);
