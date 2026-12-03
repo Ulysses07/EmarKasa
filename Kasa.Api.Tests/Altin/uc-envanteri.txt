@@ -1,4 +1,4 @@
-uç sayısı: 161
+uç sayısı: 162
 
 #1 Microsoft.AspNetCore.Routing.RouteEndpoint /health order=0
   görünen ad: HTTP: GET /health
@@ -2651,7 +2651,23 @@ uç sayısı: 161
     - Microsoft.AspNetCore.Http.Metadata.DisableCookieRedirectMetadata
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/rapor/haftalik
 
-#158 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/aylik order=0
+#158 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/hafta order=0
+  görünen ad: HTTP: GET /api/rapor/hafta
+  yöntem: GET
+  ad: - / rota adı: -
+  yetki: politika=Finans roller=- şemalar=-
+  hız sınırı: -
+  meta veri (8):
+    - System.Reflection.RuntimeMethodInfo: imza Microsoft.AspNetCore.Http.IResult~ (System.DateOnly tarih, Kasa.Api.Data.KasaDbContext db, Kasa.Api.Servisler.HaftaAyrintisiServisi svc, System.Threading.CancellationToken ct)
+    - Microsoft.AspNetCore.Routing.HttpMethodMetadata: yöntemler=GET cors=False
+    - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Finans roller=- şemalar=-
+    - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=tarih tür=System.DateOnly TryParse=True BindAsync=False isteğe bağlı=False
+    - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=db tür=Kasa.Api.Data.KasaDbContext TryParse=False BindAsync=False isteğe bağlı=False
+    - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=svc tür=Kasa.Api.Servisler.HaftaAyrintisiServisi TryParse=False BindAsync=False isteğe bağlı=False
+    - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=ct tür=System.Threading.CancellationToken TryParse=False BindAsync=False isteğe bağlı=False
+    - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/rapor/hafta
+
+#159 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/aylik order=0
   görünen ad: HTTP: GET /api/rapor/aylik
   yöntem: GET
   ad: - / rota adı: -
@@ -2667,7 +2683,7 @@ uç sayısı: 161
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=ct tür=System.Threading.CancellationToken TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/rapor/aylik
 
-#159 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/gider-turleri order=0
+#160 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/gider-turleri order=0
   görünen ad: HTTP: GET /api/rapor/gider-turleri
   yöntem: GET
   ad: - / rota adı: -
@@ -2683,7 +2699,7 @@ uç sayısı: 161
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=ct tür=System.Threading.CancellationToken TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/rapor/gider-turleri
 
-#160 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/panel order=0
+#161 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/panel order=0
   görünen ad: HTTP: GET /api/rapor/panel
   yöntem: GET
   ad: - / rota adı: -
@@ -2699,7 +2715,7 @@ uç sayısı: 161
     - Microsoft.AspNetCore.Http.Metadata.DisableCookieRedirectMetadata
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/rapor/panel
 
-#161 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/ana-sayfa order=0
+#162 Microsoft.AspNetCore.Routing.RouteEndpoint /api/rapor/ana-sayfa order=0
   görünen ad: HTTP: GET /api/rapor/ana-sayfa
   yöntem: GET
   ad: - / rota adı: -

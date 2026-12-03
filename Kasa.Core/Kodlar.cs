@@ -275,6 +275,17 @@ public static class KasaHareketTurleri
     public const string Cek = "Cek";
 }
 
+/// <summary>Haftanın ayrıntısında seçilen dönemin bugüne göre durumu (HaftaAyrintisiDto.Durum; docs/specs/2026-12-03-haftanin-ayrintisi.md).</summary>
+public static class HaftaDurumlari
+{
+    /// <summary>Dönem bugünden önce bitti: özet ve ödenenler.</summary>
+    public const string Gecmis = "Gecmis";
+    /// <summary>Bugünü içeren dönem: özet ve ödenenler bugüne kadar.</summary>
+    public const string BuHafta = "BuHafta";
+    /// <summary>Dönem bugünden sonra başlıyor: özet yok, ödenenler boş.</summary>
+    public const string Gelecek = "Gelecek";
+}
+
 /// <summary>Kart ve kredi takibi olayının türü (TakipOlayDto.Tur; bildirimin türü ve anahtarı).</summary>
 public static class TakipOlayTurleri
 {

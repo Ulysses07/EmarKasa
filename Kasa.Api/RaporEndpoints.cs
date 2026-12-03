@@ -14,6 +14,10 @@ public static class RaporEndpoints
         // bırakırsa (RequestAborted) hesap sorgular ve döngüler arasında kesilir, anlık görüntü hemen bırakılır.
         api.MapGet("/donemler", (HesapServisi svc, CancellationToken ct) => svc.Donemler(ct));
         api.MapGet("/rapor/haftalik", (HesapServisi svc, CancellationToken ct) => svc.Haftalik(ct));
+        // Haftanın ayrıntısı: verilen günü içeren dönemin özeti ve ödenenleri (en çok 8 hafta ileri, en erken takip başlangıcı; 400
+        // errors["tarih"]). Doğrulama ve hesap aynı salt okunur anlık görüntüde.
+        api.MapGet("/rapor/hafta", (DateOnly tarih, KasaDbContext db, HaftaAyrintisiServisi svc, CancellationToken ct) =>
+            AlisEndpoints.Oku(db, () => svc.Dogrula(tarih) ?? Results.Ok(svc.Hafta(tarih, ct))));
         // Kilitli ayın raporu kilitlendiği andaki görüntüden döner ("dondurulmus": true); açık ay canlı hesaplanır.
         api.MapGet("/rapor/aylik", (int yil, int ay, HesapServisi svc, CancellationToken ct) =>
             GirdiDogrulama.RaporAyi(yil, ay) ?? Results.Ok(svc.AylikYanit(yil, ay, ct)));
