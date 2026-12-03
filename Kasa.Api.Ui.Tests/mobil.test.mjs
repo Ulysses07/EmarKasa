@@ -1346,3 +1346,41 @@ test('mobil dönem özeti ayrıntıdaki bugüne kadarki özetten çizilir ve not
   assert.match(k3.textContent, /Toplam giden300 ₺/);
   assert.doesNotMatch(k3.textContent, /Bugüne kadar girilmiş/);
 });
+
+test('mobil raporda satırı olan gelecek haftada ayrıntı yüklenince satır rakamları özet olarak kalmaz', async () => {
+  const liste = [
+    ...haftaListe(),
+    {
+      donem: { start: '2026-12-07', end: '2026-12-13' },
+      kanallar: [{ kanal: 'MEZAT', gelen: 0, giden: 900, sonuc: -900, devir: 7400 }],
+      toplamGelen: 0,
+      toplamGiden: 900,
+      kasaSonucu: -900,
+      kasaDevir: 8550,
+      dagilimBekleyenTutar: 0,
+    },
+  ];
+  const yol = '/api/rapor/hafta?tarih=2026-12-07';
+  const gelecek = haftaYanit({
+    baslangic: '2026-12-07',
+    bitis: '2026-12-13',
+    durum: 'Gelecek',
+    ozet: null,
+    odenenler: [],
+    odenecekler: [
+      haftaKalem({ tarih: '2026-12-10', aciklama: 'Aralık kirası', kaynak: 'AylikGider', giderTuru: 'KiraAidat', toplam: 900 }),
+    ],
+    tahmin: null,
+  });
+  const { donem } = await haftaEkranlari(haftaApi({ '/api/rapor/haftalik': liste, [yol]: gelecek }));
+  const kok = await donem({ bas: '2026-12-07' }, () => true);
+  assert.match(kok.textContent, /Toplam giden900 ₺/, 'yüklenene kadar haftalık satır');
+  await bekle();
+  assert.doesNotMatch(kok.textContent, /Toplam giden|Kasa sonucu|Kasa devri/);
+  assert.match(kok.textContent, /Bu hafta ödeme yok\./);
+  temizmi(kok.textContent);
+  const { donem: d2 } = await haftaEkranlari(haftaApi({ '/api/rapor/haftalik': liste, [yol]: new Error('kesildi') }));
+  const k2 = await d2({ bas: '2026-12-07' }, () => true);
+  await bekle();
+  assert.match(k2.textContent, /Toplam giden900 ₺/);
+});

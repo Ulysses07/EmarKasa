@@ -955,7 +955,8 @@ EKRANLAR.donem = async (ekran, guncelMi = () => true) => {
   if (!w) return h('div', { class: 'ekran' }, h('div', { class: 'bos' }, 'Dönem bulunamadı.'));
   const ayrintiKutusu = h('div', { class: 'ayrinti-kutusu' });
   haftaAyrintisiYukle(ayrintiKutusu, w.donem.start, guncelMi, false, a => {
-    if (a.ozet)
+    if (a.durum === 'Gelecek') ozetKutusu.replaceChildren();
+    else if (a.ozet)
       ozetKutusu.replaceChildren(
         ...haftaOzetBolumu({ ...w, ...a.ozet }, a.durum === 'BuHafta')
           .flat(Infinity)

@@ -733,6 +733,7 @@ function weekSummary(row, untilToday = false) {
     untilToday && help(HAFTA_BU_HAFTA_NOTU),
   ];
 }
+const FUTURE_WEEK_TEXT = 'Bu hafta henüz başlamadı; haftalık rapor satırı yok. Vadesi düşen ödemeler aşağıdadır.';
 async function renderWeekly(generation) {
   page('Haftalık kasa', 'Dönem gelirleri, giderleri ve devirler');
   const weeks = await api('/api/rapor/haftalik');
@@ -776,17 +777,15 @@ async function renderWeekly(generation) {
     if (request !== detailRequest || generation !== renderId) return;
     detail.replaceChildren(...childValues(weekDetailSections(data)));
     // Haftalık satır bugünle sınırlı değildir (ileri tarihli kayıt dönemi uzatır): ayrıntıdaki özet varsa özet ondan çizilir.
-    if (selected && data.ozet)
+    // Gelecek haftada özet yoktur (ozet null); raporda ileri tarihli kayıtla uzamış satırı varsa o rakamlar da gösterilmez.
+    if (selected && data.durum === 'Gelecek') summaryHost.replaceChildren(help(FUTURE_WEEK_TEXT));
+    else if (selected && data.ozet)
       summaryHost.replaceChildren(...childValues(weekSummary({ ...selected, ...data.ozet }, data.durum === 'BuHafta')));
   };
   const income = canEditCash() && act('Dönem geliri gir', () => incomeDialog(selected.donem.start), 'primary');
   const draw = () => {
     if (income) income.disabled = !selected;
-    details.replaceChildren(
-      ...childValues(
-        selected ? [summaryHost] : [help('Bu hafta henüz başlamadı; haftalık rapor satırı yok. Vadesi düşen ödemeler aşağıdadır.')]
-      )
-    );
+    details.replaceChildren(...childValues(selected ? [summaryHost] : [help(FUTURE_WEEK_TEXT)]));
     summaryHost.replaceChildren(...childValues(selected ? weekSummary(selected) : []));
     loadDetail();
   };

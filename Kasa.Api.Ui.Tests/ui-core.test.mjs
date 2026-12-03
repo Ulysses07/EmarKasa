@@ -9346,3 +9346,39 @@ test('web haftalık: bu haftanın özeti ayrıntıdaki bugüne kadarki özetten 
   assert.match(g.get('#view').textContent, /Dönem giden₺300,00/);
   assert.doesNotMatch(g.get('#view').textContent, /Bugüne kadar girilmiş/);
 });
+
+test('web haftalık: raporda satırı olan gelecek haftada ayrıntı yüklenince satır rakamları özet olarak kalmaz', async () => {
+  const gelecek = ui.gelecekDonemler(haftaRaporu(), ui.today())[0];
+  const rapor = [
+    ...haftaRaporu(),
+    {
+      donem: { start: gelecek.start, end: gelecek.end, yil: 2026, ay: 12 },
+      kanallar: [{ kanal: 'MEZAT', gelen: 0, giden: 900, sonuc: -900, devir: 7400, krediGirisi: 0 }],
+      toplamGelen: 0,
+      toplamGiden: 900,
+      kasaSonucu: -900,
+      kasaDevir: 8550,
+      dagilimBekleyenTutar: 0,
+    },
+  ];
+  const { nodes, responses } = await gelecekHaftaAcilis({
+    '/api/rapor/haftalik': rapor,
+    [haftaYolu(gelecek.start)]: gelecekYanit(gelecek.start),
+  });
+  await secimYap(nodes, gelecek.start);
+  const metin = nodes.get('#view').textContent;
+  assert.doesNotMatch(metin, /Dönem giden/);
+  assert.doesNotMatch(metin, /900,00/);
+  assert.equal(
+    nodes.get('#view').find(n => n.attributes['aria-label'] === 'Dönemin kanal sonuçları'),
+    null
+  );
+  assert.match(metin, /Bu hafta henüz başlamadı/);
+  assert.match(metin, /Bu hafta ödeme yok\./);
+  temizMetin(metin);
+  // Ayrıntı alınamazsa haftalık satır olduğu gibi kalır.
+  responses[haftaYolu(gelecek.start)] = new Error('Sunucuya ulaşılamadı.');
+  await secimYap(nodes, ui.today());
+  await secimYap(nodes, gelecek.start);
+  assert.match(nodes.get('#view').textContent, /Dönem giden₺900,00/);
+});
