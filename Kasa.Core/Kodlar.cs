@@ -286,6 +286,23 @@ public static class HaftaDurumlari
     public const string Gelecek = "Gelecek";
 }
 
+/// <summary>Haftanın ayrıntısında ödenecek kalemin kaynağı (HaftaKalemiDto.Kaynak, yalnız ödenecekte; docs/specs/2026-12-03-haftanin-ayrintisi.md
+/// "Ödenecekler"). Ödenince aynı kalem ödenenlerde döküm türüyle (<see cref="KasaHareketTurleri"/>) görünür: aynı anlamdaki kaynak o değeri
+/// kullanır; yalnız ileri tarihli kayıtlı gider ayrı değerdir (ödenince türü kaydın kendisinden gelir: gider, sabit gider ya da aylık gider).</summary>
+public static class HaftaOdenecekTurleri
+{
+    /// <summary>Verilen çek ya da senedin ödenmemiş kalanı (vadesinde).</summary>
+    public const string Cek = KasaHareketTurleri.Cek;
+    /// <summary>Takipli kredi kartı ekstresinin kalanı (son ödeme gününde); ödenince kart ödemesidir.</summary>
+    public const string KartEkstresi = KasaHareketTurleri.KartOdemesi;
+    /// <summary>Takipli kredinin bekleyen taksidi: tarihinde kendiliğinden işlenir.</summary>
+    public const string KrediTaksidi = KasaHareketTurleri.KrediTaksidi;
+    /// <summary>Aylık giderin ödenmemiş (planlanmış) satırı.</summary>
+    public const string AylikGider = KasaHareketTurleri.AylikGider;
+    /// <summary>Bugünden sonraya tarihli kayıtlı gider: kasadan tarihinde çıkar.</summary>
+    public const string IleriTarihliGider = "IleriTarihliGider";
+}
+
 /// <summary>Kart ve kredi takibi olayının türü (TakipOlayDto.Tur; bildirimin türü ve anahtarı).</summary>
 public static class TakipOlayTurleri
 {

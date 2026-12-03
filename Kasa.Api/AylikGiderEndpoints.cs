@@ -47,10 +47,7 @@ public static class AylikGiderEndpoints
             if (GirdiDogrulama.RaporAyi(yil, ay) is { } hata)
                 return hata;
             var month = Month(yil, ay);
-            var revisions = Revisions(db, month);
-            var payments = db.AylikGiderOdemeler.AsNoTracking().Where(p => p.Ay == month && !p.Iptal).ToDictionary(p => p.SablonId);
-            var rows = revisions.Where(r => r.Aktif || payments.ContainsKey(r.SablonId))
-                .Select(r => payments.TryGetValue(r.SablonId, out var paid) ? Paid(db, paid) : Row(db, r, month)).OrderBy(r => r.PlanlananTarih).ThenBy(r => r.Ad).ToList();
+            var rows = AySatirlari(db, yil, ay);
             // İptal edilen ödemeler plan satırından ayrı listelenir (gerekçe ve iptal anıyla); toplamlara girmez.
             var cancelled = db.AylikGiderOdemeler.AsNoTracking().Where(p => p.Ay == month && p.Iptal).OrderBy(p => p.Tarih).ThenBy(p => p.Id).ToList();
             var cancelTimes = DenetimOkuma.IptalAnlari<AylikGiderOdemeEntity>(db, cancelled.Select(p => p.Id).ToList());
@@ -268,6 +265,17 @@ public static class AylikGiderEndpoints
 
         private static bool Gecerli(DateTimeOffset zaman, DateTimeOffset simdi) => simdi >= zaman && simdi - zaman <= Sure;
         private static string Anahtar(BenzerKayitDto k) => $"{k.Kaynak}#{k.Id}";
+    }
+    /// <summary>Ayın şablon başına satırları (<c>GET /api/aylik-giderler</c> yanıtının Kayitlar'ı): ayda geçerli sürümden aktif şablonun planı
+    /// ya da ödenmiş (iptal edilmemiş) satırı, pasif şablonun yalnız ödenmiş satırı; planlanan tarih ve ada göre sıralı. Haftanın ayrıntısının
+    /// ödenecek aylık giderleri de buradan okunur (<see cref="Servisler.HaftaAyrintisiServisi"/>).</summary>
+    internal static IReadOnlyList<AylikGiderSatirDto> AySatirlari(KasaDbContext db, int yil, int ay)
+    {
+        var month = Month(yil, ay);
+        var revisions = Revisions(db, month);
+        var payments = db.AylikGiderOdemeler.AsNoTracking().Where(p => p.Ay == month && !p.Iptal).ToDictionary(p => p.SablonId);
+        return revisions.Where(r => r.Aktif || payments.ContainsKey(r.SablonId))
+            .Select(r => payments.TryGetValue(r.SablonId, out var paid) ? Paid(db, paid) : Row(db, r, month)).OrderBy(r => r.PlanlananTarih).ThenBy(r => r.Ad).ToList();
     }
     private static List<AylikGiderRevizyonEntity> Revisions(KasaDbContext db, DateOnly month) => db.AylikGiderRevizyonlar.AsNoTracking().Where(r => r.GecerliAy <= month).ToList()
         .GroupBy(r => r.SablonId).Select(g => g.OrderByDescending(r => r.GecerliAy).ThenByDescending(r => r.Surum).First()).ToList();

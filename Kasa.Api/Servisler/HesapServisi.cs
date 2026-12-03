@@ -812,6 +812,15 @@ public class HesapServisi
         return (DokumKur(y, bugun), HesapMotoru.HaftalikHesapla(y.KasaAcilis, y.Kanallar, y.Islemler, y.Gelenler, y.Donemler));
     }
 
+    /// <summary>Haftanın ayrıntısının ileri tarihli giderleri için: <see cref="Haftalik"/> ile aynı tam (bugünle sınırlanmamış) yükün dökümü.
+    /// Dönemler en geç kayda (en çok <see cref="IleriUfuk"/>'a) uzanır; bugünden sonraki satırlar henüz kasadan çıkmamış kayıtlardır.</summary>
+    internal KasaDokumu TamDokum(TakipHesapBaglami takip)
+    {
+        var y = Yukle(takip);
+        takip.Iptal.ThrowIfCancellationRequested();
+        return DokumKur(y, takip.Bugun);
+    }
+
     private static KasaDokumu DokumKur(Yuk y, DateOnly bugun) =>
         new(bugun, y.KasaAcilis, y.Kanallar, y.KanalIdleri, HesapMotoru.KasaHareketleri(y.Kanallar, y.Islemler, y.Gelenler, y.Donemler));
 }

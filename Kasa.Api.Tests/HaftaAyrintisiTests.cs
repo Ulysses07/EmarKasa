@@ -15,38 +15,38 @@ namespace Kasa.Api.Tests;
 /// </summary>
 public class HaftaAyrintisiTests
 {
-    private static readonly DateOnly Bugun = new(2026, 11, 18);
-    private static readonly DateOnly Baslangic = new(2026, 10, 7);
-    private const string Mezat = "MEZAT", Perakende = "PERAKENDE", Toptan = "TOPTAN";
-    private static readonly string[] Kanallar = [Mezat, Perakende, Toptan];
-    private static DateOnly Kasim(int gun) => new(2026, 11, gun);
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private static string Gun(DateOnly tarih) => tarih.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    internal static readonly DateOnly Bugun = new(2026, 11, 18);
+    internal static readonly DateOnly Baslangic = new(2026, 10, 7);
+    internal const string Mezat = "MEZAT", Perakende = "PERAKENDE", Toptan = "TOPTAN";
+    internal static readonly string[] Kanallar = [Mezat, Perakende, Toptan];
+    internal static DateOnly Kasim(int gun) => new(2026, 11, gun);
+    internal static CancellationToken Ct => TestContext.Current.CancellationToken;
+    internal static string Gun(DateOnly tarih) => tarih.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    private static async Task<HttpClient> Editor(KasaWebFactory f)
+    internal static async Task<HttpClient> Editor(KasaWebFactory f)
     {
         var c = await f.EditorClientAsync();
         (await c.PutAsJsonAsync("/api/ayarlar", new { takipBaslangic = Baslangic, kasaAcilisDevri = 50_000m }, Ct)).EnsureSuccessStatusCode();
         return c;
     }
 
-    private static async Task<HaftaAyrintisiDto> Hafta(HttpClient c, DateOnly tarih)
+    internal static async Task<HaftaAyrintisiDto> Hafta(HttpClient c, DateOnly tarih)
     {
         var r = await c.GetAsync("/api/rapor/hafta?tarih=" + Gun(tarih), Ct);
         Assert.True(r.IsSuccessStatusCode, $"{Gun(tarih)}: {(int)r.StatusCode} {await r.Content.ReadAsStringAsync(Ct)}");
         return (await r.Content.ReadFromJsonAsync<HaftaAyrintisiDto>(Ct))!;
     }
 
-    private static async Task<List<HaftalikOzet>> Haftalik(HttpClient c) =>
+    internal static async Task<List<HaftalikOzet>> Haftalik(HttpClient c) =>
         (await c.GetFromJsonAsync<List<HaftalikOzet>>("/api/rapor/haftalik", Ct))!;
 
-    private static async Task Gider(HttpClient c, DateOnly tarih, string cari, decimal tutar, string kanal, GiderTipi tip = GiderTipi.Cari, string? giderTuru = null)
+    internal static async Task Gider(HttpClient c, DateOnly tarih, string cari, decimal tutar, string kanal, GiderTipi tip = GiderTipi.Cari, string? giderTuru = null)
     {
         var r = await c.PostAsJsonAsync("/api/islemler", new IslemYazDto(tarih, cari, tutar, kanal, tip, GiderTuru: giderTuru), Ct);
         Assert.True(r.IsSuccessStatusCode, $"POST /api/islemler {(int)r.StatusCode}: {await r.Content.ReadAsStringAsync(Ct)}");
     }
 
-    private static async Task Gelir(HttpClient c, DateOnly donem, string kanal, decimal tutar) =>
+    internal static async Task Gelir(HttpClient c, DateOnly donem, string kanal, decimal tutar) =>
         (await c.PutAsJsonAsync("/api/gelenler", new GelenUpsertDto(donem, kanal, tutar), Ct)).EnsureSuccessStatusCode();
 
     /// <summary>
@@ -85,7 +85,7 @@ public class HaftaAyrintisiTests
         await AltinTohum.Post<CekDto>(c, $"/api/takip/cekler/{cek.Id}/hareketler", new CekHareketYaz(Guid.NewGuid(), cek.Surum, CekHareketTurleri.Odeme, Kasim(8), 2_500m, null, null, null));
     }
 
-    private static decimal[] Tutarlar(HaftaKalemiDto s) => s.Kanallar.Select(k => k.Tutar).ToArray();
+    internal static decimal[] Tutarlar(HaftaKalemiDto s) => s.Kanallar.Select(k => k.Tutar).ToArray();
 
     /// <summary>Ödenenlerin her kanal sütunu dönemin Giden'i, kanal + kanal dışı ToplamGiden; satırlar ve toplamlar kendi içinde tutarlı.</summary>
     private static void SutunlarRaporlaAyni(HaftaAyrintisiDto hafta, HaftalikOzet rapor)
@@ -106,7 +106,8 @@ public class HaftaAyrintisiTests
             Assert.Equal(s.Toplam, s.Kanallar.Sum(k => k.Tutar) + s.KanalDisi);
             Assert.False(s.Gecikmis);
         });
-        // Task 1: ödenecekler ve tahmin henüz yok; toplamların ödenecek kısmı sıfır.
+        // Bu yardımcı yalnız geçmiş haftalar içindir: geçmiş haftada ödenecek ve tahmin yok, toplamların ödenecek kısmı sıfır.
+        Assert.Equal(HaftaDurumlari.Gecmis, hafta.Durum);
         Assert.Empty(hafta.Odenecekler);
         Assert.Null(hafta.Tahmin);
         Assert.Equal(hafta.Kanallar, hafta.Toplamlar.Odenecek.Select(k => k.Kanal));
@@ -275,11 +276,14 @@ public class HaftaAyrintisiTests
         Assert.Equal(Kanallar, hafta.Kanallar);
         Assert.Null(hafta.Ozet);
         Assert.Empty(hafta.Odenenler);
-        Assert.Empty(hafta.Odenecekler);
         Assert.Null(hafta.Tahmin);
         Assert.Equal(Kanallar, hafta.Toplamlar.Odenen.Select(k => k.Kanal));
-        Assert.All(hafta.Toplamlar.Odenen.Concat(hafta.Toplamlar.Odenecek), k => Assert.Equal(0m, k.Tutar));
-        Assert.Equal((0m, 0m), (hafta.Toplamlar.OdenenKanalDisi, hafta.Toplamlar.OdenecekKanalDisi));
+        Assert.All(hafta.Toplamlar.Odenen, k => Assert.Equal(0m, k.Tutar));
+        Assert.Equal(0m, hafta.Toplamlar.OdenenKanalDisi);
+        // Gelecek haftaya tarihli kayıtlı gider kasadan henüz çıkmadı: ödenecektir (HaftaOdeneceklerTests).
+        var gider = Assert.Single(hafta.Odenecekler);
+        Assert.Equal(("Gelecek hafta gideri", HaftaOdenecekTurleri.IleriTarihliGider, 800m), (gider.Aciklama, gider.Kaynak, gider.Toplam));
+        Assert.Equal(new[] { 800m, 0m, 0m }, hafta.Toplamlar.Odenecek.Select(k => k.Tutar));
     }
 
     private static async Task<JsonElement> Hata(HttpClient c, DateOnly tarih)
