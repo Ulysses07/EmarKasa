@@ -1282,6 +1282,10 @@ test('mobil haftalık listesi gelecek haftaları sunar; dokunmak o haftanın dö
   const kok = await haftalik();
   const metin = kok.textContent;
   assert.match(metin, /Gelecek haftalar/);
+  const sira = kok.children.filter(x => typeof x === 'object');
+  const etiketSirasi = sira.findIndex(x => x.props.class === 'etiket');
+  const haftaSirasi = sira.findIndex(x => x.props.class === 'hafta');
+  assert.ok(haftaSirasi >= 0 && etiketSirasi > haftaSirasi, 'Gelecek haftalar geçmiş haftaların altında');
   const dugmeler = [];
   const topla = n => {
     if (n.tag === 'button' && n.props.class === 'satir') dugmeler.push(n);

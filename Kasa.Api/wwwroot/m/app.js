@@ -761,12 +761,13 @@ EKRANLAR.haftalik = async () => {
     return el;
   };
   const kutular = ters.map(kutu);
-  // Bugünden en çok 8 hafta ileri: dokunmak o haftanın dönem ayrıntısını (ödenecekler) açar.
+  // Listenin altında (bugünün haftası ekranın üstünde kalsın). Bugünden en çok 8 hafta ileri: dokunmak o haftanın dönem ayrıntısını (ödenecekler) açar.
   const gelecek = gelecekDonemler(liste, isoGun());
   return h(
     'div',
     { class: 'ekran s10' },
     h('div', { class: 'aciklama' }, 'Haftalar pazartesi başlar; ay sonunda hafta ikiye bölünür.'),
+    kutular,
     gelecek.length > 0 && [
       etiket('Gelecek haftalar'),
       h(
@@ -781,8 +782,7 @@ EKRANLAR.haftalik = async () => {
           )
         )
       ),
-    ],
-    kutular
+    ]
   );
 };
 
