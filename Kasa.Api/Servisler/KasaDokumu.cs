@@ -19,6 +19,8 @@ public sealed class KasaDokumu(DateOnly bugun, decimal kasaAcilis, IReadOnlyList
     /// <summary>Hesabın günü (panelle aynı).</summary>
     public DateOnly Bugun { get; } = bugun;
     public decimal KasaAcilis { get; } = kasaAcilis;
+    /// <summary>Raporun kanalları (aktif ve pasif), raporun sırasıyla.</summary>
+    public IReadOnlyList<Kanal> Kanallar { get; } = kanallar;
     /// <summary>Etki tarihine göre sıralı satırlar.</summary>
     public IReadOnlyList<KasaHareketi> Hareketler { get; } = hareketler;
 

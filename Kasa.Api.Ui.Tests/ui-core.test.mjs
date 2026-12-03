@@ -1425,6 +1425,7 @@ test('read-only runtime allows live cash reads and login/logout but blocks all o
     '/api/auth/me',
     '/api/rapor/panel',
     '/api/rapor/haftalik',
+    '/api/rapor/hafta?tarih=2026-09-23',
     '/api/rapor/aylik?yil=2026&ay=9',
     '/api/rapor/gider-turleri?yil=2026&ay=9',
     '/api/islemler?kanal=A',
@@ -8967,4 +8968,417 @@ test('aylık rapor tür dağılımı alınamazsa kendi hatasını gösterir ve a
     false,
     'İzleyici yalnız okur'
   );
+});
+
+// --- Haftanın ayrıntısı (web): docs/specs/2026-12-03-haftanin-ayrintisi.md ---
+const kodlarCs = () => readFile(new URL('../Kasa.Core/Kodlar.cs', import.meta.url), 'utf8');
+const sabitler = (kod, sinif) => {
+  const bas = kod.indexOf(`public static class ${sinif}`);
+  const son = kod.indexOf('\n}', bas);
+  return [...kod.slice(bas, son).matchAll(/public const string (\w+) = (?:"(\w+)"|[\w.]+);/g)].map(([, ad, deger]) => ({ ad, deger }));
+};
+test('haftanın kaynak adları Kodlar.cs döküm ve ödenecek türleriyle aynı kodlardır', async () => {
+  const kod = await kodlarCs();
+  const dokum = sabitler(kod, 'KasaHareketTurleri').map(x => x.deger);
+  assert.ok(dokum.length >= 12);
+  for (const tur of [...dokum, 'IleriTarihliGider']) assert.ok(Object.hasOwn(ui.HAFTA_KAYNAK_ADLARI, tur), `Kaynak adı yok: ${tur}`);
+  const ileri = sabitler(kod, 'HaftaOdenecekTurleri').map(x => x.ad);
+  assert.deepEqual(ileri, ['Cek', 'KartEkstresi', 'KrediTaksidi', 'AylikGider', 'IleriTarihliGider']);
+  assert.equal(Object.keys(ui.HAFTA_KAYNAK_ADLARI).length, dokum.length + 1);
+  assert.equal(ui.haftaKaynakAdi('KartOdemesi', true), 'Kart ekstresi');
+  assert.equal(ui.haftaKaynakAdi('KartOdemesi', false), 'Kart ödemesi');
+  assert.equal(ui.haftaKaynakAdi('IleriTarihliGider', true), 'İleri tarihli gider');
+  assert.equal(ui.haftaKaynakAdi('Bilinmeyen'), 'Bilinmeyen');
+  assert.equal(ui.haftaKaynakAdi(null), '');
+});
+test('gelecek dönemler bugünden 56 güne kadar, ay sonunda kesilerek ve rapor bittiği yerden sunulur', () => {
+  const dilimler = ui.gelecekDonemler([{ donem: { start: '2026-12-01', end: '2026-12-03' } }], '2026-12-03');
+  assert.deepEqual(
+    dilimler.map(d => `${d.start}/${d.end}`),
+    [
+      '2026-12-07/2026-12-13',
+      '2026-12-14/2026-12-20',
+      '2026-12-21/2026-12-27',
+      '2026-12-28/2026-12-31',
+      '2027-01-01/2027-01-03',
+      '2027-01-04/2027-01-10',
+      '2027-01-11/2027-01-17',
+      '2027-01-18/2027-01-24',
+      '2027-01-25/2027-01-31',
+    ]
+  );
+  assert.equal(dilimler.filter(d => new Date(`${d.start}T00:00:00Z`).getUTCDay() === 1).length, 8, 'sekiz pazartesi haftası');
+  // Bugünün haftasının kalanı gelecek değildir; rapor ileri tarihli kayıtla uzamışsa o dönemler yinelenmez.
+  assert.equal(
+    dilimler.some(d => d.start <= '2026-12-06'),
+    false
+  );
+  const uzamis = ui.gelecekDonemler([{ donem: { start: '2026-12-01', end: '2026-12-13' } }], '2026-12-03');
+  assert.equal(uzamis[0].start, '2026-12-14');
+  assert.deepEqual(ui.gelecekDonemler([], '2026-12-06')[0], { start: '2026-12-07', end: '2026-12-13' });
+  assert.ok(ui.gelecekDonemler([], '2026-12-06').every(d => d.start <= '2027-01-31'));
+  assert.ok(ui.gelecekDonemler([{ donem: { start: '2026-12-01', end: '2206-06-22' } }], '2026-12-03').length === 0);
+});
+test('kanal sütunları yanıtın kanal sırasıyla dizilir, olmayan kanal sıfırdır', () => {
+  assert.deepEqual(
+    ui.haftaKanalSutunlari(
+      ['A', 'B', 'C'],
+      [
+        { kanal: 'C', tutar: 5 },
+        { kanal: 'A', tutar: 2 },
+      ]
+    ),
+    [2, 0, 5]
+  );
+  assert.deepEqual(ui.haftaKanalSutunlari(['A'], null), [0]);
+  assert.deepEqual(ui.haftaKanalSutunlari(null, []), []);
+});
+
+const haftaYolu = tarih => `/api/rapor/hafta?tarih=${tarih}`;
+const haftaKalemi = (extra = {}) => ({
+  tarih: ui.today(),
+  aciklama: 'Kargo ödemesi',
+  kaynak: 'Gider',
+  giderTuru: 'KargoNakliye',
+  otomatik: false,
+  gecikmis: false,
+  not: null,
+  kanallar: [
+    { kanal: 'MEZAT', tutar: 300 },
+    { kanal: 'PERAKENDE', tutar: 0 },
+    { kanal: 'TOPTAN', tutar: 200 },
+  ],
+  kanalDisi: 50,
+  toplam: 550,
+  ...extra,
+});
+const haftaAyrintisi = (extra = {}) => ({
+  baslangic: ui.today(),
+  bitis: ui.today(),
+  durum: 'BuHafta',
+  kanallar: ['MEZAT', 'PERAKENDE', 'TOPTAN'],
+  ozet: { kanallar: [], toplamGelen: 0, toplamGiden: 550, kasaSonucu: -550, kasaDevir: 9450 },
+  odenenler: [haftaKalemi()],
+  odenecekler: [
+    haftaKalemi({
+      tarih: '2026-01-02',
+      aciklama: 'Ahmet Yılmaz çeki',
+      kaynak: 'Cek',
+      giderTuru: null,
+      gecikmis: true,
+      not: 'Ekstre henüz kesilmedi, tutar artabilir.',
+      kanallar: [
+        { kanal: 'MEZAT', tutar: 1000 },
+        { kanal: 'PERAKENDE', tutar: 0 },
+        { kanal: 'TOPTAN', tutar: 0 },
+      ],
+      kanalDisi: 0,
+      toplam: 1000,
+    }),
+    haftaKalemi({ aciklama: 'Banka kartı', kaynak: 'KartOdemesi', giderTuru: null, kanallar: [], kanalDisi: 700, toplam: 700 }),
+  ],
+  toplamlar: {
+    odenen: [
+      { kanal: 'MEZAT', tutar: 300 },
+      { kanal: 'PERAKENDE', tutar: 0 },
+      { kanal: 'TOPTAN', tutar: 200 },
+    ],
+    odenenKanalDisi: 50,
+    odenecek: [
+      { kanal: 'MEZAT', tutar: 1000 },
+      { kanal: 'PERAKENDE', tutar: 0 },
+      { kanal: 'TOPTAN', tutar: 0 },
+    ],
+    odenecekKanalDisi: 700,
+  },
+  tahmin: {
+    kanallar: [
+      { kanal: 'MEZAT', tutar: 8000 },
+      { kanal: 'PERAKENDE', tutar: 100 },
+      { kanal: 'TOPTAN', tutar: 1250 },
+    ],
+    kanalDisi: 700,
+    genelKasa: 7750,
+  },
+  uyari: null,
+  ...extra,
+});
+const haftaRaporu = () => [
+  {
+    donem: { start: ui.today(), end: ui.today(), yil: 2026, ay: 12 },
+    kanallar: [{ kanal: 'MEZAT', gelen: 0, giden: 300, sonuc: -300, devir: 8300, krediGirisi: 0 }],
+    toplamGelen: 0,
+    toplamGiden: 550,
+    kasaSonucu: -550,
+    kasaDevir: 9450,
+    dagilimBekleyenTutar: 0,
+  },
+];
+const gelecekHaftaAcilis = async (extra = {}, ayrinti = haftaAyrintisi(), viewer = false) => {
+  const responses = { '/api/rapor/haftalik': haftaRaporu(), [haftaYolu(ui.today())]: ayrinti, ...extra };
+  const opened = await openApp(viewer, responses);
+  await opened.app.navigate('weekly');
+  await settle();
+  return opened;
+};
+const bolum = (nodes, baslik) =>
+  nodes.get('#view').find(n => n.tag === 'section' && n.find(c => c.tag === 'h2' && c.textContent === baslik));
+const temizMetin = metin => assert.doesNotMatch(metin, /null|undefined|\[object/, 'Dizi ya da boş değer metin olarak yazılmaz');
+
+const secimYap = async (nodes, deger) => {
+  const secici = nodes.get('#view').find(n => n.attributes.name === 'donem');
+  secici.value = deger;
+  secici.listeners.change();
+  await settle();
+  return secici;
+};
+const gelecekYanit = baslangic =>
+  haftaAyrintisi({
+    baslangic,
+    bitis: baslangic,
+    durum: 'Gelecek',
+    ozet: null,
+    odenenler: [],
+    odenecekler: [haftaKalemi({ tarih: baslangic, aciklama: 'Ocak kirası', kaynak: 'AylikGider', giderTuru: 'KiraAidat' })],
+    tahmin: null,
+  });
+const baslikSatiri = tablo => tablo.find(n => n.tag === 'thead').children[0].children.map(th => th.textContent);
+const govdeSatirlari = tablo => tablo.find(n => n.tag === 'tbody').children.map(tr => tr.children.map(td => td.textContent));
+
+test('web haftalık: dönem seçicisi gelecek 8 haftayı da sunar ve bugünün haftasının ayrıntısını okur', async () => {
+  const { nodes, requests } = await gelecekHaftaAcilis();
+  const secici = nodes.get('#view').find(n => n.attributes.name === 'donem');
+  const degerler = secici.children.map(o => o.value);
+  const gelecek = ui.gelecekDonemler(haftaRaporu(), ui.today()).map(d => d.start);
+  assert.ok(gelecek.length >= 8);
+  assert.deepEqual(degerler, [...gelecek].reverse().concat(ui.today()));
+  assert.equal(secici.value, ui.today(), 'açılışta bugünün haftası seçili');
+  assert.ok(requests.includes(haftaYolu(ui.today())));
+});
+
+test('web haftalık: bu haftanın ayrıntısı kanal tablosunun altında Ödenenler, Ödenecekler ve tahmini hafta sonunu gösterir', async () => {
+  const { nodes } = await gelecekHaftaAcilis();
+  const view = nodes.get('#view');
+  const kanalTablosu = view.find(n => n.attributes['aria-label'] === 'Dönemin kanal sonuçları');
+  assert.ok(kanalTablosu, 'kanal tablosu');
+  const odenenler = bolum(nodes, 'Ödenenler').find(n => n.tag === 'table');
+  assert.deepEqual(baslikSatiri(odenenler), ['Tarih', 'Açıklama', 'MEZAT', 'PERAKENDE', 'TOPTAN', 'Kanal dışı', 'Toplam']);
+  const satirlar = govdeSatirlari(odenenler);
+  assert.equal(satirlar.length, 2, 'bir kalem ve toplam satırı');
+  assert.match(satirlar[0][1], /Kargo ödemesi/);
+  assert.match(satirlar[0][1], /Gider · Kargo ve nakliye/);
+  assert.match(satirlar[0][2], /300,00/);
+  assert.equal(satirlar[0][3], '–', 'sıfır kanal payı çizgiyle gösterilir');
+  assert.match(satirlar[0][4], /200,00/);
+  assert.match(satirlar[0][5], /50,00/);
+  assert.match(satirlar[0][6], /550,00/);
+  assert.equal(satirlar[1][1], 'Toplam');
+  assert.match(satirlar[1][2], /300,00/);
+  assert.match(satirlar[1][5], /50,00/);
+  const odenecekler = bolum(nodes, 'Ödenecekler');
+  const odenecekMetin = odenecekler.textContent;
+  assert.match(odenecekMetin, /Ahmet Yılmaz çeki/);
+  assert.match(odenecekMetin, /Gecikmiş/);
+  assert.match(odenecekMetin, /Ekstre henüz kesilmedi, tutar artabilir\./);
+  assert.match(odenecekMetin, /Kart ekstresi/, 'ödenecekte kart ödemesi kaynağı Kart ekstresi');
+  assert.doesNotMatch(bolum(nodes, 'Ödenenler').textContent, /Kart ekstresi/);
+  const ucuncu = govdeSatirlari(odenecekler.find(n => n.tag === 'table'));
+  assert.match(ucuncu.at(-1)[2], /1\.000,00/);
+  assert.match(ucuncu.at(-1)[5], /700,00/);
+  const tahmin = bolum(nodes, 'Tahmini hafta sonu');
+  assert.ok(tahmin, 'bu haftada tahmin bölümü');
+  assert.match(tahmin.textContent, /MEZAT.*8\.000,00/);
+  assert.match(tahmin.textContent, /Kanal dışı.*700,00/);
+  assert.match(tahmin.textContent, /Genel kasa.*7\.750,00/);
+  assert.match(tahmin.textContent, /Bugüne kadar girilmiş gelir ve giderle\./);
+  // Sıra: kanal tablosu, Ödenenler, Ödenecekler, Tahmini hafta sonu.
+  const metin = view.textContent;
+  const yerler = ['Genel kasa dönem sonucu', 'Ödenenler', 'Ödenecekler', 'Tahmini hafta sonu'].map(b => metin.indexOf(b));
+  assert.ok(yerler[0] >= 0 && yerler.slice(1).every((yer, i) => yer > yerler[i]), `bölüm sırası: ${yerler}`);
+  temizMetin(view.textContent);
+});
+
+test('web haftalık: ödenecekler uyarısı yalnız varsa, ödenecekler bölümünün üstünde görünür', async () => {
+  const uyari = 'Ödenecekler eksik olabilir: kart kayıtları okunamadı.';
+  const { nodes } = await gelecekHaftaAcilis({ [haftaYolu(ui.today())]: haftaAyrintisi({ uyari }) });
+  const odenecekler = bolum(nodes, 'Ödenecekler');
+  const uyariKutusu = odenecekler.find(n => n.attributes.role === 'alert');
+  assert.equal(uyariKutusu.textContent, uyari);
+  const metin = odenecekler.textContent;
+  assert.ok(metin.indexOf(uyari) >= 0 && metin.indexOf(uyari) < metin.indexOf('Ahmet Yılmaz çeki'), 'uyarı tablodan önce');
+  for (const bos of [null, '', '  ']) {
+    const { nodes: n2 } = await gelecekHaftaAcilis({ [haftaYolu(ui.today())]: haftaAyrintisi({ uyari: bos }) });
+    assert.equal(
+      bolum(n2, 'Ödenecekler').find(n => n.attributes.role === 'alert'),
+      null
+    );
+    temizMetin(n2.get('#view').textContent);
+  }
+});
+
+test('web haftalık: gelecek haftada ödenenler boş, ödenecekler dolu, özet ve tahmin yok; kanal tablosu yerine yalnız ayrıntı gelir', async () => {
+  const gelecek = ui.gelecekDonemler(haftaRaporu(), ui.today())[0].start;
+  const { nodes: n2, requests } = await gelecekHaftaAcilis({ [haftaYolu(gelecek)]: gelecekYanit(gelecek) });
+  await secimYap(n2, gelecek);
+  assert.ok(requests.includes(haftaYolu(gelecek)));
+  const view = n2.get('#view');
+  assert.match(bolum(n2, 'Ödenenler').textContent, /Bu hafta ödeme yok\./);
+  assert.match(bolum(n2, 'Ödenecekler').textContent, /Ocak kirası/);
+  assert.equal(bolum(n2, 'Tahmini hafta sonu'), null);
+  assert.equal(
+    view.find(n => n.attributes['aria-label'] === 'Dönemin kanal sonuçları'),
+    null
+  );
+  assert.equal(
+    view.find(n => n.attributes.role === 'alert'),
+    null
+  );
+  temizMetin(view.textContent);
+});
+
+test('web haftalık: ödenen ve ödenecek boşsa açıklayıcı metin yazar; geçmiş haftada ödenecekler bölümü yoktur', async () => {
+  const bos = haftaAyrintisi({
+    durum: 'Gecmis',
+    odenenler: [],
+    odenecekler: [],
+    tahmin: null,
+    toplamlar: { odenen: [], odenenKanalDisi: 0, odenecek: [], odenecekKanalDisi: 0 },
+  });
+  const { nodes } = await gelecekHaftaAcilis({ [haftaYolu(ui.today())]: bos });
+  assert.match(bolum(nodes, 'Ödenenler').textContent, /Bu hafta ödeme yok\./);
+  assert.equal(bolum(nodes, 'Ödenecekler'), null);
+  assert.equal(bolum(nodes, 'Tahmini hafta sonu'), null);
+  const bugun = haftaAyrintisi({ odenenler: [], odenecekler: [], tahmin: null, toplamlar: bos.toplamlar });
+  const { nodes: n2 } = await gelecekHaftaAcilis({ [haftaYolu(ui.today())]: bugun });
+  assert.match(bolum(n2, 'Ödenecekler').textContent, /Bu haftaya vadesi düşen ödeme yok\./);
+  temizMetin(n2.get('#view').textContent);
+});
+
+test('web haftalık: ayrıntı alınamazsa hata yalnız ayrıntı bölümünde görünür, haftalık tablo bozulmaz', async () => {
+  const { nodes } = await gelecekHaftaAcilis({ [haftaYolu(ui.today())]: { $status: 400, hata: 'En çok 8 hafta ileriye bakılabilir.' } });
+  const view = nodes.get('#view');
+  const uyari = view.find(n => n.attributes.role === 'alert' && /alınamadı/.test(n.textContent));
+  assert.ok(uyari, 'ayrıntı hatası görünür');
+  assert.ok(
+    view.find(n => n.attributes['aria-label'] === 'Dönemin kanal sonuçları'),
+    'haftalık tablo yerinde'
+  );
+  assert.equal(bolum(nodes, 'Ödenenler'), null);
+  temizMetin(view.textContent);
+  // Ağ hatası da aynı yerde kalır; sonra başka haftaya geçince eski hata silinir.
+  const gelecek = ui.gelecekDonemler(haftaRaporu(), ui.today())[0].start;
+  const { nodes: n2, responses } = await gelecekHaftaAcilis({ [haftaYolu(ui.today())]: new Error('Sunucuya ulaşılamadı.') });
+  assert.match(n2.get('#view').find(n => n.attributes.role === 'alert').textContent, /Sunucuya ulaşılamadı\./);
+  responses[haftaYolu(gelecek)] = gelecekYanit(gelecek);
+  await secimYap(n2, gelecek);
+  assert.equal(
+    n2.get('#view').find(n => n.attributes.role === 'alert'),
+    null
+  );
+  assert.ok(bolum(n2, 'Ödenecekler'));
+});
+
+test('web haftalık: geç gelen eski hafta yanıtı seçili haftanın ayrıntısını ezmez', async () => {
+  const gelecek = ui.gelecekDonemler(haftaRaporu(), ui.today())[0].start;
+  let eskiyiBitir;
+  const eski = new Promise(resolve => {
+    eskiyiBitir = resolve;
+  });
+  const { nodes, responses } = await gelecekHaftaAcilis({ [haftaYolu(ui.today())]: () => eski });
+  responses[haftaYolu(gelecek)] = gelecekYanit(gelecek);
+  await secimYap(nodes, gelecek);
+  eskiyiBitir(haftaAyrintisi());
+  await settle();
+  assert.match(bolum(nodes, 'Ödenecekler').textContent, /Ocak kirası/);
+  assert.doesNotMatch(bolum(nodes, 'Ödenecekler').textContent, /Ahmet Yılmaz/);
+});
+
+test('web haftalık: izleyici aynı ayrıntıyı görür ve hiçbir yazma düğmesi yoktur', async () => {
+  const { nodes, requests } = await gelecekHaftaAcilis({ '/api/auth/me': { rol: 'viewer' } }, haftaAyrintisi(), false);
+  assert.ok(requests.includes(haftaYolu(ui.today())));
+  for (const baslik of ['Ödenenler', 'Ödenecekler', 'Tahmini hafta sonu']) {
+    const kutu = bolum(nodes, baslik);
+    assert.ok(kutu, baslik);
+    assert.equal(
+      kutu.find(n => n.tag === 'button'),
+      null,
+      `${baslik} içinde düğme yok`
+    );
+  }
+  assert.equal(
+    nodes.get('#view').find(n => n.tag === 'button' && /Dönem geliri gir|Düzenle|Sil|Öde/.test(n.textContent)),
+    null
+  );
+  // Yalnız okunur sürümde de uç izinlidir.
+  const salt = await openApp(true, { '/api/rapor/haftalik': haftaRaporu(), [haftaYolu(ui.today())]: haftaAyrintisi() });
+  await salt.app.navigate('weekly');
+  await settle();
+  assert.ok(salt.requests.includes(haftaYolu(ui.today())));
+  assert.ok(bolum(salt.nodes, 'Ödenenler'));
+});
+
+test('web haftalık: bu haftanın özeti ayrıntıdaki bugüne kadarki özetten çizilir ve not görünür; geçmiş haftada not yoktur', async () => {
+  // Haftalık satır ileri tarihli gideri de sayar (giden 550); ayrıntının özeti yalnız bugüne kadarki hareketleri (giden 300).
+  const ozet = {
+    kanallar: [{ kanal: 'MEZAT', gelen: 0, giden: 300, sonuc: -300, devir: 8700, krediGirisi: 0 }],
+    toplamGelen: 0,
+    toplamGiden: 300,
+    kasaSonucu: -300,
+    kasaDevir: 9700,
+  };
+  const { nodes } = await gelecekHaftaAcilis({}, haftaAyrintisi({ ozet }));
+  const metin = nodes.get('#view').textContent;
+  assert.match(metin, /Dönem giden₺300,00/);
+  assert.doesNotMatch(metin, /Dönem giden₺550,00/);
+  assert.match(metin, /Genel kasa dönem sonucu: -₺300,00/);
+  assert.match(metin, /Genel kasa devri.*9\.700,00/);
+  const kanal = nodes.get('#view').find(n => n.attributes['aria-label'] === 'Dönemin kanal sonuçları');
+  assert.match(kanal.textContent, /MEZAT.*8\.700,00/);
+  assert.equal((metin.match(/Bugüne kadar girilmiş gelir ve giderle\./g) || []).length, 2, 'özetin altında ve tahminde');
+  temizMetin(metin);
+  // Ayrıntı alınamazsa haftalık satır olduğu gibi kalır.
+  const { nodes: hata } = await gelecekHaftaAcilis({ [haftaYolu(ui.today())]: new Error('Sunucuya ulaşılamadı.') });
+  assert.match(hata.get('#view').textContent, /Dönem giden₺550,00/);
+  assert.doesNotMatch(hata.get('#view').textContent, /Bugüne kadar girilmiş/);
+  // Geçmiş hafta: özet ayrıntıdan, not yok.
+  const gecmis = haftaAyrintisi({ durum: 'Gecmis', ozet, tahmin: null, odenecekler: [] });
+  const { nodes: g } = await gelecekHaftaAcilis({}, gecmis);
+  assert.match(g.get('#view').textContent, /Dönem giden₺300,00/);
+  assert.doesNotMatch(g.get('#view').textContent, /Bugüne kadar girilmiş/);
+});
+
+test('web haftalık: raporda satırı olan gelecek haftada ayrıntı yüklenince satır rakamları özet olarak kalmaz', async () => {
+  const gelecek = ui.gelecekDonemler(haftaRaporu(), ui.today())[0];
+  const rapor = [
+    ...haftaRaporu(),
+    {
+      donem: { start: gelecek.start, end: gelecek.end, yil: 2026, ay: 12 },
+      kanallar: [{ kanal: 'MEZAT', gelen: 0, giden: 900, sonuc: -900, devir: 7400, krediGirisi: 0 }],
+      toplamGelen: 0,
+      toplamGiden: 900,
+      kasaSonucu: -900,
+      kasaDevir: 8550,
+      dagilimBekleyenTutar: 0,
+    },
+  ];
+  const { nodes, responses } = await gelecekHaftaAcilis({
+    '/api/rapor/haftalik': rapor,
+    [haftaYolu(gelecek.start)]: gelecekYanit(gelecek.start),
+  });
+  await secimYap(nodes, gelecek.start);
+  const metin = nodes.get('#view').textContent;
+  assert.doesNotMatch(metin, /Dönem giden/);
+  assert.doesNotMatch(metin, /900,00/);
+  assert.equal(
+    nodes.get('#view').find(n => n.attributes['aria-label'] === 'Dönemin kanal sonuçları'),
+    null
+  );
+  assert.match(metin, /Bu hafta henüz başlamadı/);
+  assert.match(metin, /Bu hafta ödeme yok\./);
+  temizMetin(metin);
+  // Ayrıntı alınamazsa haftalık satır olduğu gibi kalır.
+  responses[haftaYolu(gelecek.start)] = new Error('Sunucuya ulaşılamadı.');
+  await secimYap(nodes, ui.today());
+  await secimYap(nodes, gelecek.start);
+  assert.match(nodes.get('#view').textContent, /Dönem giden₺900,00/);
 });

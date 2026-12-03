@@ -120,6 +120,9 @@ public sealed partial class KasaApiClient : IKasaApi, IIslemSayfalamaApi, IOturu
 
     public Task<IReadOnlyList<HaftalikOzetDto>> HaftalikAsync(CancellationToken ct = default) => GetAsync<IReadOnlyList<HaftalikOzetDto>>("api/rapor/haftalik", ct);
 
+    public Task<HaftaAyrintisiDto> HaftaAyrintisiAsync(DateOnly tarih, CancellationToken ct = default)
+        => GetAsync<HaftaAyrintisiDto>($"api/rapor/hafta?tarih={tarih:yyyy-MM-dd}", ct);
+
     /// <summary>Uç bir kez 404 verdiyse (eski sunucu) sonraki yüklemeler doğrudan panele gider; uygulama yeniden
     /// başlatılınca yeniden denenir.</summary>
     private volatile bool _anaSayfaUcuYok;

@@ -223,4 +223,32 @@ public class OkumaTests
         var liste = await c.KrediKartlariAsync();
         Assert.Equal(1500m, liste.Single().EkstreBorc);
     }
+
+    [Fact]
+    public async Task Hafta_ayrintisi_tarihi_query_gonderir_ve_alanlari_esler()
+    {
+        var (c, h) = Kur();
+        h.Kuyrukla(HttpStatusCode.OK, """
+            {"baslangic":"2026-12-01","bitis":"2026-12-06","durum":"BuHafta","kanallar":["MEZAT","PERAKENDE"],
+             "ozet":{"kanallar":[{"kanal":"MEZAT","gelen":5.0,"giden":2.0,"sonuc":3.0,"devir":1.0}],"toplamGelen":5.0,"toplamGiden":2.0,"kasaSonucu":3.0,"kasaDevir":1.0},
+             "odenenler":[{"tarih":"2026-12-02","aciklama":"Deneme","kaynak":"Gider","giderTuru":"KargoNakliye","otomatik":false,"gecikmis":false,"not":null,
+               "kanallar":[{"kanal":"MEZAT","tutar":1.5},{"kanal":"PERAKENDE","tutar":0.0}],"kanalDisi":0.5,"toplam":2.0}],
+             "odenecekler":[],
+             "toplamlar":{"odenen":[{"kanal":"MEZAT","tutar":1.5}],"odenenKanalDisi":0.5,"odenecek":[],"odenecekKanalDisi":0.0},
+             "tahmin":{"kanallar":[{"kanal":"MEZAT","tutar":9.0}],"kanalDisi":0.0,"genelKasa":9.0},
+             "uyari":"Ödenecekler eksik olabilir: deneme."}
+        """);
+        var r = await c.HaftaAyrintisiAsync(new DateOnly(2026, 12, 3), TestContext.Current.CancellationToken);
+        Assert.Equal("/api/rapor/hafta", h.SonIstek!.RequestUri!.AbsolutePath);
+        Assert.Contains("tarih=2026-12-03", h.SonIstek.RequestUri.Query);
+        Assert.Equal((new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 6), "BuHafta"), (r.Baslangic, r.Bitis, r.Durum));
+        Assert.Equal(["MEZAT", "PERAKENDE"], r.Kanallar);
+        Assert.Equal(1.0m, r.Ozet!.Kanallar[0].Devir);
+        var kalem = Assert.Single(r.Odenenler);
+        Assert.Equal(("KargoNakliye", 2.0m, 0.5m), (kalem.GiderTuru, kalem.Toplam, kalem.KanalDisi));
+        Assert.Equal(1.5m, kalem.Kanallar[0].Tutar);
+        Assert.Equal(0.5m, r.Toplamlar.OdenenKanalDisi);
+        Assert.Equal(9.0m, r.Tahmin!.GenelKasa);
+        Assert.Equal("Ödenecekler eksik olabilir: deneme.", r.Uyari);
+    }
 }

@@ -1,13 +1,22 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Kasa.ApiClient;
 
 namespace Kasa.App.Core;
 
 public partial class HaftalikViewModel : RaporViewModel
 {
+    /// <summary>"Sonraki haftalar" listesindeki hafta sayısı; sunucu bugünden 56 gün (8 hafta) ötesini reddeder.</summary>
+    public const int GelecekHaftaSayisi = 8;
+
     private readonly IKasaApi _api;
-    public HaftalikViewModel(IKasaApi api, BaglantiDurumu? baglanti = null, AuthViewModel? auth = null) : base(baglanti, auth) => _api = api;
+    private readonly TimeProvider _zaman;
+    public HaftalikViewModel(IKasaApi api, BaglantiDurumu? baglanti = null, AuthViewModel? auth = null, TimeProvider? zaman = null) : base(baglanti, auth)
+    {
+        _api = api;
+        _zaman = zaman ?? TimeProvider.System;
+    }
 
     /// <summary>K-4: oturum değişince dönem listesi ve veri sağlığı uyarısı da temizlenir (başka kullanıcının haftalık verisi
     /// görünmesin).</summary>
@@ -16,6 +25,30 @@ public partial class HaftalikViewModel : RaporViewModel
         base.SonVeriyiSifirla();
         Donemler.Clear();
         VeriSagligiUyarisi = null;
+        SeciliHaftaTarihi = null;
+    }
+
+    /// <summary>Ayrıntısı açılmak istenen haftanın tarihi (haftanın ilk günü); gezinme sayfada (HaftaAyrintisiViewModel.YukleAsync bu tarihle çağrılır).</summary>
+    [ObservableProperty] private DateOnly? _seciliHaftaTarihi;
+
+    /// <summary>Haftalık listesindeki haftaya dokunmak: ayrıntı o haftanın tarihiyle açılır.</summary>
+    [RelayCommand]
+    private void HaftaSec(HaftalikSatir satir) => SeciliHaftaTarihi = satir.Donem.Start;
+
+    /// <summary>"Sonraki haftalar" listesinden bir haftaya dokunmak (<see cref="GelecekHaftalar"/>).</summary>
+    [RelayCommand]
+    private void GelecekHaftaSec(DateOnly tarih) => SeciliHaftaTarihi = tarih;
+
+    /// <summary>Bugünden ileri 8 haftanın ilk günleri (pazartesi): bu haftadan sonraki hafta, bugünden en çok 56 gün sonrasına kadar.
+    /// Ay sonunda kesilen haftanın ikinci parçasına bu listeden değil ayrıntıdaki "Sonraki hafta"dan gidilir.</summary>
+    public IReadOnlyList<DateOnly> GelecekHaftalar
+    {
+        get
+        {
+            var bugun = DateOnly.FromDateTime(_zaman.GetLocalNow().DateTime);
+            var pazartesi = bugun.AddDays(-(((int)bugun.DayOfWeek + 6) % 7));
+            return Enumerable.Range(1, GelecekHaftaSayisi).Select(i => pazartesi.AddDays(7 * i)).ToList();
+        }
     }
 
     public ObservableCollection<HaftalikSatir> Donemler { get; } = new();

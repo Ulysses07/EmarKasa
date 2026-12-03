@@ -770,9 +770,7 @@ public static class FinansTakipServisi
         var charges = v.Harcamalar;
         var taxes = v.Taksitler;
         var payments = v.Odemeler;
-        var activeIds = charges.Where(h => !h.Iptal).Select(h => h.Id).ToHashSet();
-        var activeTaxes = taxes.Where(t => activeIds.Contains(t.HarcamaId)).ToList();
-        var remaining = KalanTaksitleriHesapla(charges.Where(h => !h.Iptal).ToList(), activeTaxes, payments.Where(p => !p.Iptal).Select(p => v.OdemePaylari[p.Id]), false);
+        var (activeTaxes, remaining) = AktifTaksitler(v);
         var paid = payments.Where(p => !p.Iptal).SelectMany(p => v.OdemePaylari[p.Id]).GroupBy(p => p.TaksitId).ToDictionary(g => g.Key, g => g.Sum(p => p.Tutar));
         var byStatement = activeTaxes.ToLookup(t => t.EkstreId);
         var statements = db.TakipEkstreler.AsNoTracking().Where(s => s.KrediKartiId == id).OrderBy(s => s.KesimTarihi).ToList().Select(s =>
@@ -829,25 +827,64 @@ public static class FinansTakipServisi
             .OrderBy(s => s.KesimTarihi).ToList();
     }
 
+    /// <summary>Okuma yolunda iptal edilmemiş harcamaların taksitleri ve taksit başına kalan borç (<see cref="KalanTaksitleriHesapla"/>, iptal
+    /// edilmemiş ödemelerle). Kart DTO'su ve tek ekstrenin kanal payları aynı hesabı kullanır.</summary>
+    private static (List<TakipKartTaksitEntity> Taksitler, Dictionary<int, decimal> Kalan) AktifTaksitler(KartHesapVerisi v)
+    {
+        var aktif = v.Harcamalar.Where(h => !h.Iptal).ToList();
+        var ids = aktif.Select(h => h.Id).ToHashSet();
+        var taksitler = v.Taksitler.Where(t => ids.Contains(t.HarcamaId)).ToList();
+        return (taksitler, KalanTaksitleriHesapla(aktif, taksitler, v.Odemeler.Where(p => !p.Iptal).Select(p => v.OdemePaylari[p.Id]), false));
+    }
+
+    /// <summary>Tek ekstrenin kalanının kanal payları (haftanın ayrıntısında ödenecek ekstre; docs/specs/2026-12-03-haftanin-ayrintisi.md):
+    /// <see cref="KalanKartBorcPaylari"/>'nın yalnız o ekstrenin kalan taksitleriyle sınırlanmış hâli, aynı ağırlıklar ve kuruş dağıtımıyla.
+    /// Kartın bütün ekstrelerinin payları toplamı kartın kalan borç paylarına (<see cref="KartTakipDto.KanalKartBorclari"/>) kuruşu kuruşuna
+    /// eşittir. Payı bilinmeyen tutar "Dağılım bekliyor"dur (KanalId null).</summary>
+    internal static IReadOnlyList<TakipKanalPayi> EkstreKanalPaylari(TakipHesapBaglami b, int kartId, int ekstreId)
+    {
+        var v = b.KartVerisi(kartId);
+        var (_, kalan) = AktifTaksitler(v);
+        // Ödeme ekstreleri son ödeme tarihi sırasıyla kapatır (OdemePaylari): kalan borcun dilimleri de bu sırayla.
+        var sira = b.Sorgu(b.Db.TakipEkstreler).Where(s => s.KrediKartiId == kartId).OrderBy(s => s.SonOdemeTarihi).ThenBy(s => s.Id).Select(s => s.Id).ToList();
+        return KalanKartBorcPaylari(b, v.Harcamalar, v.Taksitler, kalan, (sira, ekstreId));
+    }
+
+    /// <summary>Kalan kart borcunun kanal payları: her harcamanın kalan borcu, iade sonrası kaynak paylarıyla brüt borcun ödenmemiş son kısmı
+    /// olarak oranlanır; kaynak payı olmayan ya da kalanı karşılamayan harcamanın borcu "Dağılım bekliyor"dur. <paramref name="ekstre"/>
+    /// verilirse yalnız o ekstrenin kalan taksitleri sayılır: harcamanın ödenmemiş son kısmı ekstrelerin ödeme sırasıyla
+    /// (<c>Sira</c>: son ödeme tarihi, kimlik) dilimlenir, ekstrenin payı kendi dilimidir. Dilimler bitişik olduğundan (kümülatif dağıtım)
+    /// ekstrelerin payları toplamı bütün kalan borcun paylarına eşittir.</summary>
     private static List<TakipKanalPayi> KalanKartBorcPaylari(TakipHesapBaglami b, IReadOnlyList<TakipHarcamaEntity> charges,
-        IReadOnlyList<TakipKartTaksitEntity> installments, IReadOnlyDictionary<int, decimal> remaining)
+        IReadOnlyList<TakipKartTaksitEntity> installments, IReadOnlyDictionary<int, decimal> remaining, (IReadOnlyList<int> Sira, int Id)? ekstre = null)
     {
         var shares = new List<KanalPayYaz>();
         decimal unknown = 0;
         var byCharge = installments.ToLookup(t => t.HarcamaId);
+        var sira = (ekstre?.Sira ?? []).Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
         foreach (var charge in charges.Where(h => !h.Iptal && h.Tutar > 0))
         {
             var debt = byCharge[charge.Id].Sum(t => remaining.GetValueOrDefault(t.Id));
             if (debt <= 0)
                 continue;
+            // Dilim: kalan borcun tamamı ya da yalnız ekstrenin taksitleri; once: dilimden önce kapanacak kalan (önceki ekstrelerin taksitleri).
+            decimal dilim = debt, once = 0;
+            if (ekstre is { } e)
+            {
+                var konum = sira.GetValueOrDefault(e.Id, int.MaxValue);
+                dilim = byCharge[charge.Id].Where(t => t.EkstreId == e.Id).Sum(t => remaining.GetValueOrDefault(t.Id));
+                once = byCharge[charge.Id].Where(t => t.EkstreId != e.Id && sira.GetValueOrDefault(t.EkstreId, int.MaxValue) < konum).Sum(t => remaining.GetValueOrDefault(t.Id));
+                if (dilim <= 0)
+                    continue;
+            }
             var weights = IadeSonrasiPaylar(b, charge);
             var total = weights.Sum(p => p.Tutar);
             if (weights.Count == 0 || total < debt)
-            { unknown += debt; continue; }
+            { unknown += dilim; continue; }
             // Brüt borcun ödenmemiş son kısmı: kasada daha önce sayılmış devir
             // borcu da ödeme ile kapanır. Nakit paylarını kullanmak bu kısmı
             // yanlış açık bırakır; kalan tutarı sıfırdan oranlamak da kuruşu taşır.
-            shares.AddRange(Oranla(weights, debt, total - debt));
+            shares.AddRange(Oranla(weights, dilim, total - debt + once));
         }
         var result = Adlandir(b.KanalAdlari, shares.GroupBy(p => p.KanalId).OrderBy(g => g.Key)
             .Select(g => new KanalPayYaz(g.Key, g.Sum(p => p.Tutar))));

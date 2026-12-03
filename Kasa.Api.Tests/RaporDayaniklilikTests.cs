@@ -40,11 +40,16 @@ public class RaporDayaniklilikTests
     /// <param name="MezatFarki">MEZAT kanal bakiyesindeki değişim. Bu senaryolarda kasa toplamı aynı kalır; kasada önceden sayılan
     /// tutarı olan geçiş kartının sapması <see cref="Gecis_kartinin_karantinasi_kasada_onceden_sayilan_payi_ikinci_kez_dusmez"/>'de.</param>
     /// <param name="OzetDuser">Takip özeti hesaplanamaz (ana sayfa özeti null + uyarı ile döner).</param>
-    private sealed record Senaryo(string Sql, Func<KasaDbContext, string> Parca, DateOnly Ay, decimal Bekleyen, decimal MezatFarki, bool OzetDuser = false);
+    /// <param name="HaftaUyarisi">Haftanın ayrıntısının ödeneceklerinde okunamayan kaynak (bugünün haftası 200 ve bu adı taşıyan uyarıyla döner);
+    /// null: ödenecek kaynakları okunabiliyor, uyarı yok.</param>
+    private sealed record Senaryo(string Sql, Func<KasaDbContext, string> Parca, DateOnly Ay, decimal Bekleyen, decimal MezatFarki, bool OzetDuser = false,
+        string? HaftaUyarisi = null);
 
     private static readonly DateOnly Temmuz = new(2026, 7, 1), Agustos = new(2026, 8, 1);
+    /// <summary>Haftanın ayrıntısı, bugünün haftası (özet, ödenenler, ödenecekler ve tahmin hep okunur).</summary>
+    private static readonly string HaftaUcu = "/api/rapor/hafta?tarih=" + Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
     private static readonly string[] SabitUclar = ["/api/rapor/panel", "/api/rapor/haftalik", "/api/donemler", "/api/rapor/ana-sayfa", "/api/kasa-esikleri",
-        "/api/rapor/aylik?yil=2025&ay=1"];
+        "/api/rapor/aylik?yil=2025&ay=1", HaftaUcu];
 
     [Theory]
     [InlineData(Bozulma.EkstreGiderBilinmeyenKanal)]
@@ -109,6 +114,17 @@ public class RaporDayaniklilikTests
         Assert.Contains(parca, (string)haftalik[^1]!["veriSagligiUyarisi"]!);
         Assert.Contains(parca, (string)JsonNode.Parse(await c.GetStringAsync(Aylik(senaryo.Ay), TestContext.Current.CancellationToken))!["veriSagligiUyarisi"]!);
         Assert.Null(JsonNode.Parse(await c.GetStringAsync("/api/rapor/aylik?yil=2025&ay=1", TestContext.Current.CancellationToken))!["veriSagligiUyarisi"]);
+        // Haftanın ayrıntısı: okunamayan ödenecek kaynağı atlanır, adıyla uyarılır; özet ve tahmin yine döner.
+        var hafta = JsonNode.Parse(await c.GetStringAsync(HaftaUcu, TestContext.Current.CancellationToken))!;
+        Assert.NotNull(hafta["ozet"]);
+        Assert.NotNull(hafta["tahmin"]);
+        if (senaryo.HaftaUyarisi is { } haftaUyarisi)
+        {
+            Assert.StartsWith("Ödenecekler eksik olabilir: ", (string)hafta["uyari"]!);
+            Assert.Contains(haftaUyarisi, (string)hafta["uyari"]!);
+        }
+        else
+            Assert.Null(hafta["uyari"]);
 
         // Log: kayıt kimliğiyle tam bir kez (iki tur ve ek okumalara rağmen).
         var kayitLoglari = loglar.Uyarilar.Where(m => m.Contains(parca, StringComparison.Ordinal)).ToList();
@@ -388,7 +404,10 @@ public class RaporDayaniklilikTests
                         Bozulma.AylikGiderBosOge => "UPDATE AylikGiderRevizyonlar SET DagilimJson = '[null]';",
                         _ => $"UPDATE AylikGiderOdemeler SET RevizyonId = 9999 WHERE Id = {odeme};",
                     };
-                    return new(sql, _ => $"Aylık gider ödemesi #{odeme} (", Month, 100m, 100m);
+                    // Okunamayan gider tanımı ya da eksik revizyon ayın aylık gider satırlarını da okunamaz kılar; bilinmeyen kanal "Silinmiş kanal"
+                    // adıyla okunur.
+                    return new(sql, _ => $"Aylık gider ödemesi #{odeme} (", Month, 100m, 100m,
+                        HaftaUyarisi: bozulma == Bozulma.AylikGiderBilinmeyenKanal ? null : AylikGiderTests.Month.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture) + " ayının aylık giderleri");
                 }
             case Bozulma.AlisDagilimiHesaplanamaz:
                 {
@@ -425,10 +444,12 @@ public class RaporDayaniklilikTests
                         // Harcamanın boş öğeli dağılımı kart hesabında NullReferenceException verir; kayıt doğrulaması onu veri hatası sayar.
                         var harcama = kart.Harcamalar.Single().Id;
                         return new($"UPDATE TakipHarcamalar SET DagilimJson = '[null]' WHERE Id = {harcama};",
-                            _ => $"{basi} (dağılımı okunamayan harcama: #{harcama}); 1 ödemenin nakit etkisi (300,00 TL)", Month, 300m, 300m, OzetDuser: true);
+                            _ => $"{basi} (dağılımı okunamayan harcama: #{harcama}); 1 ödemenin nakit etkisi (300,00 TL)", Month, 300m, 300m, OzetDuser: true,
+                            HaftaUyarisi: $"kredi kartı #{kart.Id} ('Takip kartı')");
                     }
                     return new($"UPDATE TakipKartOdemeler SET PaylarJson = 'bozuk' WHERE Id = {odeme};",
-                        _ => $"{basi} (payları okunamayan ödeme: #{odeme}); 1 ödemenin nakit etkisi (300,00 TL)", Month, 300m, 300m, OzetDuser: true);
+                        _ => $"{basi} (payları okunamayan ödeme: #{odeme}); 1 ödemenin nakit etkisi (300,00 TL)", Month, 300m, 300m, OzetDuser: true,
+                        HaftaUyarisi: $"kredi kartı #{kart.Id} ('Takip kartı')");
                 }
             case Bozulma.EkGelirKanalsiz:
                 {

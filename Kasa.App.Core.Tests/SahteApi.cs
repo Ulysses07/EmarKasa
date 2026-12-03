@@ -211,4 +211,16 @@ public sealed class SahteApi : IKasaApi, IIslemSayfalamaApi, IOturumBildirimleri
     public Func<CancellationToken, Task<IReadOnlyList<HaftalikOzetDto>>>? HaftalikGetir;
     public Task<IReadOnlyList<HaftalikOzetDto>> HaftalikAsync(CancellationToken ct = default) => HaftalikGetir?.Invoke(ct)
         ?? (YuklemeHatasi is not null ? Task.FromException<IReadOnlyList<HaftalikOzetDto>>(YuklemeHatasi) : Task.FromResult(HaftalikListe));
+
+    /// <summary>Haftanın ayrıntısı: istenen tarihler <see cref="HaftaAyrintisiIstekleri"/>'ne yazılır; <see cref="HaftaAyrintisiGetir"/> verilirse yanıtı o üretir,
+    /// yoksa <see cref="HaftaAyrintisi"/> (ya da <see cref="YuklemeHatasi"/>).</summary>
+    public HaftaAyrintisiDto? HaftaAyrintisi;
+    public Func<DateOnly, CancellationToken, Task<HaftaAyrintisiDto>>? HaftaAyrintisiGetir;
+    public List<DateOnly> HaftaAyrintisiIstekleri = new();
+    public Task<HaftaAyrintisiDto> HaftaAyrintisiAsync(DateOnly tarih, CancellationToken ct = default)
+    {
+        HaftaAyrintisiIstekleri.Add(tarih);
+        return HaftaAyrintisiGetir?.Invoke(tarih, ct)
+            ?? (YuklemeHatasi is not null ? Task.FromException<HaftaAyrintisiDto>(YuklemeHatasi) : Task.FromResult(HaftaAyrintisi!));
+    }
 }

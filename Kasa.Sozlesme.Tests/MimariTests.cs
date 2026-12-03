@@ -107,10 +107,12 @@ public class MimariTests
     /// "Odeme", "Iade": ekstre metin okuyucusunun iç satır sınıfı (EkstreMetinOkuyucu); "Aciklama": sütun ve alan adı (göçlerin SQL'i ve şema
     /// modelleri, KasaKontrolMetni'nin alan listesi); "YapayZeka": yapılandırma bölümünün adı (YapayZekaAyarlari);
     /// "Maas", "Fatura", "Diger", "Tedarikci": aylık gider şablonunun kendi Tur değerleri (Kira/Maas/Fatura/Diger) ve donmuş eski göçler
-    /// aynı sözcükleri başka anlamda kullanır.</summary>
+    /// aynı sözcükleri başka anlamda kullanır. "Gecmis": çek bildiriminin kural adı (CekBildirimleri; saklanan bildirim anahtarının
+    /// parçası, HaftaDurumlari'ndan önce vardı ve değişirse aynı bildirim yeniden üretilir).</summary>
     private static readonly HashSet<string> CokAnlamliDegerler = new(StringComparer.Ordinal)
     {
         "Gelir", "Gider", "KartHarcama", "KartOdeme", "AlisOdeme", "Islem", "Kart", "Kredi", "Banka", "Iptal", "Cek", "Odeme", "Iade", "Aciklama", "YapayZeka", "Maas", "Fatura", "Diger", "Tedarikci",
+        "Gecmis",
     };
 
     /// <summary>Kod değerleri kaynakta elle yazılmaz: Kasa.Core, Kasa.Api ve istemci projelerinde Kodlar'daki bir sabitin

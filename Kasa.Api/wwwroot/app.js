@@ -14,6 +14,12 @@ import {
   incomeSelection,
   isAbortError,
   dataHealthWarning,
+  gelecekDonemler,
+  haftaKaynakAdi,
+  haftaKanalSutunlari,
+  HAFTA_BU_HAFTA_NOTU,
+  HAFTA_ODENEN_BOS,
+  HAFTA_ODENECEK_BOS,
 } from './ui-core.js';
 import { createFinanceUi } from './finance-ui.js';
 import { createNotificationUi } from './notification-ui.js';
@@ -622,6 +628,112 @@ async function renderHome(generation) {
     ])
   );
 }
+// Haftanın ayrıntısı (docs/specs/2026-12-03-haftanin-ayrintisi.md): kanal sütunlu Ödenenler ve Ödenecekler tabloları. Sıfır pay "–" yazılır.
+const weekAmount = value => (Number(value) === 0 ? '–' : moneyNode(value));
+function weekItemTable(items, data, pending) {
+  const channels = data.kanallar;
+  const totals = pending ? data.toplamlar.odenecek : data.toplamlar.odenen;
+  const outside = pending ? data.toplamlar.odenecekKanalDisi : data.toplamlar.odenenKanalDisi;
+  const columns = tutarlar => haftaKanalSutunlari(channels, tutarlar);
+  const grandTotal = (shares, other) => sumCents([...shares, other]) / 100;
+  const rows = items.map(item => {
+    const shares = columns(item.kanallar);
+    const subtitle = [
+      haftaKaynakAdi(item.kaynak, pending),
+      item.giderTuru ? giderTuruAdi(item.giderTuru) : null,
+      item.otomatik ? 'otomatik' : null,
+    ];
+    return [
+      dateText(item.tarih),
+      h(
+        'div',
+        {},
+        h('span', {}, item.aciklama),
+        item.gecikmis && h('span', { class: 'badge pending' }, 'Gecikmiş'),
+        h('div', { class: 'help' }, subtitle.filter(Boolean).join(' · ')),
+        item.not && h('div', { class: 'help' }, item.not)
+      ),
+      ...shares.map(weekAmount),
+      weekAmount(item.kanalDisi),
+      weekAmount(item.toplam),
+    ];
+  });
+  const sums = columns(totals);
+  rows.push(['', h('strong', {}, 'Toplam'), ...sums.map(weekAmount), weekAmount(outside), weekAmount(grandTotal(sums, outside))]);
+  const amountColumns = channels.map((_, index) => index + 2).concat([channels.length + 2, channels.length + 3]);
+  return table(
+    ['Tarih', 'Açıklama', ...channels, 'Kanal dışı', 'Toplam'],
+    rows,
+    pending ? 'Ödenecekler tablosu' : 'Ödenenler tablosu',
+    amountColumns
+  );
+}
+function weekForecast(forecast, channels) {
+  const shares = haftaKanalSutunlari(channels, forecast.kanallar);
+  return section(
+    'Tahmini hafta sonu',
+    h(
+      'div',
+      {},
+      table(
+        ['Kanal', 'Tahmini hafta sonu'],
+        [
+          ...channels.map((channel, index) => [channel, moneyNode(shares[index])]),
+          ['Kanal dışı', moneyNode(forecast.kanalDisi)],
+          ['Genel kasa', moneyNode(forecast.genelKasa)],
+        ],
+        'Tahmini hafta sonu tablosu',
+        [1]
+      ),
+      help(HAFTA_BU_HAFTA_NOTU)
+    )
+  );
+}
+// replaceChildren diziyi düzleştirmez ve null'ı "null" diye yazar: çağıran childValues ile düzleştirir.
+function weekDetailSections(data) {
+  const warning = data.uyari?.trim();
+  return [
+    section('Ödenenler', data.odenenler.length ? weekItemTable(data.odenenler, data, false) : help(HAFTA_ODENEN_BOS)),
+    data.durum !== 'Gecmis' &&
+      section(
+        'Ödenecekler',
+        h(
+          'div',
+          {},
+          warning && h('div', { class: 'notice danger', role: 'alert' }, warning),
+          data.odenecekler.length ? weekItemTable(data.odenecekler, data, true) : help(HAFTA_ODENECEK_BOS)
+        )
+      ),
+    data.tahmin && weekForecast(data.tahmin, data.kanallar),
+  ];
+}
+// Seçilen haftanın özeti (devir, gelen, giden, kanal tablosu). Ayrıntı yüklenince sunucunun bugüne kadar sınırlı özetiyle yeniden çizilir;
+// bugünün haftasında "bugüne kadar" notu eşlik eder.
+function weekSummary(row, untilToday = false) {
+  return [
+    h(
+      'div',
+      { class: 'summary-strip' },
+      summary('Genel kasa devri', money(row.kasaDevir)),
+      summary('Dönem gelen', money(row.toplamGelen)),
+      summary('Dönem giden', money(row.toplamGiden))
+    ),
+    pendingNotice(row.dagilimBekleyenTutar),
+    table(
+      ['Kanal', 'Gelen', 'Diğer gider', 'Dönem sonucu', 'Kanal devri'],
+      row.kanallar.map(k => [k.kanal, moneyNode(k.gelen), moneyNode(k.giden), moneyNode(k.sonuc), moneyNode(k.devir)]),
+      'Dönemin kanal sonuçları'
+    ),
+    h(
+      'p',
+      { class: 'plan-note' },
+      `Genel kasa dönem sonucu: ${money(row.kasaSonucu)}. Yeni kart takibinde kaydedilen ödemeler kasadan düşer; eski kartlarda geçiş öncesi erteleme kuralı sürer. Kredi taksitleri kendi tarihinde otomatik işlenir.`
+    ),
+    ,
+    untilToday && help(HAFTA_BU_HAFTA_NOTU),
+  ];
+}
+const FUTURE_WEEK_TEXT = 'Bu hafta henüz başlamadı; haftalık rapor satırı yok. Vadesi düşen ödemeler aşağıdadır.';
 async function renderWeekly(generation) {
   page('Haftalık kasa', 'Dönem gelirleri, giderleri ve devirler');
   const weeks = await api('/api/rapor/haftalik');
@@ -631,50 +743,61 @@ async function renderWeekly(generation) {
     return;
   }
   let selected = currentPeriod(weeks);
+  let selectedStart = selected.donem.start;
   const details = h('div');
+  const summaryHost = h('div');
+  const detail = h('div');
+  let detailRequest = 0;
+  const periods = [...gelecekDonemler(weeks).reverse(), ...[...weeks].reverse().map(w => w.donem)];
   const period = select(
     'donem',
-    [...weeks].reverse().map(w => ({ value: w.donem.start, label: `${dateText(w.donem.start)} – ${dateText(w.donem.end)}` })),
-    selected.donem.start,
+    periods.map(p => ({ value: p.start, label: `${dateText(p.start)} – ${dateText(p.end)}` })),
+    selectedStart,
     {
       'aria-label': 'Haftalık kasa dönemi',
       onchange: () => {
-        selected = weeks.find(w => w.donem.start === period.value);
+        selectedStart = period.value;
+        selected = weeks.find(w => w.donem.start === selectedStart) || null;
         draw();
       },
     }
   );
-  const draw = () =>
-    details.replaceChildren(
-      ...childValues([
-        h(
-          'div',
-          { class: 'summary-strip' },
-          summary('Genel kasa devri', money(selected.kasaDevir)),
-          summary('Dönem gelen', money(selected.toplamGelen)),
-          summary('Dönem giden', money(selected.toplamGiden))
-        ),
-        pendingNotice(selected.dagilimBekleyenTutar),
-        table(
-          ['Kanal', 'Gelen', 'Diğer gider', 'Dönem sonucu', 'Kanal devri'],
-          selected.kanallar.map(k => [k.kanal, moneyNode(k.gelen), moneyNode(k.giden), moneyNode(k.sonuc), moneyNode(k.devir)]),
-          'Dönemin kanal sonuçları'
-        ),
-        h(
-          'p',
-          { class: 'plan-note' },
-          `Genel kasa dönem sonucu: ${money(selected.kasaSonucu)}. Yeni kart takibinde kaydedilen ödemeler kasadan düşer; eski kartlarda geçiş öncesi erteleme kuralı sürer. Kredi taksitleri kendi tarihinde otomatik işlenir.`
-        ),
-      ])
-    );
+  // Ayrıntı haftalık tablodan bağımsız yüklenir: alınamazsa yalnız kendi bölümünde hata görünür, tablo bozulmaz.
+  const loadDetail = async () => {
+    const request = ++detailRequest;
+    detail.replaceChildren(help('Haftanın ayrıntısı yükleniyor…'));
+    let data;
+    try {
+      data = await api(`/api/rapor/hafta?tarih=${selectedStart}`);
+    } catch (error) {
+      if (isAbortError(error) || request !== detailRequest || generation !== renderId) return;
+      detail.replaceChildren(h('div', { class: 'notice danger', role: 'alert' }, `Haftanın ayrıntısı alınamadı: ${error.message}`));
+      return;
+    }
+    if (request !== detailRequest || generation !== renderId) return;
+    detail.replaceChildren(...childValues(weekDetailSections(data)));
+    // Haftalık satır bugünle sınırlı değildir (ileri tarihli kayıt dönemi uzatır): ayrıntıdaki özet varsa özet ondan çizilir.
+    // Gelecek haftada özet yoktur (ozet null); raporda ileri tarihli kayıtla uzamış satırı varsa o rakamlar da gösterilmez.
+    if (selected && data.durum === 'Gelecek') summaryHost.replaceChildren(help(FUTURE_WEEK_TEXT));
+    else if (selected && data.ozet)
+      summaryHost.replaceChildren(...childValues(weekSummary({ ...selected, ...data.ozet }, data.durum === 'BuHafta')));
+  };
+  const income = canEditCash() && act('Dönem geliri gir', () => incomeDialog(selected.donem.start), 'primary');
+  const draw = () => {
+    if (income) income.disabled = !selected;
+    details.replaceChildren(...childValues(selected ? [summaryHost] : [help(FUTURE_WEEK_TEXT)]));
+    summaryHost.replaceChildren(...childValues(selected ? weekSummary(selected) : []));
+    loadDetail();
+  };
   // Sunucunun veri sağlığı uyarısı (ör. rapor ufkunun ötesinde tarihli kayıt) yalnız son dönemde gelir ama raporun tamamı için
   // geçerlidir: seçili dönemden bağımsız, listenin üstünde gösterilir.
   const health = dataHealthWarning(weeks);
   $('#view').replaceChildren(
     ...childValues([
       health && h('div', { class: 'notice danger', role: 'alert' }, health),
-      h('div', { class: 'toolbar' }, period, canEditCash() && act('Dönem geliri gir', () => incomeDialog(selected.donem.start), 'primary')),
+      h('div', { class: 'toolbar' }, period, income),
       details,
+      detail,
     ])
   );
   draw();

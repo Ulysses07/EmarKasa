@@ -104,6 +104,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<AuthViewModel>();
         builder.Services.AddTransient<PanelViewModel>();
         builder.Services.AddTransient<HaftalikViewModel>();
+        builder.Services.AddTransient<HaftaAyrintisiViewModel>();
         builder.Services.AddTransient<AylikViewModel>();
         builder.Services.AddTransient<IslemlerViewModel>();
         builder.Services.AddTransient<AyarlarViewModel>();
@@ -129,6 +130,7 @@ public static class MauiProgram
         builder.Services.AddTransient<Views.LoginPage>();
         builder.Services.AddTransient<Views.PanelPage>();
         builder.Services.AddTransient<Views.HaftalikPage>();
+        builder.Services.AddTransient<Views.HaftaAyrintisiPage>();
         builder.Services.AddTransient<Views.AylikPage>();
         builder.Services.AddTransient<Views.IslemlerPage>();
         builder.Services.AddTransient<Views.AyarlarPage>();

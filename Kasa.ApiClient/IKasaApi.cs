@@ -9,6 +9,8 @@ public interface IKasaApi
 
     /// <summary>Haftalık rapor; ekran değişince çağıran isteği iptal edebilir.</summary>
     Task<IReadOnlyList<HaftalikOzetDto>> HaftalikAsync(CancellationToken ct = default);
+    /// <summary>Verilen günü içeren haftanın ayrıntısı (ödenenler, ödenecekler, tahmin). Tarih bugünden 56 günden ileri ya da takip başlangıcından önceyse 400.</summary>
+    Task<HaftaAyrintisiDto> HaftaAyrintisiAsync(DateOnly tarih, CancellationToken ct = default);
     /// <summary>Ana sayfa özeti tek istekte; <paramref name="gun"/> takip özetinin ufku. Eski sunucuda (uç yoksa 404) ve
     /// ucun sunucu hatasında (5xx) yalnız panel dolu döner (bkz. <see cref="AnaSayfaDto"/>).</summary>
     Task<AnaSayfaDto> AnaSayfaAsync(int gun = 30, CancellationToken ct = default);

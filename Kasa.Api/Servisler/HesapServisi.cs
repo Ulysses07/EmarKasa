@@ -798,8 +798,31 @@ public class HesapServisi
         var bugun = takip.Bugun;
         var y = Yukle(takip, bugun);
         takip.Iptal.ThrowIfCancellationRequested();
-        return new(bugun, y.KasaAcilis, y.Kanallar, y.KanalIdleri, HesapMotoru.KasaHareketleri(y.Kanallar, y.Islemler, y.Gelenler, y.Donemler));
+        return DokumKur(y, bugun);
     }
+
+    /// <summary>Haftanın ayrıntısı (docs/specs/2026-12-03-haftanin-ayrintisi.md, <see cref="HaftaAyrintisiServisi"/>): <see cref="Dokum"/> ile
+    /// aynı bugüne kadarki tek yükten döküm ve haftalık özet birlikte. İkisi aynı satırlardan aynı kurallarla hesaplanır: bir dönemin gider
+    /// döküm satırlarının kanal etkileri o dönemin kanal Giden'ini, genel kasa etkileri ToplamGiden'i verir.</summary>
+    internal (KasaDokumu Dokum, IReadOnlyList<HaftalikOzet> Haftalik) DokumVeHaftalik(TakipHesapBaglami takip)
+    {
+        var bugun = takip.Bugun;
+        var y = Yukle(takip, bugun);
+        takip.Iptal.ThrowIfCancellationRequested();
+        return (DokumKur(y, bugun), HesapMotoru.HaftalikHesapla(y.KasaAcilis, y.Kanallar, y.Islemler, y.Gelenler, y.Donemler));
+    }
+
+    /// <summary>Haftanın ayrıntısının ileri tarihli giderleri için: <see cref="Haftalik"/> ile aynı tam (bugünle sınırlanmamış) yükün dökümü.
+    /// Dönemler en geç kayda (en çok <see cref="IleriUfuk"/>'a) uzanır; bugünden sonraki satırlar henüz kasadan çıkmamış kayıtlardır.</summary>
+    internal KasaDokumu TamDokum(TakipHesapBaglami takip)
+    {
+        var y = Yukle(takip);
+        takip.Iptal.ThrowIfCancellationRequested();
+        return DokumKur(y, takip.Bugun);
+    }
+
+    private static KasaDokumu DokumKur(Yuk y, DateOnly bugun) =>
+        new(bugun, y.KasaAcilis, y.Kanallar, y.KanalIdleri, HesapMotoru.KasaHareketleri(y.Kanallar, y.Islemler, y.Gelenler, y.Donemler));
 }
 
 /// <summary>

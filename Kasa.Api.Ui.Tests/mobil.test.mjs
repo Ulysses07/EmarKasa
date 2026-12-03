@@ -984,3 +984,407 @@ test('mobil hızlı gider türü seçeneklerini tek listeden kurar ve her yazmad
   await doldur('Maas');
   assert.equal(yazilanlar[1].giderTuru, 'Maas');
 });
+
+// --- Haftanın ayrıntısı (telefon): docs/specs/2026-12-03-haftanin-ayrintisi.md ---
+const HAFTA_BUGUN = '2026-12-03';
+const haftaKalem = (ek = {}) => ({
+  tarih: '2026-12-02',
+  aciklama: 'Kargo ödemesi',
+  kaynak: 'Gider',
+  giderTuru: 'KargoNakliye',
+  otomatik: false,
+  gecikmis: false,
+  not: null,
+  kanallar: [
+    { kanal: 'MEZAT', tutar: 300 },
+    { kanal: 'PERAKENDE', tutar: 0 },
+    { kanal: 'TOPTAN', tutar: 200 },
+  ],
+  kanalDisi: 50,
+  toplam: 550,
+  ...ek,
+});
+const haftaYanit = (ek = {}) => ({
+  baslangic: '2026-12-01',
+  bitis: '2026-12-06',
+  durum: 'BuHafta',
+  kanallar: ['MEZAT', 'PERAKENDE', 'TOPTAN'],
+  ozet: { kanallar: [], toplamGelen: 0, toplamGiden: 550, kasaSonucu: -550, kasaDevir: 9450 },
+  odenenler: [haftaKalem()],
+  odenecekler: [
+    haftaKalem({
+      tarih: '2026-11-20',
+      aciklama: 'Ahmet Yılmaz çeki',
+      kaynak: 'Cek',
+      giderTuru: null,
+      gecikmis: true,
+      kanallar: [{ kanal: 'MEZAT', tutar: 1000 }],
+      kanalDisi: 0,
+      toplam: 1000,
+    }),
+    haftaKalem({
+      tarih: '2026-12-05',
+      aciklama: 'Banka kartı',
+      kaynak: 'KartOdemesi',
+      giderTuru: null,
+      not: 'Ekstre henüz kesilmedi, tutar artabilir.',
+      kanallar: [],
+      kanalDisi: 700,
+      toplam: 700,
+    }),
+  ],
+  toplamlar: {
+    odenen: [
+      { kanal: 'MEZAT', tutar: 300 },
+      { kanal: 'TOPTAN', tutar: 200 },
+    ],
+    odenenKanalDisi: 50,
+    odenecek: [{ kanal: 'MEZAT', tutar: 1000 }],
+    odenecekKanalDisi: 700,
+  },
+  tahmin: {
+    kanallar: [
+      { kanal: 'MEZAT', tutar: 8000 },
+      { kanal: 'TOPTAN', tutar: 1250 },
+    ],
+    kanalDisi: 700,
+    genelKasa: 7750,
+  },
+  uyari: null,
+  ...ek,
+});
+const haftaListe = () => [
+  {
+    donem: { start: '2026-11-24', end: '2026-11-30' },
+    kanallar: [{ kanal: 'MEZAT', gelen: 10, giden: 5, sonuc: 5, devir: 100 }],
+    toplamGelen: 10,
+    toplamGiden: 5,
+    kasaSonucu: 5,
+    kasaDevir: 100,
+    dagilimBekleyenTutar: 0,
+  },
+  {
+    donem: { start: '2026-12-01', end: HAFTA_BUGUN },
+    kanallar: [{ kanal: 'MEZAT', gelen: 0, giden: 300, sonuc: -300, devir: 8300 }],
+    toplamGelen: 0,
+    toplamGiden: 550,
+    kasaSonucu: -550,
+    kasaDevir: 9450,
+    dagilimBekleyenTutar: 0,
+  },
+];
+// m/app.js'in haftalık, dönem ve ayrıntı kodunu sahte yardımcılarla çalıştırır; istekler api(yol) çağrılarıdır.
+async function haftaEkranlari(api, { rol = 'viewer' } = {}) {
+  const kod = await kaynak('m/app.js');
+  const bas = kod.indexOf('function haftaSatirlari(');
+  const son = kod.indexOf('async function ayKilidi(', bas);
+  assert.ok(bas >= 0 && son > bas);
+  const gidilen = [];
+  const durum = { acikHafta: -1, donemOnbellek: [], rol, islemFiltre: {} };
+  const context = {
+    EKRANLAR: {},
+    durum,
+    h: sahteH,
+    api: async yol => api(yol),
+    haftalar: async () => (durum.donemOnbellek = await api('/api/rapor/haftalik')),
+    acikDonem: liste => ui.currentPeriod(liste, HAFTA_BUGUN),
+    ikon: () => sahteH('span'),
+    renkliNokta: () => sahteH('span'),
+    kanalRozet: kanal => sahteH('span', {}, kanal),
+    okIsareti: () => sahteH('span'),
+    etiket: metin => sahteH('div', { class: 'etiket' }, metin),
+    boySinifi: () => '',
+    isaretSinifi: () => '',
+    imzali: tutar => String(tutar),
+    f2: tutar => String(tutar),
+    tl: tutar => `${tutar} ₺`,
+    kisaTarih: tarih => tarih,
+    donemAdi: donem => `${donem.start}..${donem.end}`,
+    bolunmusMu: () => false,
+    haftaSatirlari: undefined,
+    isoGun: () => HAFTA_BUGUN,
+    gunEkle: m.gunEkle,
+    giderTuruAdi: ui.giderTuruAdi,
+    haftaKaynakAdi: ui.haftaKaynakAdi,
+    haftaKanalSutunlari: ui.haftaKanalSutunlari,
+    gelecekDonemler: ui.gelecekDonemler,
+    HAFTA_ILERI_GUN: ui.HAFTA_ILERI_GUN,
+    HAFTA_BU_HAFTA_NOTU: ui.HAFTA_BU_HAFTA_NOTU,
+    HAFTA_ODENEN_BOS: ui.HAFTA_ODENEN_BOS,
+    HAFTA_ODENECEK_BOS: ui.HAFTA_ODENECEK_BOS,
+    git: (ekran, parametre) => gidilen.push([ekran, parametre]),
+  };
+  runInNewContext(`${kod.slice(bas, son)}\nthis.cikis = { haftalik: EKRANLAR.haftalik, donem: EKRANLAR.donem };`, context);
+  return { ...context.cikis, durum, gidilen };
+}
+const bekle = async () => {
+  for (let i = 0; i < 8; i++) await new Promise(cozum => setImmediate(cozum));
+};
+const haftaApi =
+  (ek = {}) =>
+  async yol => {
+    const yanitlar = { '/api/rapor/haftalik': haftaListe(), ...ek };
+    if (!(yol in yanitlar)) throw new Error(`Beklenmeyen istek: ${yol}`);
+    const y = yanitlar[yol];
+    if (typeof y === 'function') return y();
+    if (y instanceof Error) throw y;
+    return y;
+  };
+const temizmi = metin => assert.doesNotMatch(metin, /null|undefined|\[object/, 'Dizi ya da boş değer metin olarak yazılmaz');
+
+test('mobil dönem ayrıntısı /api/rapor/hafta yükler; kalem başına kutuda yalnız sıfırdan farklı kanal payları, gecikmiş işaretli, bu haftada tahmin', async () => {
+  const istekler = [];
+  const { donem } = await haftaEkranlari(haftaApi({ '/api/rapor/hafta?tarih=2026-12-01': () => (istekler.push('hafta'), haftaYanit()) }));
+  const kok = await donem({ bas: '2026-12-01' }, () => true);
+  await bekle();
+  assert.deepEqual(istekler, ['hafta']);
+  const metin = kok.textContent;
+  assert.match(metin, /Ödenenler/);
+  const kutular = [];
+  const topla = n => {
+    if (n.props?.class === 'kart-kutu') kutular.push(n);
+    n.children.filter(x => typeof x === 'object').forEach(topla);
+  };
+  topla(kok);
+  const kargo = kutular.find(k => /Kargo ödemesi/.test(k.textContent));
+  assert.ok(kargo, 'ödenen kalemin kutusu');
+  assert.match(kargo.textContent, /Gider · Kargo ve nakliye/);
+  assert.match(kargo.textContent, /MEZAT.*300 ₺/);
+  assert.match(kargo.textContent, /TOPTAN.*200 ₺/);
+  assert.match(kargo.textContent, /Kanal dışı.*50 ₺/);
+  assert.doesNotMatch(kargo.textContent, /PERAKENDE/, 'sıfır kanal payı yazılmaz');
+  const cek = kutular.find(k => /Ahmet Yılmaz çeki/.test(k.textContent));
+  assert.match(cek.textContent, /Gecikmiş/);
+  assert.ok(
+    cek.find(n => /gecikmis/.test(n.props.class || '')),
+    'gecikmiş etiketi'
+  );
+  const kart = kutular.find(k => /Banka kartı/.test(k.textContent));
+  assert.match(kart.textContent, /Kart ekstresi/);
+  assert.match(kart.textContent, /Ekstre henüz kesilmedi, tutar artabilir\./);
+  assert.doesNotMatch(kart.textContent, /Gecikmiş/);
+  assert.match(metin, /Ödenecekler/);
+  assert.match(metin, /Tahmini hafta sonu/);
+  assert.match(metin, /Genel kasa.*7750 ₺/);
+  assert.match(metin, /Bugüne kadar girilmiş gelir ve giderle\./);
+  temizmi(metin);
+});
+
+test('mobil dönem ayrıntısı uyarıyı ödenecekler listesinin üstünde gösterir ve boş metinleri yazar', async () => {
+  const uyari = 'Ödenecekler eksik olabilir: kart kayıtları okunamadı.';
+  const bos = haftaYanit({
+    uyari,
+    odenenler: [],
+    odenecekler: [],
+    tahmin: null,
+    toplamlar: { odenen: [], odenenKanalDisi: 0, odenecek: [], odenecekKanalDisi: 0 },
+  });
+  const { donem } = await haftaEkranlari(haftaApi({ '/api/rapor/hafta?tarih=2026-12-01': bos }));
+  const kok = await donem({ bas: '2026-12-01' }, () => true);
+  await bekle();
+  const metin = kok.textContent;
+  assert.match(metin, /Bu hafta ödeme yok\./);
+  assert.match(metin, /Bu haftaya vadesi düşen ödeme yok\./);
+  assert.equal(kok.find(n => n.props.role === 'alert').textContent, uyari);
+  assert.doesNotMatch(metin, /Tahmini hafta sonu/);
+  temizmi(metin);
+  for (const yok of [null, '', '  ']) {
+    const { donem: d2 } = await haftaEkranlari(haftaApi({ '/api/rapor/hafta?tarih=2026-12-01': haftaYanit({ uyari: yok }) }));
+    const k2 = await d2({ bas: '2026-12-01' }, () => true);
+    await bekle();
+    assert.equal(
+      k2.find(n => n.props.role === 'alert'),
+      undefined
+    );
+    temizmi(k2.textContent);
+  }
+});
+
+test('mobil geçmiş haftada ödenecekler bölümü yoktur', async () => {
+  const { donem } = await haftaEkranlari(
+    haftaApi({
+      '/api/rapor/hafta?tarih=2026-11-24': haftaYanit({
+        baslangic: '2026-11-24',
+        bitis: '2026-11-30',
+        durum: 'Gecmis',
+        odenecekler: [],
+        tahmin: null,
+      }),
+    })
+  );
+  const kok = await donem({ bas: '2026-11-24' }, () => true);
+  await bekle();
+  assert.match(kok.textContent, /Ödenenler/);
+  assert.doesNotMatch(kok.textContent, /Ödenecekler|Bu haftaya vadesi düşen/);
+});
+
+test('mobil dönem ayrıntısı alınamazsa yalnız kendi satırında hata yazar; geç kalan yanıt eski ekrana yazmaz', async () => {
+  const { donem } = await haftaEkranlari(
+    haftaApi({ '/api/rapor/hafta?tarih=2026-12-01': new Error('En çok 8 hafta ileriye bakılabilir.') })
+  );
+  const kok = await donem({ bas: '2026-12-01' }, () => true);
+  await bekle();
+  assert.match(kok.find(n => n.props.role === 'alert').textContent, /Haftanın ayrıntısı alınamadı: En çok 8 hafta ileriye bakılabilir\./);
+  assert.match(kok.textContent, /Kasa sonucu/, 'dönem özeti yerinde');
+  assert.match(kok.textContent, /İşlemleri gör/);
+  temizmi(kok.textContent);
+  const { donem: eski } = await haftaEkranlari(haftaApi({ '/api/rapor/hafta?tarih=2026-12-01': haftaYanit() }));
+  const k2 = await eski({ bas: '2026-12-01' }, () => false);
+  await bekle();
+  assert.doesNotMatch(k2.textContent, /Kargo ödemesi|alınamadı/);
+});
+
+test('mobil gelecek hafta: listedeki satıra düşmez, ödenenler boş, ödenecekler dolu; sonraki haftaya sınıra kadar geçilir', async () => {
+  const gelecek = haftaYanit({
+    baslangic: '2026-12-07',
+    bitis: '2026-12-13',
+    durum: 'Gelecek',
+    ozet: null,
+    odenenler: [],
+    odenecekler: [haftaKalem({ tarih: '2026-12-10', aciklama: 'Aralık kirası', kaynak: 'AylikGider', giderTuru: 'KiraAidat' })],
+    tahmin: null,
+  });
+  const { donem, gidilen } = await haftaEkranlari(haftaApi({ '/api/rapor/hafta?tarih=2026-12-07': gelecek }));
+  const kok = await donem({ bas: '2026-12-07' }, () => true);
+  await bekle();
+  const metin = kok.textContent;
+  assert.match(metin, /2026-12-07\.\.2026-12-13/, 'başlık yanıttaki dönemden');
+  assert.doesNotMatch(metin, /Kasa sonucu|Kasa devri/, 'bugünün haftasının rakamları gösterilmez');
+  assert.match(metin, /Bu hafta ödeme yok\./);
+  assert.match(metin, /Aralık kirası.*Aylık gider.*Kira ve aidat/);
+  assert.doesNotMatch(metin, /Tahmini hafta sonu/);
+  const sonraki = kok.find(n => n.tag === 'button' && /Sonraki hafta/.test(n.textContent));
+  assert.ok(sonraki);
+  sonraki.listeners.click();
+  assert.equal(JSON.stringify(gidilen), JSON.stringify([['donem', { bas: '2026-12-14' }]]));
+  temizmi(metin);
+  // Bugünden 56 gün sonrası son sınırdır: 2027-01-25 haftasından sonrası yok.
+  const son = haftaYanit({
+    baslangic: '2027-01-25',
+    bitis: '2027-01-31',
+    durum: 'Gelecek',
+    ozet: null,
+    odenenler: [],
+    odenecekler: [],
+    tahmin: null,
+  });
+  const { donem: d2 } = await haftaEkranlari(haftaApi({ '/api/rapor/hafta?tarih=2027-01-25': son }));
+  const k2 = await d2({ bas: '2027-01-25' }, () => true);
+  await bekle();
+  assert.equal(
+    k2.find(n => n.tag === 'button' && /Sonraki hafta/.test(n.textContent)),
+    undefined
+  );
+});
+
+test('mobil haftalık listesi gelecek haftaları sunar; dokunmak o haftanın dönem ayrıntısına gider', async () => {
+  const { haftalik, gidilen } = await haftaEkranlari(haftaApi());
+  const kok = await haftalik();
+  const metin = kok.textContent;
+  assert.match(metin, /Gelecek haftalar/);
+  const sira = kok.children.filter(x => typeof x === 'object');
+  const etiketSirasi = sira.findIndex(x => x.props.class === 'etiket');
+  const haftaSirasi = sira.findIndex(x => x.props.class === 'hafta');
+  assert.ok(haftaSirasi >= 0 && etiketSirasi > haftaSirasi, 'Gelecek haftalar geçmiş haftaların altında');
+  const dugmeler = [];
+  const topla = n => {
+    if (n.tag === 'button' && n.props.class === 'satir') dugmeler.push(n);
+    n.children.filter(x => typeof x === 'object').forEach(topla);
+  };
+  topla(kok);
+  assert.equal(dugmeler.length, 9, 'sekiz pazartesi haftası ve ay sonunda kesilen ikinci parça');
+  assert.deepEqual(dugmeler.map(d => d.textContent).slice(0, 2), ['2026-12-07..2026-12-13', '2026-12-14..2026-12-20']);
+  dugmeler[0].listeners.click();
+  assert.equal(JSON.stringify(gidilen), JSON.stringify([['donem', { bas: '2026-12-07' }]]));
+  temizmi(metin);
+});
+
+test('mobil haftanın ayrıntısında izleyici için yazma eylemi yoktur', async () => {
+  const { donem } = await haftaEkranlari(haftaApi({ '/api/rapor/hafta?tarih=2026-12-01': haftaYanit() }), { rol: 'viewer' });
+  const kok = await donem({ bas: '2026-12-01' }, () => true);
+  await bekle();
+  const dugmeler = [];
+  const topla = n => {
+    if (n.tag === 'button' || n.tag === 'input' || n.tag === 'form') dugmeler.push(n.textContent);
+    n.children.filter(x => typeof x === 'object').forEach(topla);
+  };
+  topla(kok);
+  assert.match(kok.textContent, /Ödenenler.*Ödenecekler/, 'izleyici ayrıntıyı görür');
+  assert.deepEqual(
+    dugmeler.filter(t => !/^(İşlemleri gör|Sonraki hafta)/.test(t)),
+    []
+  );
+});
+
+test('mobil dönem özeti ayrıntıdaki bugüne kadarki özetten çizilir ve not görünür; geçmiş haftada not yoktur', async () => {
+  const ozet = {
+    kanallar: [{ kanal: 'MEZAT', gelen: 0, giden: 300, sonuc: -300, devir: 8700 }],
+    toplamGelen: 0,
+    toplamGiden: 300,
+    kasaSonucu: -300,
+    kasaDevir: 9700,
+  };
+  const yol = '/api/rapor/hafta?tarih=2026-12-01';
+  // Haftalık satır giden 550 der (ileri tarihli gider dahil); ayrıntının özeti 300.
+  const { donem } = await haftaEkranlari(haftaApi({ [yol]: haftaYanit({ ozet }) }));
+  const kok = await donem({ bas: '2026-12-01' }, () => true);
+  assert.match(kok.textContent, /Toplam giden550 ₺/, 'yüklenene kadar haftalık satır');
+  await bekle();
+  const metin = kok.textContent;
+  assert.match(metin, /Toplam giden300 ₺/);
+  assert.doesNotMatch(metin, /Toplam giden550/);
+  assert.match(metin, /Kasa devri9700 ₺/);
+  assert.match(metin, /Giden300 ₺.*Kanal devri8700 ₺/);
+  assert.equal((metin.match(/Bugüne kadar girilmiş gelir ve giderle\./g) || []).length, 2);
+  temizmi(metin);
+  // Ayrıntı alınamazsa satır olduğu gibi kalır, not yok.
+  const { donem: d2 } = await haftaEkranlari(haftaApi({ [yol]: new Error('kesildi') }));
+  const k2 = await d2({ bas: '2026-12-01' }, () => true);
+  await bekle();
+  assert.match(k2.textContent, /Toplam giden550 ₺/);
+  assert.doesNotMatch(k2.textContent, /Bugüne kadar girilmiş/);
+  // Geçmiş hafta: özet ayrıntıdan, not yok.
+  const { donem: d3 } = await haftaEkranlari(haftaApi({ [yol]: haftaYanit({ durum: 'Gecmis', ozet, tahmin: null, odenecekler: [] }) }));
+  const k3 = await d3({ bas: '2026-12-01' }, () => true);
+  await bekle();
+  assert.match(k3.textContent, /Toplam giden300 ₺/);
+  assert.doesNotMatch(k3.textContent, /Bugüne kadar girilmiş/);
+});
+
+test('mobil raporda satırı olan gelecek haftada ayrıntı yüklenince satır rakamları özet olarak kalmaz', async () => {
+  const liste = [
+    ...haftaListe(),
+    {
+      donem: { start: '2026-12-07', end: '2026-12-13' },
+      kanallar: [{ kanal: 'MEZAT', gelen: 0, giden: 900, sonuc: -900, devir: 7400 }],
+      toplamGelen: 0,
+      toplamGiden: 900,
+      kasaSonucu: -900,
+      kasaDevir: 8550,
+      dagilimBekleyenTutar: 0,
+    },
+  ];
+  const yol = '/api/rapor/hafta?tarih=2026-12-07';
+  const gelecek = haftaYanit({
+    baslangic: '2026-12-07',
+    bitis: '2026-12-13',
+    durum: 'Gelecek',
+    ozet: null,
+    odenenler: [],
+    odenecekler: [
+      haftaKalem({ tarih: '2026-12-10', aciklama: 'Aralık kirası', kaynak: 'AylikGider', giderTuru: 'KiraAidat', toplam: 900 }),
+    ],
+    tahmin: null,
+  });
+  const { donem } = await haftaEkranlari(haftaApi({ '/api/rapor/haftalik': liste, [yol]: gelecek }));
+  const kok = await donem({ bas: '2026-12-07' }, () => true);
+  assert.match(kok.textContent, /Toplam giden900 ₺/, 'yüklenene kadar haftalık satır');
+  await bekle();
+  assert.doesNotMatch(kok.textContent, /Toplam giden|Kasa sonucu|Kasa devri/);
+  assert.match(kok.textContent, /Bu hafta ödeme yok\./);
+  temizmi(kok.textContent);
+  const { donem: d2 } = await haftaEkranlari(haftaApi({ '/api/rapor/haftalik': liste, [yol]: new Error('kesildi') }));
+  const k2 = await d2({ bas: '2026-12-07' }, () => true);
+  await bekle();
+  assert.match(k2.textContent, /Toplam giden900 ₺/);
+});

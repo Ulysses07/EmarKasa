@@ -39,9 +39,13 @@ public partial class AppShell : Shell
         UygulamaGuncellemeViewModel guncellemeler)
     {
         InitializeComponent();
+        // Haftalık'ın üstüne yığılan ayrıntı sayfası (menüde öğesi yok; Haftalık seçili kalır).
+        Routing.RegisterRoute(Views.HaftaAyrintisiPage.Rota, typeof(Views.HaftaAyrintisiPage));
         _auth = auth;
         _guncellemeler = guncellemeler;
-        _guncellemeler.KurulumEngeli = () => UygulamaKurulumKarari.Engel(CurrentPage is Views.HaftalikPage or Views.LoginPage, KurulumBaglamlari());
+        // Haftanın ayrıntısı Haftalık'ın salt okunur alt sayfasıdır (form yok); orada da kurulabilir.
+        _guncellemeler.KurulumEngeli = () => UygulamaKurulumKarari.Engel(
+            CurrentPage is Views.HaftalikPage or Views.HaftaAyrintisiPage or Views.LoginPage, KurulumBaglamlari());
         _guncellemeler.KurulumOnayi = paket => DisplayAlertAsync("Uygulama güncellemesi",
             $"Sürüm {paket.Surum} kurulacak. Emar Kasa kapanıp yeniden açılacak. Şimdi kurulsun mu?", "Kur ve yeniden başlat", "Şimdi değil");
         _bildirimNobetcisi = bildirimNobetcisi;

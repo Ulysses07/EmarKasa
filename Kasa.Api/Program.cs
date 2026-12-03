@@ -18,6 +18,7 @@ builder.Services.AddDbContext<KasaDbContext>(o =>
 builder.Services.AddKasaSaati();
 
 builder.Services.AddScoped<HesapServisi>();
+builder.Services.AddScoped<HaftaAyrintisiServisi>();
 builder.Services.AddScoped<IslemListeServisi>();
 builder.Services.AddSingleton<IPdfMetinOkuyucu, PdfMetinOkuyucu>();
 // Yapay zekâ önerileri (varsayılan kapalı; kapalıyken dış bağlantı kurulmaz).
