@@ -20,6 +20,7 @@ export function runtimeRequestAllowed(runtime, path, method = 'GET') {
       '/api/auth/me',
       '/api/rapor/panel',
       '/api/rapor/haftalik',
+      '/api/rapor/hafta',
       '/api/rapor/aylik',
       '/api/rapor/gider-turleri',
       '/api/islemler',
@@ -215,6 +216,62 @@ export function navigationFor(role, runtime = { saltOkunur: false }) {
 export function currentPeriod(weeks, date = today()) {
   return weeks.find(w => w.donem.start <= date && date <= w.donem.end) || [...weeks].reverse().find(w => w.donem.start <= date) || weeks[0];
 }
+// Haftanın ayrıntısı (GET /api/rapor/hafta; docs/specs/2026-12-03-haftanin-ayrintisi.md). Sunucu bugünden en çok 56 gün ilerisini
+// yanıtlar; seçici ve telefon bu sınıra göre gelecek haftaları sunar (sunucu dönem kuralıyla: pazartesi–pazar, ay sonunda kesilir).
+export const HAFTA_ILERI_GUN = 56;
+const gunNesnesi = tarih => new Date(`${tarih}T00:00:00Z`);
+const gunMetni = date => date.toISOString().slice(0, 10);
+const gunEkle = (tarih, gun) => {
+  const date = gunNesnesi(tarih);
+  date.setUTCDate(date.getUTCDate() + gun);
+  return gunMetni(date);
+};
+function donemParcasi(tarih) {
+  const date = gunNesnesi(tarih);
+  const pazartesi = gunEkle(tarih, -((date.getUTCDay() + 6) % 7));
+  const aySonu = gunMetni(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)));
+  const pazar = gunEkle(pazartesi, 6);
+  const ayBasi = `${tarih.slice(0, 8)}01`;
+  return { start: pazartesi > ayBasi ? pazartesi : ayBasi, end: pazar < aySonu ? pazar : aySonu };
+}
+// Haftalık raporun bitirdiği dönemden sonra gelen, bugünden en çok HAFTA_ILERI_GUN gün ilerideki dönemler (eskiden yeniye).
+export function gelecekDonemler(weeks, bugun = today()) {
+  const sinir = gunEkle(bugun, HAFTA_ILERI_GUN);
+  const raporSonu = (weeks || []).reduce((son, w) => (w.donem.end > son ? w.donem.end : son), bugun);
+  const sonuc = [];
+  for (let parca = donemParcasi(bugun); ;) {
+    const sonraki = gunEkle(parca.end, 1);
+    if (sonraki > sinir) break;
+    parca = donemParcasi(sonraki);
+    if (parca.start > raporSonu) sonuc.push(parca);
+  }
+  return sonuc;
+}
+// Ödenen ve ödenecek kalemin kaynak adı. Ödenende kaynak Kasa kontrolü döküm türüdür (KasaHareketTurleri); ödenecekte aynı kodlar
+// (HaftaOdenecekTurleri) ve ileri tarihli kayıtlı gider. Ödenecekte kart ödemesi kodu "Kart ekstresi"dir (ödenince kart ödemesi olur).
+// Kod listesi Kodlar.cs ile aynıdır; ui-core.test.mjs ikisini karşılaştırır.
+export const HAFTA_KAYNAK_ADLARI = {
+  Gelir: 'Dönem geliri',
+  EkstreGeliri: 'Ekstre geliri',
+  EkGelir: 'Ek gelir',
+  KrediCekimi: 'Kredi çekimi',
+  Gider: 'Gider',
+  SabitGider: 'Sabit gider',
+  AylikGider: 'Aylık gider',
+  KartOdemesi: 'Kart ödemesi',
+  KartIadesi: 'Kart borcu iadesi',
+  KrediTaksidi: 'Kredi taksidi',
+  KartAySonu: 'Eski kart ay sonu düşümü',
+  Cek: 'Çek',
+  IleriTarihliGider: 'İleri tarihli gider',
+};
+export const haftaKaynakAdi = (kaynak, odenecek = false) =>
+  odenecek && kaynak === 'KartOdemesi' ? 'Kart ekstresi' : (HAFTA_KAYNAK_ADLARI[kaynak] ?? kaynak ?? '');
+// Kanal tutarlarını yanıtın kanal sırasıyla sütunlara dizer (olmayan kanal 0).
+export const haftaKanalSutunlari = (kanallar, tutarlar) => (kanallar || []).map(k => (tutarlar || []).find(t => t.kanal === k)?.tutar ?? 0);
+export const HAFTA_BU_HAFTA_NOTU = 'Bugüne kadar girilmiş gelir ve giderle.';
+export const HAFTA_ODENEN_BOS = 'Bu hafta ödeme yok.';
+export const HAFTA_ODENECEK_BOS = 'Bu haftaya vadesi düşen ödeme yok.';
 export function monthlyTotals(report) {
   const incoming = report.kanallar.reduce((sum, k) => sum + Math.round(k.gelen * 100), 0) + Math.round((report.genelGelir || 0) * 100);
   const expenses =

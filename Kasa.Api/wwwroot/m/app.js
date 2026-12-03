@@ -11,6 +11,13 @@ import {
   TURSUZ_AD,
   giderTuruAdi,
   giderTuruPosMetni,
+  gelecekDonemler,
+  haftaKaynakAdi,
+  haftaKanalSutunlari,
+  HAFTA_ILERI_GUN,
+  HAFTA_BU_HAFTA_NOTU,
+  HAFTA_ODENEN_BOS,
+  HAFTA_ODENECEK_BOS,
 } from '../ui-core.js';
 import {
   AYLAR,
@@ -754,18 +761,146 @@ EKRANLAR.haftalik = async () => {
     return el;
   };
   const kutular = ters.map(kutu);
+  // Bugünden en çok 8 hafta ileri: dokunmak o haftanın dönem ayrıntısını (ödenecekler) açar.
+  const gelecek = gelecekDonemler(liste, isoGun());
   return h(
     'div',
     { class: 'ekran s10' },
     h('div', { class: 'aciklama' }, 'Haftalar pazartesi başlar; ay sonunda hafta ikiye bölünür.'),
+    gelecek.length > 0 && [
+      etiket('Gelecek haftalar'),
+      h(
+        'div',
+        { class: 'liste' },
+        gelecek.map(d =>
+          h(
+            'button',
+            { type: 'button', class: 'satir', onclick: () => git('donem', { bas: d.start }) },
+            h('span', { class: 'satir-yazi' }, h('b', {}, donemAdi(d))),
+            okIsareti()
+          )
+        )
+      ),
+    ],
     kutular
   );
 };
 
-EKRANLAR.donem = async ekran => {
+// Haftanın ayrıntısı (salt okunur; izleyici ve editör aynı görür): kalem başına bir kutu, altında sıfırdan farklı kanal payları.
+// Tutarlar ödeme yönündedir (gider artı). Hata kendi satırında kalır, dönem ekranını bozmaz.
+function haftaKalemKutusu(kalem, kanallar, odenecek) {
+  const paylar = [
+    ...haftaKanalSutunlari(kanallar, kalem.kanallar).map((tutar, i) => [kanallar[i], tutar]),
+    ['Kanal dışı', kalem.kanalDisi],
+  ].filter(([, tutar]) => Number(tutar) !== 0);
+  const alt = [
+    kisaTarih(kalem.tarih),
+    haftaKaynakAdi(kalem.kaynak, odenecek),
+    kalem.giderTuru && giderTuruAdi(kalem.giderTuru),
+    kalem.otomatik && 'otomatik',
+  ];
+  return h(
+    'div',
+    { class: 'kart-kutu' },
+    h('div', { class: 'bas' }, h('b', {}, kalem.aciklama), h('span', { class: 'num', style: { fontWeight: 700 } }, tl(kalem.toplam))),
+    h(
+      'div',
+      { class: 'alt-yazi' },
+      alt.filter(Boolean).join(' · '),
+      kalem.gecikmis && h('span', { class: 'etiketcik gecikmis' }, 'Gecikmiş')
+    ),
+    kalem.not && h('div', { class: 'aciklama' }, kalem.not),
+    paylar.map(([ad, tutar]) => h('div', { class: 'kv' }, h('span', {}, ad), h('span', {}, tl(tutar))))
+  );
+}
+function haftaToplamKutusu(tutarlar, kanalDisi, kanallar) {
+  const paylar = [...haftaKanalSutunlari(kanallar, tutarlar).map((tutar, i) => [kanallar[i], tutar]), ['Kanal dışı', kanalDisi]].filter(
+    ([, tutar]) => Number(tutar) !== 0
+  );
+  const toplam = paylar.reduce((t, [, tutar]) => t + Math.round(tutar * 100), 0) / 100;
+  return h(
+    'div',
+    { class: 'kart-kutu' },
+    h('div', { class: 'bas' }, h('b', {}, 'Toplam'), h('span', { class: 'num', style: { fontWeight: 700 } }, tl(toplam))),
+    paylar.map(([ad, tutar]) => h('div', { class: 'kv' }, h('span', {}, ad), h('span', {}, tl(tutar))))
+  );
+}
+function haftaBolumleri(a) {
+  const odenenMi = a.durum !== 'Gecmis';
+  const uyari = a.uyari?.trim();
+  return [
+    etiket('Ödenenler'),
+    a.odenenler.length
+      ? [
+          a.odenenler.map(k => haftaKalemKutusu(k, a.kanallar, false)),
+          haftaToplamKutusu(a.toplamlar.odenen, a.toplamlar.odenenKanalDisi, a.kanallar),
+        ]
+      : h('div', { class: 'aciklama' }, HAFTA_ODENEN_BOS),
+    odenenMi && [
+      etiket('Ödenecekler'),
+      uyari && h('div', { class: 'hata-yazi', role: 'alert' }, uyari),
+      a.odenecekler.length
+        ? [
+            a.odenecekler.map(k => haftaKalemKutusu(k, a.kanallar, true)),
+            haftaToplamKutusu(a.toplamlar.odenecek, a.toplamlar.odenecekKanalDisi, a.kanallar),
+          ]
+        : h('div', { class: 'aciklama' }, HAFTA_ODENECEK_BOS),
+    ],
+    a.tahmin && [
+      etiket('Tahmini hafta sonu'),
+      h(
+        'div',
+        { class: 'kart-kutu' },
+        [
+          ...haftaKanalSutunlari(a.kanallar, a.tahmin.kanallar).map((tutar, i) => [a.kanallar[i], tutar]),
+          ['Kanal dışı', a.tahmin.kanalDisi],
+          ['Genel kasa', a.tahmin.genelKasa],
+        ].map(([ad, tutar]) => h('div', { class: 'kv' }, h('span', {}, ad), h('span', {}, tl(tutar))))
+      ),
+      h('div', { class: 'aciklama' }, HAFTA_BU_HAFTA_NOTU),
+    ],
+  ];
+}
+// kutu: ayrıntının yazılacağı yer. baslik: dönem ekranı listedeki bir haftaya ait değilse (gelecek hafta) başlığı ayrıntı yazar.
+async function haftaAyrintisiYukle(kutu, tarih, guncelMi, baslik = false) {
+  let a;
+  try {
+    a = await api(`/api/rapor/hafta?tarih=${tarih}`);
+  } catch (hata) {
+    if (guncelMi()) kutu.replaceChildren(h('div', { class: 'hata-yazi', role: 'alert' }, `Haftanın ayrıntısı alınamadı: ${hata.message}`));
+    return;
+  }
+  if (!guncelMi()) return;
+  const sonraki = gunEkle(a.bitis, 1);
+  // replaceChildren diziyi düzleştirmez ve null'ı "null" diye yazar (h() ise düzleştirip atlar): içerik önce düzleştirilir.
+  const icerik = [
+    baslik && [
+      h('div', { style: { fontSize: '22px', fontWeight: 700, padding: '0 2px' } }, donemAdi({ start: a.baslangic, end: a.bitis })),
+      h(
+        'div',
+        { class: 'alt-yazi', style: { fontSize: '13px', padding: '0 2px' } },
+        a.durum === 'Gelecek' ? 'Gelecek hafta · vadesi düşen ödemeler' : 'Pazartesi–pazar dönemi'
+      ),
+    ],
+    haftaBolumleri(a),
+    sonraki <= gunEkle(isoGun(), HAFTA_ILERI_GUN) &&
+      h('button', { type: 'button', class: 'dugme', onclick: () => git('donem', { bas: sonraki }) }, 'Sonraki hafta'),
+  ];
+  kutu.replaceChildren(...icerik.flat(Infinity).filter(x => x != null && x !== false));
+}
+
+EKRANLAR.donem = async (ekran, guncelMi = () => true) => {
   const liste = durum.donemOnbellek.length ? durum.donemOnbellek : await haftalar();
-  const w = liste.find(x => x.donem.start === ekran.bas) || acikDonem(liste);
+  // Raporda satırı olmayan (gelecek) hafta istenmişse bugünün haftasına düşülmez: ayrıntı yalnız sunucudan gelir.
+  const w = liste.find(x => x.donem.start === ekran.bas) || (ekran.bas ? null : acikDonem(liste));
+  if (!w && ekran.bas) {
+    const ayrinti = h('div', { class: 'ekran' });
+    haftaAyrintisiYukle(ayrinti, ekran.bas, guncelMi, true);
+    return ayrinti;
+  }
   if (!w) return h('div', { class: 'ekran' }, h('div', { class: 'bos' }, 'Dönem bulunamadı.'));
+  const ayrintiKutusu = h('div', { class: 'ayrinti-kutusu' });
+  haftaAyrintisiYukle(ayrintiKutusu, w.donem.start, guncelMi);
   const { disiGider, genelGelir } = haftaSatirlari(w);
   const satirlar = [
     ['Toplam gelen', tl(w.toplamGelen)],
@@ -829,6 +964,7 @@ EKRANLAR.donem = async ekran => {
         ].map(([a, b]) => h('div', { class: 'kv' }, h('span', {}, a), h('span', {}, b)))
       )
     ),
+    ayrintiKutusu,
     h(
       'button',
       {

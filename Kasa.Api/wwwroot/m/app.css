@@ -450,6 +450,11 @@ textarea::placeholder {
 .ekran.s10 {
   gap: 10px;
 }
+.ayrinti-kutusu {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 .etiket {
   margin: 8px 2px 0;
   font-size: 11.5px;
@@ -897,6 +902,11 @@ textarea::placeholder {
 .etiketcik.bol {
   color: var(--soluk2);
   background: var(--ara);
+}
+.etiketcik.gecikmis {
+  margin-left: 6px;
+  color: var(--eksi);
+  background: var(--eksi-zemin);
 }
 .hafta-ic {
   display: flex;
