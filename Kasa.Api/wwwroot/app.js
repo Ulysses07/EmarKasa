@@ -39,6 +39,7 @@ import {
   input,
   field,
   select,
+  giderTuruSelect,
   section,
   help,
   monthPicker,
@@ -69,11 +70,20 @@ import {
   refreshOnConflict,
   confirmSimilar,
   requestIdentity,
+  requireEditor,
   page,
   registerScreens,
   navigate,
 } from './ui-shell.js';
-import { backupDiskLines, restoreReport, incomeWebPos, webPosInput } from './ui-core.js';
+import {
+  backupDiskLines,
+  restoreReport,
+  incomeWebPos,
+  webPosInput,
+  giderTuruAdi,
+  giderTuruSecilebilirMi,
+  giderTuruPosMetni,
+} from './ui-core.js';
 
 let monthlyRequest = 0;
 let transactionsRequest = 0;
@@ -678,6 +688,7 @@ async function renderMonthly(generation, month = today().slice(0, 7)) {
   const total = monthlyTotals(report);
   const monthInput = monthPicker('ay', month, { label: 'Rapor ayı' });
   const lock = h('div');
+  const typeHost = h('div');
   // Kural 2 (K2): kredi girişi Gelen ve Ay sonucu dışında, ayrı sütunda. Kural 1 ile dondurulmuş kapalı ayda (ya da eski sunucuda)
   // takipli kredi çekimi Gelen'in ve Ay sonucunun içindedir; sütun bilgi amaçlıdır.
   const creditSeparate = (report.kuralSurumu || 1) >= 2;
@@ -754,6 +765,7 @@ async function renderMonthly(generation, month = today().slice(0, 7)) {
           { class: 'plan-note' },
           `Yalnız genel kasa gideri: ${money(report.genelGider)}. Yukarıdaki aylık gider toplamına dahildir; kanal kasalarına dağıtılmaz.`
         ),
+      typeHost,
       h(
         'p',
         { class: 'plan-note' },
@@ -761,6 +773,7 @@ async function renderMonthly(generation, month = today().slice(0, 7)) {
       ),
     ])
   );
+  loadExpenseTypes(typeHost, year, period, () => generation === renderId && request === monthlyRequest);
   if (!runtime.saltOkunur) {
     try {
       const panel = await monthlyUi.lockPanel(
@@ -773,6 +786,49 @@ async function renderMonthly(generation, month = today().slice(0, 7)) {
       if (generation === renderId && request === monthlyRequest) lock.replaceChildren(help(`Ay kilidi yüklenemedi: ${error.message}`));
     }
   }
+}
+// Aylık raporun "Gider türleri" bölümü (spec "Telefona uyumlu web arayüzü"): aylık rapordan bağımsız yüklenir, kendi hatasını gösterir ve
+// aylık raporu bozmaz. Salt okunurdur; izleyici de görür. Tutarlar gider olarak eksi ve kırmızı, sağa hizalı yazılır.
+async function loadExpenseTypes(host, year, month, current) {
+  let report;
+  try {
+    report = await api(`/api/rapor/gider-turleri?yil=${year}&ay=${month}`);
+  } catch (error) {
+    if (isAbortError(error) || !current()) return;
+    host.replaceChildren(section('Gider türleri', help(`Gider türleri alınamadı: ${error.message}`)));
+    return;
+  }
+  if (!current()) return;
+  const rows = report?.satirlar || [];
+  const channelNames = rows[0]?.kanallar?.map(k => k.kanal) || [];
+  const expense = value => moneyNode(-Number(value || 0), Number(value) > 0 ? 'negative' : '');
+  const posText = giderTuruPosMetni(report?.pos);
+  host.replaceChildren(
+    section(
+      'Gider türleri',
+      h(
+        'div',
+        { class: 'stack' },
+        report?.uyari && h('div', { class: 'notice', role: 'status' }, report.uyari),
+        rows.length
+          ? table(
+              ['Tür', ...channelNames, 'Ortak gider', 'Genel kasa', 'Dağılım bekleyen', 'Toplam'],
+              rows.map(r => [
+                r.ad || giderTuruAdi(r.tur),
+                ...channelNames.map((_, index) => expense(r.kanallar?.[index]?.tutar)),
+                expense(r.ortak),
+                expense(r.genel),
+                expense(r.dagilimBekleyen),
+                expense(r.toplam),
+              ]),
+              'Aylık gider türleri',
+              Array.from({ length: channelNames.length + 4 }, (_, index) => index + 1)
+            )
+          : help('Bu ay için gider yok.'),
+        posText && h('p', { class: 'plan-note' }, posText)
+      )
+    )
+  );
 }
 async function renderTransactions(generation, filters = {}) {
   const request = ++transactionsRequest;
@@ -796,6 +852,7 @@ async function renderTransactions(generation, filters = {}) {
     const query = new URLSearchParams({ baslangic: start, bitis: end, limit: String(TRANSACTION_PAGE_SIZE) });
     if (filters.kanal) query.set('kanal', filters.kanal);
     if (filters.cari) query.set('cari', filters.cari);
+    if (filters.giderTuru) query.set('giderTuru', filters.giderTuru);
     if (cursor) query.set('imlec', cursor);
     return `/api/islemler/sayfa?${query}`;
   };
@@ -826,6 +883,7 @@ async function renderTransactions(generation, filters = {}) {
         filters.kanal
       )
     ),
+    field('Gider türü', giderTuruSelect('giderTuru', filters.giderTuru || '', { filter: true })),
     field('Açıklama / ödeme yapılan yer', input('cari', filters.cari || '', { type: 'search' })),
     h('button', { type: 'submit', class: 'button' }, 'Listele')
   );
@@ -842,6 +900,8 @@ async function renderTransactions(generation, filters = {}) {
   let hasMore = first.devamVar;
   const count = h('p', { class: 'plan-note', role: 'status', 'aria-live': 'polite' });
   const list = h('div');
+  // Türünü değiştir yalnız türü yazar; tam düzenlemesi kapalı (ekstre, alış, aylık gider) kayıtta da çalışır.
+  const typeButton = e => button('Türünü değiştir', () => giderTuruDialog(e), 'small');
   const draw = () => {
     // Eski web listesinin tarih/kimlik sırası korunur; sunucunun imleci yenileri önce döndürür.
     const rows = [...expenses]
@@ -851,35 +911,44 @@ async function renderTransactions(generation, filters = {}) {
         h('span', {}, e.cari, e.not && h('small', { class: 'table-sub' }, e.not)),
         h('span', {}, e.kanal, e.alisId && h('small', { class: 'table-sub' }, `Alış #${e.alisId}`)),
         { Cari: 'Diğer gider', SabitGider: 'Sabit gider', KrediKarti: 'Kredi kartı' }[e.tip] || e.tip,
+        giderTuruAdi(e.giderTuru),
         moneyNode(e.tutarTl),
         e.ekstreKayitId
           ? h(
               'div',
               {},
               help('Ekstre / Hareket Yükle bölümünden yönetilir.'),
-              canEditCash() && button('Kaynak belgeyi aç', () => navigate('imports', { kayitId: e.ekstreKayitId }), 'small')
+              canEditCash() && button('Kaynak belgeyi aç', () => navigate('imports', { kayitId: e.ekstreKayitId }), 'small'),
+              canEditCash() && typeButton(e)
             )
           : e.aylikGiderOdemeId
             ? h(
                 'div',
                 {},
                 help('Aylık Giderler bölümünden yönetilir.'),
-                !runtime.saltOkunur && button('Aylık Giderler’i aç', () => navigate('monthly-expenses'), 'small')
+                !runtime.saltOkunur && button('Aylık Giderler’i aç', () => navigate('monthly-expenses'), 'small'),
+                canEditCash() && typeButton(e)
               )
             : canEditCash()
               ? e.alisId
-                ? button('Alışı aç', () => navigate('purchase', e.alisId), 'small')
+                ? h(
+                    'div',
+                    { class: 'row-actions' },
+                    button('Alışı aç', () => navigate('purchase', e.alisId), 'small'),
+                    typeButton(e)
+                  )
                 : h(
                     'div',
                     { class: 'row-actions' },
                     act('Düzenle', () => expenseDialog(e), 'small'),
+                    typeButton(e),
                     button('Sil', () => deleteExpense(e), 'small danger')
                   )
               : '',
       ]);
     list.replaceChildren(
       expenses.length
-        ? table(['Tarih', 'Açıklama', 'Kanal', 'Tür', 'Tutar', ''], rows, 'Gider kayıtları')
+        ? table(['Tarih', 'Açıklama', 'Kanal', 'Çeşit', 'Gider türü', 'Tutar', ''], rows, 'Gider kayıtları')
         : empty('Bu aralıkta gider yok', 'Tarih, kanal veya açıklama filtresini değiştirerek diğer kayıtları görebilirsiniz.')
     );
     count.textContent = `${expenses.length} işlem gösteriliyor · Gösterilen tutar toplamı ${money(sumCents(expenses.map(e => e.tutarTl)) / 100)}${hasMore ? ' · Daha eski kayıtlar var.' : ''}`;
@@ -1093,6 +1162,10 @@ async function expenseDialog(expense = null) {
     { required: true }
   );
   const total = signedAmountField('tutarTl', expense?.tutarTl ?? '', 'Tutar (₺)');
+  // Gider türü yalnız sınıflandırmadır (tutarı değiştirmez). Kaynağından gelen tür (kart ödemesi, kredi taksidi, çek ödemesi) seçilemez:
+  // formda salt okunur görünür, gövdede gönderilmez (sunucu kayıtlı türü korur); değiştirmek için listedeki "Türünü değiştir" kullanılır.
+  const typeFromSource = Boolean(expense?.giderTuru) && !giderTuruSecilebilirMi(expense.giderTuru);
+  const expenseType = typeFromSource ? null : giderTuruSelect('giderTuru', expense?.giderTuru || '');
   formDialog(
     expense ? 'Gideri düzenle' : 'Gider kaydet',
     h(
@@ -1105,7 +1178,12 @@ async function expenseDialog(expense = null) {
         field('Tarih', input('tarih', expense?.tarih || today(), { type: 'date', required: true })),
         total.node,
         field('Kanal', channel),
-        field('Gider türü', type)
+        field('Gider çeşidi', type),
+        expenseType
+          ? field('Gider türü', expenseType)
+          : help(
+              `Gider türü: ${giderTuruAdi(expense.giderTuru)}. Bu tür kaydın kaynağından gelir; listedeki “Türünü değiştir” ile değiştirilir.`
+            )
       ),
       cardField,
       installments.node,
@@ -1127,6 +1205,7 @@ async function expenseDialog(expense = null) {
         kanal: data.kanal,
         tip: data.tip,
         not: data.not.trim() || null,
+        giderTuru: expenseType ? expenseType.value : null,
         krediKartiId: data.tip === 'KrediKarti' ? optionalId(card.value) : null,
         ...installments.read(data.tarih),
         surum: expense?.surum ?? 0,
@@ -1156,6 +1235,42 @@ async function expenseDialog(expense = null) {
       if (!expense) identity.clear();
       closeModal();
       toast('Gider kaydedildi.');
+      await navigate(state.view);
+    }
+  );
+}
+// "Türünü değiştir": yalnız türü yazar (tutar, kanal ve tarih değişmez); ekstreden, alıştan ya da aylık giderden gelen ve tam düzenlemesi kapalı
+// kayıtta da çalışır. Kayıt arada başka yerde değiştiyse (409) ileti formda görünür ve liste güncel kayıtlarla yenilenir.
+function giderTuruDialog(expense) {
+  requireEditor();
+  const identity = requestIdentity();
+  const control = giderTuruSelect('giderTuru', giderTuruSecilebilirMi(expense.giderTuru) ? expense.giderTuru : '');
+  formDialog(
+    'Gider türünü değiştir',
+    h(
+      'div',
+      { class: 'stack' },
+      h(
+        'p',
+        { class: 'plain-note' },
+        `${dateText(expense.tarih)} tarihli “${expense.cari}” gideri (${money(expense.tutarTl)}). Şimdiki tür: ${giderTuruAdi(expense.giderTuru)}.`
+      ),
+      field('Gider türü', control),
+      help('Tür yalnız sınıflandırmadır; tutar, kanal, tarih ve kasa sonuçları değişmez.')
+    ),
+    'Türü kaydet',
+    async () => {
+      requireEditor();
+      await refreshOnConflict(
+        () =>
+          api(`/api/islemler/${expense.id}/gider-turu`, {
+            method: 'PUT',
+            body: identity({ giderTuru: control.value, surum: expense.surum }),
+          }),
+        () => navigate(state.view)
+      );
+      closeModal();
+      toast('Gider türü değiştirildi.');
       await navigate(state.view);
     }
   );

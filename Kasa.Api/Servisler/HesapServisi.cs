@@ -6,6 +6,8 @@ using System.Text.Json;
 using Kasa.Api.Data;
 using Kasa.Core;
 using Kasa.Core.Kodlar;
+// HesapServisi.GiderTurleri (tür dağılımı raporu) sınıfın içinde Kodlar.GiderTurleri adını gölgeler.
+using GiderTuruKodlari = Kasa.Core.Kodlar.GiderTurleri;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
@@ -432,7 +434,7 @@ public class HesapServisi
                     }
             foreach (var installment in takipliTaksitler[loan.Id])
             {
-                var satir = new Islem(installment.Tarih, loan.Ad + " / " + installment.No + ". taksit", installment.Tutar, KanalEtiketleri.DagilimBekliyor, GiderTipi.Cari) { Kaynak = "KrediTaksiti:" + installment.Id, KaynakAnahtari = "TakipKrediTaksit:" + installment.Id };
+                var satir = new Islem(installment.Tarih, loan.Ad + " / " + installment.No + ". taksit", installment.Tutar, KanalEtiketleri.DagilimBekliyor, GiderTipi.Cari) { Kaynak = "KrediTaksiti:" + installment.Id, KaynakAnahtari = "TakipKrediTaksit:" + installment.Id, GiderTuru = GiderTuruKodlari.KrediTaksidi };
                 foreach (var (ad, tutar, sorun) in Coz(Paylar(VeriKarantinasi.Oku<KanalPayYaz>(installment.DagilimJson)), installment.Tutar, "dağılımı okunamadı"))
                     if (ad is not null)
                         islemler.Add(satir with { TutarTl = tutar, Kanal = ad });
@@ -481,7 +483,7 @@ public class HesapServisi
                     }
                     islemler.Add(new(payment.Tarih, "Kart ödemesi", share.Tutar, bekliyor ? KanalEtiketleri.DagilimBekliyor : share.Kanal, GiderTipi.KrediKarti, payment.Not,
                         DagilimBekliyor: bekliyor, NakitKartOdemesi: true)
-                    { Kaynak = kaynak, KaynakAnahtari = payment.Anahtar });
+                    { Kaynak = kaynak, KaynakAnahtari = payment.Anahtar, GiderTuru = GiderTuruKodlari.KartOdemesi });
                 }
             }
         }
@@ -537,7 +539,7 @@ public class HesapServisi
                 if (etki != 0)
                     islemler.Add(new(p.Tarih, "Kart ödemesi", etki, KanalEtiketleri.DagilimBekliyor, GiderTipi.KrediKarti, p.Not,
                         DagilimBekliyor: true, NakitKartOdemesi: true)
-                    { Kaynak = "KartOdemesi:" + cardId + ":" + p.Id, KaynakAnahtari = "TakipKartOdeme:" + p.Id });
+                    { Kaynak = "KartOdemesi:" + cardId + ":" + p.Id, KaynakAnahtari = "TakipKartOdeme:" + p.Id, GiderTuru = GiderTuruKodlari.KartOdemesi });
             }
             var tarihler = aktif.Select(p => p.Tarih).ToList();
             var iadeSayisi = 0;
@@ -552,7 +554,7 @@ public class HesapServisi
                 tarihler.Add(iade.Tarih);
                 islemler.Add(new(iade.Tarih, "Kart ödemesi", -duzeltme, KanalEtiketleri.DagilimBekliyor, GiderTipi.KrediKarti, "Önceden sayılan kart borcu iadesi: " + iade.Aciklama,
                     DagilimBekliyor: true, NakitKartOdemesi: true)
-                { Kaynak = "KartIadesi:" + cardId + ":" + iade.Id, KaynakAnahtari = "TakipHarcama:" + iade.Id });
+                { Kaynak = "KartIadesi:" + cardId + ":" + iade.Id, KaynakAnahtari = "TakipHarcama:" + iade.Id, GiderTuru = GiderTuruKodlari.KartOdemesi });
             }
             var iadeNotu = iadeSayisi > 0
                 ? $"; {iadeSayisi} devir iadesinin kasaya döndürdüğü önceden sayılan tutar ({Tl(iadeToplami)}) kasaya geri eklendi, kanalı 'Dağılım bekliyor'" : "";
@@ -709,6 +711,50 @@ public class HesapServisi
         return Aylik(yil, ay, ct, kural);
     }
 
+    /// <summary>Kilitli ayın tür dağılımı dondurulmuş raporla uyuşmadığında yanıtın uyarısı.</summary>
+    internal const string KilitliAyDagilimUyarisi = "Bu ay kapatıldıktan sonra kayıtları değişti; tür dağılımı kapatılmış rapordan farklı.";
+
+    // Dondurulmuş raporun yanıt biçimi (AyRaporAnlikGoruntusu: web varsayılanları).
+    private static readonly JsonSerializerOptions RaporJson = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// Ayın gider türü dağılımı ve POS komisyonu oranı (<c>GET /api/rapor/gider-turleri</c>; docs/specs/2026-12-02-gider-turleri.md "API").
+    /// Dondurulmuş raporun parçası değildir: açık ayda da kilitli ayda da kayıtlardan, <see cref="AylikVeKarantina"/> ile aynı yükleme ve
+    /// ayın kanal kümesiyle (<see cref="AyRaporu"/>) hesaplanır; kanal sütunları ayın raporunun kanallarıdır, raporun sırasıyla. Kilitli
+    /// ayın dondurulmuş raporu varsa gider sütunları (kanal başına cari, sabit, kart ve Ortak payı; yalnız genel kasa; dağılım bekleyen)
+    /// aynı yükten hesaplanan canlı raporla karşılaştırılır. Tür dağılımı canlı raporun gider sütunlarına eşit olduğundan (değişmez) fark,
+    /// dağılımın kapatılmış rapordan farklı olduğunu söyler: <see cref="GiderTuruRaporuDto.Uyari"/> dolar, rakamlar uydurulmaz.
+    /// Tek okuma anlık görüntüsünde çalışır.
+    /// </summary>
+    public GiderTuruRaporuDto GiderTurleri(int yil, int ay, CancellationToken ct = default)
+    {
+        using var okuma = _db.OkumaBaslat();
+        var y = Yukle(new TakipHesapBaglami(_db, ct), AyRaporAnlikGoruntusu.AySonu(yil, ay), new DateOnly(yil, ay, 1));
+        var rapor = AyRaporu(y, yil, ay, AcikAyKurali);
+        var kanallar = y.Kanallar.ToDictionary(k => k.Ad);
+        var dagilim = HesapMotoru.GiderTurleriHesapla(yil, ay, rapor.Kanallar.Select(k => kanallar[k.Kanal]).ToList(), y.Islemler);
+        ct.ThrowIfCancellationRequested();
+        var pos = PosOzeti.Ay(_db, yil, ay, dagilim.Satirlar.Where(s => s.Tur == GiderTuruKodlari.PosKomisyonu).Sum(s => s.Toplam));
+        var uyari = AyRaporAnlikGoruntusu.Oku(_db, yil, ay)?.Deserialize<AylikRapor>(RaporJson) is { } donmus && !GiderleriAyni(donmus, rapor)
+            ? KilitliAyDagilimUyarisi : null;
+        return new(yil, ay, dagilim.Satirlar, pos, uyari);
+    }
+
+    /// <summary>İki aylık raporun gider sütunları aynı mı. Kanallar sırayla karşılaştırılır, adla değil: kilitli ayın satırları ayın kanal
+    /// kümesinin sırasıdır ve kanal ay kapatıldıktan sonra yeniden adlandırılmış olabilir. Birinde olmayan satır sıfır sayılır.</summary>
+    private static bool GiderleriAyni(AylikRapor donmus, AylikRapor canli)
+    {
+        static (decimal, decimal, decimal, decimal) Giderler(IReadOnlyList<KanalAylik> satirlar, int i) =>
+            i < satirlar.Count ? (satirlar[i].CariGiden, satirlar[i].SabitGider, satirlar[i].KrediKarti, satirlar[i].OrtakPay) : default;
+        for (var i = 0; i < Math.Max(donmus.Kanallar.Count, canli.Kanallar.Count); i++)
+            if (Giderler(donmus.Kanallar, i) != Giderler(canli.Kanallar, i))
+                return false;
+        return donmus.GenelGider == canli.GenelGider && donmus.DagilimBekleyenTutar == canli.DagilimBekleyenTutar;
+    }
+
+    /// <summary>Hesap motoruna giren gider satırları (kayıtlar, türetilmiş kart ödemesi, kredi taksidi ve çek satırları); gider türü 
+    /// kaynağından gelen satırlarda dolu olur.</summary>
+    internal IReadOnlyList<Islem> Satirlar(CancellationToken ct = default) => Yukle(new TakipHesapBaglami(_db, ct)).Islemler;
     public IReadOnlyList<Donem> Donemler(CancellationToken ct = default) => Yukle(new TakipHesapBaglami(_db, ct)).Donemler;
 
     public PanelDto Panel(CancellationToken ct = default) => Panel(new TakipHesapBaglami(_db, ct));

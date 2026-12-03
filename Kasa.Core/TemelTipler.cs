@@ -35,6 +35,9 @@ public record Islem(
     /// <summary>Kasa hareket dökümünde satırın kaydı (<see cref="HesapMotoru.KasaHareketleri"/>): denetim izindeki varlık adı ve
     /// kimliği ("Islem:812", "Kredi:5", "TakipKrediTaksit:9", "TakipKartOdeme:44", "TakipHarcama:12"). Hesaba girmez.</summary>
     public string? KaynakAnahtari { get; init; }
+
+    /// <summary>Gider türü (<see cref="Kodlar.GiderTurleri"/>); null = türü belirlenmemiş. Yalnız sınıflandırma: hesaba girmez.</summary>
+    public string? GiderTuru { get; init; }
 }
 
 /// <summary>Haftalık gelen — dönem başına, kanal başına tek rakam.</summary>

@@ -9,7 +9,7 @@ public record LoginYanit(string Rol, string Token, string? Cihaz = null);
 /// geri gönderilir, kayıt arada değiştiyse sunucu 409 verir. Eski sunucu göndermez (0).</summary>
 public record KanalDto(int Id, string Ad, bool Aktif, int Sira, decimal AcilisDevri, int Surum = 0);
 public record IslemDto(int Id, DateOnly Tarih, string Cari, decimal TutarTl, string Kanal, GiderTipi Tip, string? Not, int? KrediKartiId = null, int? AlisId = null, bool DagilimBekliyor = false, int? AylikGiderOdemeId = null, int? EkstreKayitId = null,
-    int Surum = 0, string? ErpCari = null);
+    int Surum = 0, string? GiderTuru = null, string? ErpCari = null);
 public record GelenDto(int Id, DateOnly DonemStart, string Kanal, decimal TutarTl, int? KanalId = null, bool EskiYinelenenGrup = false, int Surum = 0, decimal WebPosTutarTl = 0);
 /// <summary>YeniTakip/Aktif: kart yeni takipte ve yeni kullanıma açık; yeni kredi kartı gideri yalnız böyle bir karta bağlanabilir
 /// (K3). Eski sunucu göndermez: varsayılanlar eski kart gibidir (seçilemez).</summary>
@@ -66,7 +66,7 @@ public record KanalYaz(string Ad, bool Aktif, int Sira, decimal AcilisDevri, int
 /// Düzenlemede gönderilmez.</param>
 /// <param name="IlkKesimTarihi">Yalnız oluşturmada, isteğe bağlı ilk taksidin ekstre kesimi.</param>
 public record IslemYaz(DateOnly Tarih, string Cari, decimal TutarTl, string Kanal, GiderTipi Tip, string? Not, int? KrediKartiId = null, Guid? IstekId = null,
-    int? TaksitSayisi = null, DateOnly? IlkKesimTarihi = null, int Surum = 0);
+    int? TaksitSayisi = null, DateOnly? IlkKesimTarihi = null, int Surum = 0, string? GiderTuru = null);
 /// <param name="Id">Görülen satırın kimliği (satır yoksa null): silinip yeniden girilen satırın üzerine eski form yazamaz.</param>
 public record GelenYaz(DateOnly DonemStart, string Kanal, decimal TutarTl, int Surum = 0, int? Id = null, decimal? WebPosTutarTl = null);
 /// <summary>Bir ayın web POS ile gelen gelir toplamı kanal başına (GET /api/gelenler/webpos); ekstre web POS oranının dayanağı.</summary>

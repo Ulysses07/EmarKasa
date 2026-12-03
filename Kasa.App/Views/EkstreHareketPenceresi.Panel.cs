@@ -1,3 +1,4 @@
+using Kasa.App.Converters;
 using System.ComponentModel;
 using Kasa.App.Core;
 using static Kasa.App.Views.TakipUi;
@@ -242,6 +243,12 @@ public sealed partial class EkstreHareketPenceresi
                 SatirAlanlari(Alan("Tarih", YerTutucu(Girdi(nameof(s.TarihMetni)), "yıl-ay-gün")), Alan("Tutar", Girdi(nameof(s.TutarMetni)))),
                 Alan("Açıklama", Girdi(nameof(s.Aciklama))),
                 Alan("İşlem türü", Secim(nameof(s.IslemTurleri), nameof(s.IslemTuru))),
+                // Gider türü yalnız gider satırında; sınıflandırmadır, tutarı ve kanal dağılımını değiştirmez.
+                Goster(new VerticalStackLayout
+                {
+                    Spacing = 4,
+                    Children = { Alan("Gider türü", Secim(nameof(s.GiderTuruSecenekleri), nameof(s.GiderTuru))), GiderTuruDayanagi() }
+                }, nameof(s.GiderTuruGorunur)),
                 Goster(Alan("Kanal dağılımı", Secim(nameof(s.DagilimTurleri), nameof(s.DagilimTuru))), nameof(s.DagilimGorunur)),
                 Goster(Alan("Kart ödemesinde kullanılacak kart", Secim(nameof(s.Kartlar), nameof(s.Kart))), nameof(s.KartSecimiGorunur)),
                 Goster(Alan("İadenin kaynak harcaması", Secim(nameof(s.KaynakHarcamalar), nameof(s.KaynakHarcama), "Baslik")), nameof(s.IadeMi)),
@@ -267,6 +274,15 @@ public sealed partial class EkstreHareketPenceresi
         };
         icerik.BindingContext = s;
         return icerik;
+    }
+
+    /// <summary>Seçili türün dayanağı (kural, hafıza, yapay zekâ, ekstre açıklaması); öneriden gelmediyse ya da elle seçildiyse gizli.</summary>
+    private static Label GiderTuruDayanagi()
+    {
+        var etiket = Etiket("LblTakipKucuk");
+        etiket.SetBinding(Label.TextProperty, new Binding(nameof(EkstreSatirEditor.GiderTuruKaynagiMetni), stringFormat: "Tür önerisinin dayanağı: {0}"));
+        etiket.SetBinding(IsVisibleProperty, nameof(EkstreSatirEditor.GiderTuruKaynagiMetni), converter: new DoluIseConverter());
+        return etiket;
     }
 
     /// <summary>İşaretli satırlara toplu tür ve kanal dağılımı: doldurur, kaydetmez.</summary>

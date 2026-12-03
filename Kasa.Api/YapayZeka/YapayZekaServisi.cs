@@ -1,3 +1,4 @@
+using Kasa.Core;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -125,7 +126,7 @@ public sealed partial class YapayZekaServisi(YapayZekaAyarlari ayarlar, IYapayZe
         return new(Yonerge, baglam.ToString(), soru, Sema(kaynak, kanallar));
     }
 
-    private const string Yonerge = """
+    private static readonly string Yonerge = $"""
         Bir Türk perakende şirketinin banka ve kart hareketlerini sınıflandırıyorsun. Açıklamalar gizlilik için maskelidir: [n] gizlenmiş bir sözcüktür (kişi, firma ya da
         yer adı olabilir; aynı numara aynı sözcüktür), # gizlenmiş bir sayıdır. Yalnız verilen bilgiyle karar ver, tahmin ettiğin adı yazma.
 
@@ -139,8 +140,13 @@ public sealed partial class YapayZekaServisi(YapayZekaAyarlari ayarlar, IYapayZe
 
         Dağılım: geçmiş kararlarda aynı tür hareket hangi kanala yazıldıysa Kanal ve numaraları; şirketin geneline aitse Genel; bilinmiyorsa Belirsiz.
         Güven: geçmiş karar ya da açıklama açıkça gösteriyorsa Yuksek, güçlü ipucu varsa Orta, yoksa Dusuk.
-        Kategori: en çok üç sözcük (örnek: kargo, akaryakıt, banka masrafı). Açıklama: muhasebe için kısa ve düzgün Türkçe, en çok 60 karakter; gizli sözcükleri [n]
-        biçiminde aynen kullan, sayı yazma; düzeltmeye gerek yoksa boş bırak. Her satır numarası için tam bir yanıt ver.
+        Kategori: yalnız Gider satırında aşağıdaki gider türü kodlarından biri (kod = anlamı); başka türde ya da emin değilsen boş bırak.
+        BSMV ayrı tür değildir: kart işleminin BSMV'si PosKomisyonu, kredininki KrediMasrafi, öteki banka işlemlerininki BankaMasrafi olur; BSMV hiçbir
+        zaman VergiSgk değildir. Açıklama: muhasebe için kısa ve düzgün Türkçe, en çok 60 karakter; gizli sözcükleri [n] biçiminde aynen kullan, sayı yazma;
+        düzeltmeye gerek yoksa boş bırak. Her satır numarası için tam bir yanıt ver.
+
+        Gider türleri:
+        {string.Join('\n', GiderTuruListesi.Secilebilir.Select(k => $"{k} = {GiderTuruListesi.Ad(k)}"))}
         """;
 
     private static string Sema(string kaynak, IReadOnlyList<(int Id, string Ad)> kanallar)
@@ -157,7 +163,8 @@ public sealed partial class YapayZekaServisi(YapayZekaAyarlari ayarlar, IYapayZe
                 ["items"] = kanallar.Count == 0 ? new JsonObject { ["type"] = "integer" } : new JsonObject { ["type"] = "integer", ["enum"] = new JsonArray(kanallar.Select(k => (JsonNode)k.Id).ToArray()) },
             },
             ["guven"] = Metin(YapayZekaGuvenleri.Yuksek, YapayZekaGuvenleri.Orta, YapayZekaGuvenleri.Dusuk),
-            ["kategori"] = new JsonObject { ["type"] = "string" },
+            // Gider türü kodu ya da boş (gider değil ya da emin değil); kaynaktan gelen türler kullanıcıya da modele de seçtirilmez.
+            ["kategori"] = Metin([.. GiderTuruListesi.Secilebilir, ""]),
             ["aciklama"] = new JsonObject { ["type"] = "string" },
         };
         JsonObject Nesne(JsonObject alanlar) => new() { ["type"] = "object", ["properties"] = alanlar, ["required"] = new JsonArray(alanlar.Select(a => (JsonNode)a.Key).ToArray()), ["additionalProperties"] = false };
@@ -178,7 +185,7 @@ public sealed partial class YapayZekaServisi(YapayZekaAyarlari ayarlar, IYapayZe
             .OrderByDescending(k => k.Tarih).ThenByDescending(k => k.BelgeId).ThenByDescending(k => k.SatirNo).ToList();
 
     private static List<string> Ornekler(IEnumerable<EkstreHafizaServisi.Karar> kararlar, YapayZekaMaskesi maske) =>
-        kararlar.Select(k => $"{YonYazisi(k.Yon)} | {maske.Maskele(k.Anahtar).Metin} => {k.IslemTuru}{DagilimYazisi(k.IslemTuru, k.DagilimTuru, k.KanalIds)}").ToList();
+        kararlar.Select(k => $"{YonYazisi(k.Yon)} | {maske.Maskele(k.Anahtar).Metin} => {k.IslemTuru}{DagilimYazisi(k.IslemTuru, k.DagilimTuru, k.KanalIds)}{(k.GiderTuru is { } tur ? ", " + tur : "")}").ToList();
 
     private static string DagilimYazisi(string tur, string dagilim, IReadOnlyList<int> kanallar) =>
         tur is not (EkstreIslemTurleri.Gelir or EkstreIslemTurleri.Gider or EkstreIslemTurleri.KartHarcama) ? ""
@@ -192,8 +199,6 @@ public sealed partial class YapayZekaServisi(YapayZekaAyarlari ayarlar, IYapayZe
 
     [GeneratedRegex(@"\[\d{1,4}\]", RegexOptions.CultureInvariant)]
     private static partial Regex YerTutucu();
-    [GeneratedRegex(@"^[\p{L}\p{M} /&,.-]{1,40}$", RegexOptions.CultureInvariant)]
-    private static partial Regex KategoriDeseni();
 
     /// <summary>Doğrulanmış öneriler: yalnız sorulan satırlar, belgeye uygun tür, okunan yönle çelişmeyen, etkin kanallı. Okunamayan yanıtta null.</summary>
     internal static List<Oneri>? Coz(string metin, string kaynak, IReadOnlyDictionary<int, (string Yon, bool Uyarili, YapayZekaMaskesi.Maskeli Metin)> sorulan, IReadOnlySet<int> kanallar)
@@ -218,8 +223,8 @@ public sealed partial class YapayZekaServisi(YapayZekaAyarlari ayarlar, IYapayZe
             var guven = s.Yon is not ("Giris" or "Cikis") ? YapayZekaGuvenleri.Dusuk
                 : y.Guven is YapayZekaGuvenleri.Yuksek ? s.Uyarili ? YapayZekaGuvenleri.Orta : YapayZekaGuvenleri.Yuksek
                 : y.Guven is YapayZekaGuvenleri.Orta ? YapayZekaGuvenleri.Orta : YapayZekaGuvenleri.Dusuk;
-            var kategori = GirdiDogrulama.Temizle(y.Kategori ?? "").Trim();
-            sonuc[y.No] = new(y.No, y.Tur, dagilim, ids, guven, KategoriDeseni().IsMatch(kategori) ? kategori : "", YapayZekaMaskesi.GeriCevir(y.Aciklama, s.Metin));
+            // Kategori seçilebilir gider türü kodudur; listede olmayan (serbest metin, kaynaktan gelen tür) boş sayılır.
+            sonuc[y.No] = new(y.No, y.Tur, dagilim, ids, guven, GiderTuruListesi.SecilebilirMi(y.Kategori) ? y.Kategori! : "", YapayZekaMaskesi.GeriCevir(y.Aciklama, s.Metin));
         }
         return [.. sonuc.Values];
     }
@@ -268,12 +273,14 @@ public sealed partial class YapayZekaServisi(YapayZekaAyarlari ayarlar, IYapayZe
         // Kasa hareketi olmadığı ve yönü okunamayan satırın türü yalnız yazıdır.
         var doldur = o.IslemTuru != EkstreIslemTurleri.Atla && row.Yon is "Giris" or "Cikis";
         var neden = KontrolNedeni(row, o, ids, hafiza);
-        var bas = $"Yapay zekâ ({o.Guven switch { YapayZekaGuvenleri.Yuksek => "yüksek", YapayZekaGuvenleri.Orta => "orta", _ => "düşük" }} güven){(o.Kategori.Length > 0 ? ": " + o.Kategori : "")}.";
+        // Bu sürümden önce saklanan serbest metin kategori kod değildir: gösterilmez.
+        var kategori = GiderTuruListesi.SecilebilirMi(o.Kategori) ? o.Kategori : "";
+        var bas = $"Yapay zekâ ({o.Guven switch { YapayZekaGuvenleri.Yuksek => "yüksek", YapayZekaGuvenleri.Orta => "orta", _ => "düşük" }} güven){(kategori.Length > 0 ? ": " + GiderTuruListesi.Ad(kategori) : "")}.";
         var son = o.IslemTuru == EkstreIslemTurleri.Atla ? " Kasa hareketi olmayabilir; öyleyse yok sayın."
             : !doldur ? $" Olası tür: {TurAdi(o.IslemTuru)}; yönü belgeden kontrol edip kendiniz seçin."
             : neden is null ? "" : $" Kontrol edin: {neden}.";
         return new(row.No, YapayZekaDurumlari.Oneri, [], doldur || o.IslemTuru == EkstreIslemTurleri.Atla ? o.IslemTuru : null, doldur && kanalVar ? o.DagilimTuru : null, doldur && kanalVar ? ids : [],
-            bas + son, YapayZeka: new(o.Guven, o.Kategori, doldur ? o.Aciklama : null, neden is null, neden));
+            bas + son, YapayZeka: new(o.Guven, kategori, doldur ? o.Aciklama : null, neden is null, neden));
     }
 
     /// <summary>Önerinin kendiliğinden işaretlenmesini engelleyen ilk neden; yoksa null.</summary>

@@ -47,6 +47,9 @@ export function webModulu(dosya, ortam) {
   return import(url.href);
 }
 
+// append/replaceChildren'a verilen düğüm olmayan değer gerçek DOM'daki gibi metne döner (String(null) = "null").
+const metinDugumu = child => (child instanceof Element || typeof child === 'string' ? child : String(child));
+
 // Etkisiz DOM düğümü: testlerin sahte belgesi. Gerçek DOM'un testlerde kullanılan küçük bir alt kümesidir.
 export class Element {
   constructor(tag = 'div') {
@@ -93,11 +96,15 @@ export class Element {
   addEventListener(name, handler) {
     this.listeners[name] = handler;
   }
+  // Gerçek DOM gibi: append/replaceChildren düğüm olmayan her değeri (null, false, dizi, sayı) metne çevirir; dizi
+  // düzleştirilmez, null "null" olur. Düzleştirme ve boş atlama yalnız h() yardımcısının işidir.
   append(...children) {
+    children = children.map(metinDugumu);
     for (const child of children) if (child instanceof Element) child.parentNode = this;
     this.children.push(...children);
   }
   replaceChildren(...children) {
+    children = children.map(metinDugumu);
     this.detachChildren(children);
     for (const child of children) if (child instanceof Element) child.parentNode = this;
     this.children = children;

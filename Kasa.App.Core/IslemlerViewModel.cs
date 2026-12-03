@@ -14,6 +14,8 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
     /// <summary>Yeni gider için tekrar anahtarı (appcore-5): istek zaman aşımına uğrayıp sunucuda yine de kaydedildiyse aynı
     /// formun yeniden gönderimi aynı kimliği taşır, sunucu ikinci gider açmaz. Başarıda, yeni formda ve düzenlemeye geçişte sıfırlanır.</summary>
     private readonly TekrarAnahtari _giderAnahtari = new();
+    /// <summary>Türünü değiştir isteğinin kayıt başına tekrar anahtarı: yanıtı belirsiz kalan istek aynı gövdeyle yeniden gönderilince sunucu ikinci kez işlemez.</summary>
+    private readonly KayitBasinaTekrarAnahtari _turAnahtarlari = new();
     public BenzerKayitKontrolu GiderBenzerlik { get; }
     public IslemlerViewModel(IKasaApi api, AuthViewModel auth, IBenzerKayitApi? benzerlikApi = null, TimeProvider? zaman = null) : base(auth)
     {
@@ -47,6 +49,7 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
         ["kredikartiid"] = nameof(DuzenKrediKartiId),
         ["taksitsayisi"] = nameof(DuzenTaksitSayisi),
         ["ilkkesimtarihi"] = nameof(DuzenIlkKesimTarihi),
+        ["giderturu"] = nameof(SeciliGiderTuru),
     };
 
     /// <summary>Gider formunun açıldığı andaki değerleri (yeni ya da düzenlenen kayıt): kaydedilmemiş değişiklik ölçütü.</summary>
@@ -121,6 +124,11 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
 
     // Filtre kaynakları (IslemlerAsync'e geçer)
     [ObservableProperty] private string? _filtreKanal;        // null = tüm kanallar
+    /// <summary>Liste süzgeci gider türü seçenekleri (tüm türler · türü belirlenmemiş · her tür) ve seçili olanı.</summary>
+    public IReadOnlyList<GiderTuruSecenegi> FiltreGiderTurleri => GiderTuruSecimi.FiltreSecenekleri;
+    [ObservableProperty] private GiderTuruSecenegi _seciliFiltreGiderTuru = GiderTuruSecimi.FiltreSecenekleri[0];
+    /// <summary>IslemlerAsync'e geçen tür süzgeci: "tüm türler" seçiliyse null.</summary>
+    private string? FiltreTuruKodu => string.IsNullOrEmpty(SeciliFiltreGiderTuru?.Kod) ? null : SeciliFiltreGiderTuru.Kod;
     [ObservableProperty] private DateOnly? _filtreBaslangic;
     [ObservableProperty] private DateOnly? _filtreBitis;
     [ObservableProperty] private DonemDto? _seciliDonem;      // dönem picker seçimi
@@ -261,21 +269,21 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
                     return kaynaklar;
             }
             // Süzgeç istek anında yakalanır; yanıt geldiğinde yalnız bu istek hâlâ en sonuncuysa uygulanır.
-            var (bas, bit, kanal, suzgec) = (FiltreBaslangic, FiltreBitis, FiltreKanal, SuzgecMetni());
+            var (bas, bit, kanal, tur, suzgec) = (FiltreBaslangic, FiltreBitis, FiltreKanal, FiltreTuruKodu, SuzgecMetni());
             var sayfa = _api is IIslemSayfalamaApi sayfalama
-                ? await sayfalama.IslemlerSayfasiAsync(bas, bit, kanal, null, ct: istek.Iptal)
-                : new IslemSayfasiDto(await _api.IslemlerAsync(bas, bit, kanal, null), null, false);
+                ? await sayfalama.IslemlerSayfasiAsync(bas, bit, kanal, null, ct: istek.Iptal, giderTuru: tur)
+                : new IslemSayfasiDto(await _api.IslemlerAsync(bas, bit, kanal, null, tur), null, false);
             if (!Guncel())
                 return kaynaklar;
             _sonrakiImlec = sayfa.SonrakiImlec;
             DevamVar = sayfa.DevamVar;
-            ListeyiUygula(sayfa.Kayitlar, suzgec, bas is not null || bit is not null || kanal is not null);
+            ListeyiUygula(sayfa.Kayitlar, suzgec, bas is not null || bit is not null || kanal is not null || tur is not null);
             _gosterilenSuzgec = suzgec;
             VeriVar = true;
             VeriEski = false;
             SorguYuklenmedi = false;
             SonGuncelleme = _zaman.GetLocalNow();
-            OnbellegeYaz(ListeAnahtari(bas, bit, kanal), new IslemListesi(sayfa.Kayitlar, suzgec, _sonrakiImlec, DevamVar), SonGuncelleme.Value);
+            OnbellegeYaz(ListeAnahtari(bas, bit, kanal, tur), new IslemListesi(sayfa.Kayitlar, suzgec, _sonrakiImlec, DevamVar), SonGuncelleme.Value);
         }
         catch (Exception hata)
         {
@@ -325,7 +333,7 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
         if (!DevamVar || DahaFazlaYukleniyor || !VeriVar || _sonrakiImlec is not { } imlec
             || _listeBileti is not { } bilet || _api is not IIslemSayfalamaApi sayfalama)
             return;
-        var (bas, bit, kanal, suzgec) = (FiltreBaslangic, FiltreBitis, FiltreKanal, _gosterilenSuzgec);
+        var (bas, bit, kanal, tur, suzgec) = (FiltreBaslangic, FiltreBitis, FiltreKanal, FiltreTuruKodu, _gosterilenSuzgec);
         if (suzgec is null)
             return;
         DahaFazlaYukleniyor = true;
@@ -333,7 +341,7 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
         bool Guncel() => _listeHatti.Guncel(bilet) && _gosterilenSuzgec == suzgec;
         try
         {
-            var sayfa = await sayfalama.IslemlerSayfasiAsync(bas, bit, kanal, null, imlec, ct: bilet.Iptal);
+            var sayfa = await sayfalama.IslemlerSayfasiAsync(bas, bit, kanal, null, imlec, ct: bilet.Iptal, giderTuru: tur);
             if (!Guncel())
                 return;
             if (sayfa.DevamVar && (sayfa.SonrakiImlec is null || sayfa.SonrakiImlec == imlec))
@@ -346,7 +354,7 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
             DevamVar = sayfa.DevamVar;
             ListeOzetiniYaz(suzgec);
             SonGuncelleme = _zaman.GetLocalNow();
-            OnbellegeYaz(ListeAnahtari(bas, bit, kanal), new IslemListesi(Islemler.ToArray(), suzgec, _sonrakiImlec, DevamVar), SonGuncelleme.Value);
+            OnbellegeYaz(ListeAnahtari(bas, bit, kanal, tur), new IslemListesi(Islemler.ToArray(), suzgec, _sonrakiImlec, DevamVar), SonGuncelleme.Value);
         }
         catch (Exception hata)
         {
@@ -358,7 +366,7 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
 
     /// <summary>Son veri önbelleği (H-1): kaynaklar (kanal, dönem, kart; gider ve gelir formunun kanal çipleri) ve süzgecin listesi.</summary>
     private const string KaynakAnahtari = "kaynak";
-    private static string ListeAnahtari(DateOnly? bas, DateOnly? bit, string? kanal) => $"liste|{bas:yyyy-MM-dd}|{bit:yyyy-MM-dd}|{kanal}";
+    private static string ListeAnahtari(DateOnly? bas, DateOnly? bit, string? kanal, string? tur) => $"liste|{bas:yyyy-MM-dd}|{bit:yyyy-MM-dd}|{kanal}" + (tur is null ? "" : $"|{tur}");
     private sealed record IslemListesi(IReadOnlyList<IslemDto> Liste, string Suzgec, string? SonrakiImlec, bool DevamVar);
 
     /// <summary>Yeniden kurulan sayfa (H-1): son kaynaklar (kanal çipleri kopukken de seçilebilir) ve geçerli süzgecin son listesi
@@ -372,12 +380,12 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
             KaynaklariUygula(k.Item1, k.Item2, k.Item3);
             GelenFormunuOnbellektenGoster();
         }
-        var (bas, bit, kanal) = (FiltreBaslangic, FiltreBitis, FiltreKanal);
-        return OnbellektenUygula<IslemListesi>(ListeAnahtari(bas, bit, kanal), v =>
+        var (bas, bit, kanal, tur) = (FiltreBaslangic, FiltreBitis, FiltreKanal, FiltreTuruKodu);
+        return OnbellektenUygula<IslemListesi>(ListeAnahtari(bas, bit, kanal, tur), v =>
         {
             _sonrakiImlec = v.SonrakiImlec;
             DevamVar = v.DevamVar;
-            ListeyiUygula(v.Liste, v.Suzgec, bas is not null || bit is not null || kanal is not null);
+            ListeyiUygula(v.Liste, v.Suzgec, bas is not null || bit is not null || kanal is not null || tur is not null);
             _gosterilenSuzgec = v.Suzgec;
             VeriVar = true;
         });
@@ -421,12 +429,15 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
             TumKanal => "Tüm tarihler",
             var kod => kod,
         };
-        return FiltreKanal is { } kanal ? $"{kanal} · {aralik}" : aralik;
+        var metin = FiltreKanal is { } kanal ? $"{kanal} · {aralik}" : aralik;
+        return FiltreTuruKodu is null ? metin : $"{metin} · {SeciliFiltreGiderTuru.Ad}";
     }
 
-    /// <summary>Kaydedilen gider etkin süzgeçte (tarih aralığı ve kanal) görünür mü.</summary>
-    private bool SuzgecteGorunur(DateOnly tarih, string kanal)
-        => (FiltreBaslangic is not { } bas || tarih >= bas) && (FiltreBitis is not { } bit || tarih <= bit) && (FiltreKanal is null || FiltreKanal == kanal);
+    /// <summary>Kaydedilen gider etkin süzgeçte (tarih aralığı, kanal ve tür) görünür mü. <paramref name="tur"/> kaydın gönderilen türüdür:
+    /// null ise sunucu kayıtlı türü korumuştur (kaynağından gelen tür) ve süzgece uyup uymadığı bilinmez, görünür sayılır.</summary>
+    private bool SuzgecteGorunur(DateOnly tarih, string kanal, string? tur)
+        => (FiltreBaslangic is not { } bas || tarih >= bas) && (FiltreBitis is not { } bit || tarih <= bit) && (FiltreKanal is null || FiltreKanal == kanal)
+        && (FiltreTuruKodu is not { } suzgec || tur is null || (suzgec == GiderTurleri.BelirlenmemisSuzgeci ? tur.Length == 0 : tur == suzgec));
 
     /// <summary>Editör form çiplerindeki "seçili" işaretini geçerli kanal değerleriyle eşitler.</summary>
     private void SenkronSecim()
@@ -453,6 +464,13 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
     private Task SecFiltreKanalAsync(SecimCipi s)
     {
         FiltreKanal = s.Ad == TumKanal ? null : s.Ad;   // OnFiltreKanalChanged vurguyu günceller
+        return YenidenListele();
+    }
+
+    [RelayCommand]
+    private Task SecFiltreGiderTuruAsync(GiderTuruSecenegi s)
+    {
+        SeciliFiltreGiderTuru = s;
         return YenidenListele();
     }
 
@@ -533,6 +551,14 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
     [ObservableProperty] private int _duzenTaksitSayisi = 1;
     [ObservableProperty] private bool _duzenIlkKesimVar;
     [ObservableProperty] private DateTime _duzenIlkKesimTarihi = DateTime.Today;
+    /// <summary>Formdaki gider türü seçenekleri ("Türü belirlenmemiş" ilk, sonra seçilebilir türler).</summary>
+    public IReadOnlyList<GiderTuruSecenegi> GiderTuruSecenekleri => GiderTuruSecimi.Secenekler;
+    /// <summary>Formda seçili tür; yeni kayıtta "Türü belirlenmemiş". Yazmada her zaman açıkça gönderilir (boş seçim boş dize): alan hiç gönderilmeseydi
+    /// sunucu kayıtlı türü korur ya da yeni kayda kaynağın varsayılanını yazar, kullanıcının görmediği bir tür kaydedilirdi.</summary>
+    [ObservableProperty] private GiderTuruSecenegi _seciliGiderTuru = GiderTuruSecimi.Belirlenmemis;
+    /// <summary>Düzenlenen kaydın türü kaynağından geldi (kart ödemesi, kredi taksidi, çek ödemesi): seçilebilir listede yoktur, formda salt okunur
+    /// görünür ve gönderilmez (sunucu kayıtlı türü korur). Türünü değiştir eylemi bu kayıtta da çalışır.</summary>
+    public bool GiderTuruSaltOkunur => _duzenlenen?.GiderTuru is { Length: > 0 } tur && !GiderTuruSecimi.SecilebilirMi(tur);
 
     /// <summary>Kart seçici yalnız "Kredi kartı" tipi seçiliyken görünür.</summary>
     public bool KartSeciciGorunur => DuzenTip == GiderTipi.KrediKarti;
@@ -550,7 +576,8 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
         var taksitli = TaksitGirilebilir && (DuzenTaksitSayisi != 1 || DuzenIlkKesimVar);
         return new IslemYaz(DateOnly.FromDateTime(DuzenTarih), DuzenCari, DuzenTutar, DuzenKanal, DuzenTip, DuzenNot, DuzenKrediKartiId,
             TaksitSayisi: taksitli && DuzenTaksitSayisi > 1 ? DuzenTaksitSayisi : null,
-            IlkKesimTarihi: taksitli && DuzenIlkKesimVar ? DateOnly.FromDateTime(DuzenIlkKesimTarihi) : null, Surum: _duzenSurum);
+            IlkKesimTarihi: taksitli && DuzenIlkKesimVar ? DateOnly.FromDateTime(DuzenIlkKesimTarihi) : null, Surum: _duzenSurum,
+            GiderTuru: GiderTuruSaltOkunur ? null : SeciliGiderTuru?.Kod ?? "");
     }
 
     /// <summary>K3: kredi kartı seçiliyken seçilebilecek takipli kart yoksa yol gösterir.</summary>
@@ -685,6 +712,8 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
         DuzenIlkKesimTarihi = DateTime.Today;
         _duzenlenen = null;
         _duzenSurum = 0;
+        SeciliGiderTuru = GiderTuruSecimi.Belirlenmemis;
+        OnPropertyChanged(nameof(GiderTuruSaltOkunur));
         KartCipleriniKur();
         OnPropertyChanged(nameof(FormBasligi));
         Hatalar.Temizle();
@@ -710,6 +739,8 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
         DuzenTip = i.Tip;
         DuzenNot = i.Not;
         DuzenKrediKartiId = i.KrediKartiId;
+        SeciliGiderTuru = GiderTuruSecimi.Bul(i.GiderTuru);
+        OnPropertyChanged(nameof(GiderTuruSaltOkunur));
         KartCipleriniKur();
         OnPropertyChanged(nameof(FormBasligi));
         Hatalar.Temizle();
@@ -760,12 +791,38 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
             return;
         // Liste yenilenemese de kayıt alınmıştır: başarı ayrı söylenir (liste hatası durum şeridinde), form temizlenir.
         Mesaj = (id == 0 ? "Gider kaydedildi" : "Gider güncellendi")
-            + (SuzgecteGorunur(g.Tarih, g.Kanal) ? "." : $"; seçili süzgeç ({SuzgecMetni()}) dışında kaldığı için listede görünmüyor.");
+            + (SuzgecteGorunur(g.Tarih, g.Kanal, g.GiderTuru) ? "." : $"; seçili süzgeç ({SuzgecMetni()}) dışında kaldığı için listede görünmüyor.");
         FormuSifirla();
         await ListeyiYenile(tam: true);
     }, SunucuAlanlari);
 
     [RelayCommand] private async Task GideriAyriKaydetAsync() { if (GiderBenzerlik.Onayla()) await KaydetAsync(); }
+
+    /// <summary>Listedeki satırın görünen gider türü adı ("Türü belirlenmemiş" dahil).</summary>
+    public static string GiderTuruAdi(IslemDto i) => GiderTuruSecimi.Ad(i.GiderTuru);
+
+    /// <summary>Listedeki "Türünü değiştir": yalnız türü yazar (tutar, kanal ve tarih değişmez), bu yüzden ekstreden, alıştan, aylık giderden ya da
+    /// krediden gelen ve tam düzenlemesi kapalı kayıtta da çalışır. Başarıda liste yenilenir; kayıt arada başka yerde değiştiyse (409) ileti
+    /// gösterilir ve liste güncel kayıtlarla yenilenir.</summary>
+    [RelayCommand]
+    private Task GiderTuruDegistirAsync(GiderTuruDegisimi d) => YurutAsync(async n =>
+    {
+        if (!EditorMu)
+            return;
+        var yaz = new GiderTuruYaz(d.Secenek.Kod, d.Satir.Surum);
+        try
+        { await _api.GiderTuruDegistirAsync(d.Satir.Id, yaz with { IstekId = _turAnahtarlari.Al(d.Satir.Id, yaz) }); }
+        catch (KasaApiException e) when (e.DurumKodu == HttpStatusCode.Conflict)
+        {
+            if (Gecerli(n))
+                await ListeyiYenile(tam: true);
+            throw;
+        }
+        if (!Gecerli(n))
+            return;
+        Mesaj = "Gider türü değiştirildi.";
+        await ListeyiYenile();
+    });
 
     /// <summary>Onay diyaloğundan sonra gelir: kayıt ya da gelir kaydı sürerken silme yapılmaz ve bu söylenir (sessizce yok sayılmaz).</summary>
     [RelayCommand]

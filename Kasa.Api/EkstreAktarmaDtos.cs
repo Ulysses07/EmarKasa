@@ -28,9 +28,10 @@ public record EkstreKayitDto(int Id, int SatirNo, DateOnly Tarih, string Aciklam
     string? EslesmeTuru = null, int? EslesmeId = null, string? EslesmeDurumu = null, string? ErpCari = null);
 /// <summary><paramref name="IslemTuru"/> 'Eslestir' ise satır <paramref name="EslesenKayitTuru"/>/<paramref name="EslesenKayitId"/> ile
 /// gösterilen mevcut kayda bağlanır (DagilimTuru 'Eslesme', dağılım boş): yeni kayıt üretmez, kasa ve kart borcu değişmez.
-/// Eski istemci göndermez (null).</summary>
+/// Eski istemci göndermez (null). <paramref name="GiderTuru"/> yalnız gider satırında seçilir (Kasa.Core.GiderTuruListesi.Secilebilir): alan yoksa (eski
+/// istemci) açıklama kalıbının varsayılanı (<see cref="GiderTuruOnerisi.Aciklamadan"/>) yazılır, boş dize türsüz kaydeder.</summary>
 public record EkstreSatirYaz(int SatirNo, DateOnly Tarih, string Aciklama, decimal Tutar, string IslemTuru, string DagilimTuru, IReadOnlyList<KanalPayYaz> Dagilimlar, int? KrediKartiId = null, int? KaynakHarcamaId = null,
-    string? EslesenKayitTuru = null, int? EslesenKayitId = null);
+    string? EslesenKayitTuru = null, int? EslesenKayitId = null, string? GiderTuru = null);
 /// <summary>POST /api/ekstre-aktar/{id}/eslesme-adaylari gövdesi: satırın tarih ve tutarı; ERP12 belgesinde satır numarası da (yön ve nakit oradan).</summary>
 public record EkstreEslesmeAdayiSorgu(DateOnly Tarih, decimal Tutar, int? SatirNo = null);
 /// <summary>Ekstre satırının eşleştirilebileceği mevcut kayıt. <paramref name="Tur"/> EkstreSatirYaz.EslesenKayitTuru değeridir ('Gider',

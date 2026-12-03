@@ -265,6 +265,7 @@ public static class AlisEndpoints
             if (ekstreSatiri is { IslemTuru: not EkstreIslemTurleri.Gider })
                 return Conflict("Ekstreden alınan bu kayıt alışa bağlanamaz. PDF İçe Aktarma bölümünden düzeltin.");
             islem = existing;
+            islem.GiderTuru ??= GiderTurleri.Tedarikci; // türü boş gider alışa bağlanınca tedarikçi ödemesi olur; dolu tür korunur
             // Bağlanan gider önce kendi kanalına (ekstre giderinde satırın dağılımına) yazılıydı; bağlama onu alışın paylarına
             // (ya da dağılım beklemeye) taşır.
             once[existing.Id] = ekstreSatiri is null ? AlisDurumEtkisi.Gider(existing) : AlisDurumEtkisi.EkstreGideri(existing, ekstreSatiri);
@@ -293,6 +294,7 @@ public static class AlisEndpoints
                 Kanal = KanalEtiketleri.DagilimBekliyor,
                 KanalId = null,
                 Tip = GiderTipi.KrediKarti,
+                GiderTuru = GiderTurleri.Tedarikci,
                 KrediKartiId = charge.KrediKartiId,
                 Not = dto.Not?.Trim()
             };
@@ -307,6 +309,7 @@ public static class AlisEndpoints
                 Kanal = KanalEtiketleri.DagilimBekliyor,
                 KanalId = null,
                 Tip = dto.KrediKartiId is null ? GiderTipi.Cari : GiderTipi.KrediKarti,
+                GiderTuru = GiderTurleri.Tedarikci,
                 KrediKartiId = dto.KrediKartiId,
                 Not = dto.Not?.Trim()
             };

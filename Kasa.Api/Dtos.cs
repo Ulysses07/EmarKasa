@@ -27,9 +27,14 @@ public record CariYazDto(string Ad, bool Aktif = true);
 /// (gap-coklu-giris-cift-sayim-mutabakat-6). Eski istemci göndermez; düzenlemede gönderilmez.</param>
 /// <param name="IlkKesimTarihi">Yalnız oluşturmada, isteğe bağlı ilk taksidin ekstre kesimi (<see cref="AlisOdemeYaz.IlkKesimTarihi"/>).</param>
 /// <param name="Surum">Yalnız düzenlemede (PUT) istemcinin okuduğu giderin sürümü (contract-6; bkz. <see cref="KanalYazDto"/>).</param>
+/// <param name="GiderTuru">Gider türü kodu (<see cref="Kasa.Core.GiderTuruListesi.Secilebilir"/>). Alan yoksa (eski istemci) kayıtlı tür korunur,
+/// yeni kayıtta kaynağın varsayılanı yazılır; boş dize türü temizler (<see cref="GiderTuruGirdisi"/>).</param>
 public record IslemYazDto(DateOnly Tarih, string Cari, decimal TutarTl, string Kanal,
     GiderTipi Tip, string? Not = null, int? KrediKartiId = null, Guid? IstekId = null, int? TaksitSayisi = null, DateOnly? IlkKesimTarihi = null,
-    int? Surum = null);
+    int? Surum = null, string? GiderTuru = null);
+/// <summary>İşlemin yalnız gider türünü değiştirir (<c>PUT /api/islemler/{id}/gider-turu</c>); tutar, kanal ve tarih değişmez.
+/// Boş dize türü temizler.</summary>
+public record GiderTuruYazDto(string? GiderTuru, int Surum, Guid? IstekId = null);
 public record KrediKartiYazDto(string Ad, DateOnly KesimTarihi, DateOnly SonOdemeTarihi,
     decimal Limit, decimal Borc);
 public record KrediYazDto(string Ad, decimal CekilenTutar, DateOnly CekimTarihi,
@@ -43,6 +48,17 @@ public record PanelDto(
     decimal BuHaftaSonucu,
     decimal BuAySonucu,
     decimal DagilimBekleyenTutar = 0m);
+
+/// <summary>POS komisyonunun ayın brüt kart satışına oranı (docs/specs/2026-12-02-gider-turleri.md "Brüt kart satışı"). Brüt yalnız
+/// bilgidir, gelir sayılmaz. <paramref name="Oran"/> = komisyon / brüt, 4 basamak; brüt 0 ise null.</summary>
+public record PosKalemiDto(decimal BrutKartSatisi, decimal PosKomisyonu, decimal? Oran);
+/// <summary>Toplam, web POS ve mağaza POS ayrı ayrı (üye işyeri numarası kuralı). Ekstreye bağlı olmayan (elle girilmiş) POS komisyonu
+/// yalnız <paramref name="Toplam"/>'da sayılır.</summary>
+public record PosOzetiDto(PosKalemiDto Toplam, PosKalemiDto Web, PosKalemiDto Magaza);
+/// <summary><c>GET /api/rapor/gider-turleri</c>: ayın giderleri türe göre (<see cref="HesapMotoru.GiderTurleriHesapla"/>) ve POS komisyonu
+/// oranı. Dondurulmuş aylık raporun parçası değildir, her açılışta kayıtlardan hesaplanır. <paramref name="Uyari"/>: kilitli ayda kanal
+/// toplamları dondurulmuş raporla uyuşmuyorsa dolu (rakamlar uydurulmaz), değilse null.</summary>
+public record GiderTuruRaporuDto(int Yil, int Ay, IReadOnlyList<GiderTuruSatiri> Satirlar, PosOzetiDto Pos, string? Uyari);
 
 /// <param name="YeniTakip">Kart yeni takipte (TakipKartlar); eski (takipsiz) kartta false.</param>
 /// <param name="Aktif">Takipli kart yeni kullanıma açık; eski kartta true (kendi başına seçilebilirlik göstermez).

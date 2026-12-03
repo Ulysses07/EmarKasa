@@ -8,7 +8,7 @@ namespace Kasa.Api.Servisler;
 public record IslemOkuDto(
     int Id, DateOnly Tarih, string Cari, decimal TutarTl, string Kanal, int? KanalId,
     GiderTipi Tip, string? Not, int? KrediKartiId, int? AlisId = null, bool DagilimBekliyor = false, int? AylikGiderOdemeId = null, int? EkstreKayitId = null,
-    int Surum = 0, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ErpCari = null);
+    int Surum = 0, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? GiderTuru = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ErpCari = null);
 
 public record IslemSayfasi(IReadOnlyList<IslemOkuDto> Kayitlar, string? SonrakiImlec, bool DevamVar);
 
@@ -22,11 +22,20 @@ public class IslemListeServisi
 
     public IslemListeServisi(KasaDbContext db) => _db = db;
 
-    public IReadOnlyList<IslemOkuDto> Liste(DateOnly? baslangic, DateOnly? bitis, string? kanal, string? cari)
+    /// <summary>Liste süzgecindeki tür kodu geçerli mi: boş (süzgeç yok), <see cref="GiderTurleri.BelirlenmemisSuzgeci"/> ya da bilinen bir tür.</summary>
+    public static bool GiderTuruSuzgeciGecerli(string? giderTuru) =>
+        string.IsNullOrEmpty(giderTuru) || giderTuru == GiderTurleri.BelirlenmemisSuzgeci || GiderTuruListesi.Tumu.Contains(giderTuru);
+
+    private static IQueryable<IslemEntity> TureGore(IQueryable<IslemEntity> query, string? giderTuru) =>
+        string.IsNullOrEmpty(giderTuru) ? query
+        : giderTuru == GiderTurleri.BelirlenmemisSuzgeci ? query.Where(i => i.GiderTuru == null)
+        : query.Where(i => i.GiderTuru == giderTuru);
+
+    public IReadOnlyList<IslemOkuDto> Liste(DateOnly? baslangic, DateOnly? bitis, string? kanal, string? cari, string? giderTuru = null)
     {
         // Başlık, kalem ve ödeme sorguları aynı onay/iadeyi görmeli: salt okunur anlık görüntü, yazma kilidi yok.
         using var snapshot = _db.OkumaBaslat();
-        return ListeIcerik(baslangic, bitis, kanal, cari, null);
+        return ListeIcerik(baslangic, bitis, kanal, cari, null, giderTuru);
     }
 
     /// <summary>Derin bağlantıda tek gider; listeyle aynı alış/ekstre/aylık gider gösterimini kullanır.</summary>
@@ -40,11 +49,11 @@ public class IslemListeServisi
     /// Kanal süzgeci alış/ekstre dağılımından sonra uygulanır; bu yüzden önce SQL'den küçük aday grupları alınır,
     /// her grup çözümlendikten sonra sayfaya eklenir. Yeni kayıtlar önce gelir; eski tam liste sırası değişmez.</summary>
     public IslemSayfasi Sayfala(DateOnly? baslangic, DateOnly? bitis, string? kanal, string? cari,
-        (DateOnly Tarih, int Id)? imlec, int limit, CancellationToken ct = default)
+        (DateOnly Tarih, int Id)? imlec, int limit, CancellationToken ct = default, string? giderTuru = null)
     {
         ct.ThrowIfCancellationRequested();
         using var snapshot = _db.OkumaBaslat();
-        var query = _db.Islemler.AsNoTracking();
+        var query = TureGore(_db.Islemler.AsNoTracking(), giderTuru);
         if (baslangic is { } ilk)
             query = query.Where(i => i.Tarih >= ilk);
         if (bitis is { } son)
@@ -83,9 +92,9 @@ public class IslemListeServisi
     }
 
     private IReadOnlyList<IslemOkuDto> ListeIcerik(DateOnly? baslangic, DateOnly? bitis, string? kanal, string? cari,
-        IReadOnlyCollection<int>? sinirliIdler)
+        IReadOnlyCollection<int>? sinirliIdler, string? giderTuru = null)
     {
-        var query = _db.Islemler.AsNoTracking();
+        var query = TureGore(_db.Islemler.AsNoTracking(), giderTuru);
         if (sinirliIdler is not null)
             query = query.Where(i => sinirliIdler.Contains(i.Id));
         if (baslangic is { } ilk)
@@ -142,7 +151,7 @@ public class IslemListeServisi
                 if (!string.IsNullOrWhiteSpace(kanal) && !shares.Any(s => s.Kanal == kanal))
                     continue;
                 sonuc.Add(new(kayit.Id, kayit.Tarih, kayit.Cari, kayit.TutarTl, shares.Count == 0 ? KanalEtiketleri.GenelKasa : string.Join(" / ", shares.Select(s => s.Kanal)),
-                    shares.Count == 1 ? shares[0].KanalId : null, kayit.Tip, kayit.Not, null, EkstreKayitId: imported.Id, Surum: kayit.Surum));
+                    shares.Count == 1 ? shares[0].KanalId : null, kayit.Tip, kayit.Not, null, EkstreKayitId: imported.Id, Surum: kayit.Surum, GiderTuru: kayit.GiderTuru));
                 continue;
             }
             if (monthly.TryGetValue(kayit.Id, out var monthlyPayment))
@@ -152,7 +161,7 @@ public class IslemListeServisi
                 if (!string.IsNullOrWhiteSpace(kanal) && !shares.Any(s => s.Kanal == kanal))
                     continue;
                 sonuc.Add(new(kayit.Id, kayit.Tarih, kayit.Cari, kayit.TutarTl, shares.Count == 0 ? KanalEtiketleri.GenelKasa : string.Join(" / ", shares.Select(s => s.Kanal)),
-                    shares.Count == 1 ? shares[0].KanalId : null, kayit.Tip, kayit.Not, null, AylikGiderOdemeId: monthlyPayment.Id, Surum: kayit.Surum));
+                    shares.Count == 1 ? shares[0].KanalId : null, kayit.Tip, kayit.Not, null, AylikGiderOdemeId: monthlyPayment.Id, Surum: kayit.Surum, GiderTuru: kayit.GiderTuru));
                 continue;
             }
             eslemeler.TryGetValue(kayit.Id, out var esleme);
@@ -161,7 +170,7 @@ public class IslemListeServisi
                 continue;
             sonuc.Add(new IslemOkuDto(kayit.Id, kayit.Tarih, kayit.Cari, kayit.TutarTl,
                 string.Join(" / ", adlar), esleme is null ? kayit.KanalId : esleme.KanalId,
-                kayit.Tip, kayit.Not, kayit.KrediKartiId, esleme?.AlisId, esleme?.Bekliyor ?? false, Surum: kayit.Surum));
+                kayit.Tip, kayit.Not, kayit.KrediKartiId, esleme?.AlisId, esleme?.Bekliyor ?? false, Surum: kayit.Surum, GiderTuru: kayit.GiderTuru));
         }
 
         // ERP12'de eşleşen carinin adı (docs/specs/2026-11-25-erp12-aktarimi.md); kaydın kendisi değişmez.

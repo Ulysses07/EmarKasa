@@ -167,7 +167,7 @@ public class YapayZekaTests
         Assert.InRange(onizleme.EnYuksekMaliyetUsd, 0.008m, 0.02m);
         Assert.Empty(f.Istemci.Istekler);
 
-        f.Istemci.Yanitlari(Y(3, "Gider", "Genel", kategori: "aidat", aciklama: "[1] [2] aidat"), Y(4, "Gider", "Kanal", [2, 2], "Orta", "elektrik"));
+        f.Istemci.Yanitlari(Y(3, "Gider", "Genel", kategori: GiderTurleri.KiraAidat, aciklama: "[1] [2] aidat"), Y(4, "Gider", "Kanal", [2, 2], "Orta", GiderTurleri.Fatura));
         var once = await Kasa(c);
         var sonuc = await Sor(c, d.Id);
         Assert.Equal((3, 3, 0, null), (sonuc.Sorulan, sonuc.Onerilen, sonuc.KalanSatir, sonuc.Not));
@@ -183,8 +183,9 @@ public class YapayZekaTests
         // Öneri satırı doldurur, kaydetmez; öncelik kural ve hafızadadır.
         var o = await Oneriler(c, d.Id);
         Assert.Equal([EkstreHafizaDurumlari.Hazir, "Oneri", YapayZekaDurumlari.Oneri, YapayZekaDurumlari.Oneri, YapayZekaDurumlari.Oneri, "Yok", "Yok"], o.Select(x => x.Durum));
-        Assert.Equal(("Gider", "Genel", "Yapay zekâ (yüksek güven): aidat.", new EkstreYapayZekaOnerisi("Yuksek", "aidat", "MEHMET DEMIR aidat", true)), (o[2].IslemTuru, o[2].DagilimTuru, o[2].Aciklama, o[2].YapayZeka));
-        Assert.Equal(("Gider", "Esit", "Yapay zekâ (orta güven): elektrik."), (o[4].IslemTuru, o[4].DagilimTuru, o[4].Aciklama));
+        // Kategori gider türü kodudur; metin görünen adı yazar.
+        Assert.Equal(("Gider", "Genel", "Yapay zekâ (yüksek güven): Kira ve aidat.", new EkstreYapayZekaOnerisi("Yuksek", GiderTurleri.KiraAidat, "MEHMET DEMIR aidat", true)), (o[2].IslemTuru, o[2].DagilimTuru, o[2].Aciklama, o[2].YapayZeka));
+        Assert.Equal(("Gider", "Esit", "Yapay zekâ (orta güven): Faturalar (elektrik, su, telefon, internet)."), (o[4].IslemTuru, o[4].DagilimTuru, o[4].Aciklama));
         Assert.Equal([2], o[4].KanalIds);
         Assert.Equal(once, await Kasa(c));
         // Önerisi gelen satır yeniden sorulmaz.
@@ -307,7 +308,8 @@ public class YapayZekaTests
         var o = await Oneriler(c, d.Id);
         Assert.Equal(["Yok", YapayZekaDurumlari.Oneri, YapayZekaDurumlari.Oneri, "Yok", YapayZekaDurumlari.Oneri, "Yok", YapayZekaDurumlari.Oneri], o.Select(x => x.Durum));
         Assert.Equal(("Gelir", (string?)null), (o[1].IslemTuru, o[1].DagilimTuru));
-        Assert.Equal(("Atla", (string?)null, "Yapay zekâ (orta güven): virman. Kasa hareketi olmayabilir; öyleyse yok sayın."), (o[2].IslemTuru, o[2].DagilimTuru, o[2].Aciklama));
+        // Gider türü listesinde olmayan kategori ("virman") boş sayılır, metne girmez.
+        Assert.Equal(("Atla", (string?)null, "Yapay zekâ (orta güven). Kasa hareketi olmayabilir; öyleyse yok sayın."), (o[2].IslemTuru, o[2].DagilimTuru, o[2].Aciklama));
         Assert.Equal(("KartOdemesi", (string?)null, "Dusuk"), (o[4].IslemTuru, o[4].DagilimTuru, o[4].YapayZeka!.Guven));
         Assert.Equal(("Gider", "Genel", "", (string?)null), (o[6].IslemTuru, o[6].DagilimTuru, o[6].YapayZeka!.Kategori, o[6].YapayZeka!.Aciklama));
     }

@@ -31,7 +31,7 @@ public static class KrediTuretici
         {
             int taksitAyi = ilkAy + i;
             var tarih = GunClamp(taksitAyi / 12 + 1, taksitAyi % 12 + 1, k.OdemeGunu);
-            liste.Add(new Islem(tarih, k.Ad, k.AylikOdeme, k.Kanal, GiderTipi.Cari));
+            liste.Add(new Islem(tarih, k.Ad, k.AylikOdeme, k.Kanal, GiderTipi.Cari) { GiderTuru = Kodlar.GiderTurleri.KrediTaksidi });
         }
 
         return liste;

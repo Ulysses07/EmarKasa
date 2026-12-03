@@ -17,6 +17,7 @@ public partial class EkstreSatirEditor
         OnPropertyChanged(nameof(OneriUygulanabilir));
         OnPropertyChanged(nameof(HafizaVar));
         OnPropertyChanged(nameof(HafizaMetni));
+        TuruOneridenDoldur(value);
     }
     private void ElleDegisiklik()
     {
@@ -80,6 +81,6 @@ public partial class EkstreSatirEditor
             throw new DogrulamaHatasi("Hatırlanacak kanalları birer kez seçin.");
         var text = Aciklama[..Math.Min(200, Aciklama.Length)];
         return new(Guid.NewGuid(), 0, text[..Math.Min(100, text.Length)], belge.Kaynak, belge.Banka, text,
-            Kaynak.Yon is "Giris" or "Cikis" ? Kaynak.Yon : null, tur, dagilim, ids);
+            Kaynak.Yon is "Giris" or "Cikis" ? Kaynak.Yon : null, tur, dagilim, ids, GiderTuru: GonderilecekGiderTuru(tur));
     }
 }

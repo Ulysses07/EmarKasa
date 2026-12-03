@@ -261,6 +261,63 @@ public static class HesapMotoru
     }
 
     /// <summary>
+    /// Ayın giderleri türe göre (docs/specs/2026-12-02-gider-turleri.md "Aylık tür dağılımı"). Tür yalnız sınıflandırmadır: dağılım
+    /// <see cref="AylikHesapla"/>'nın gider sütunlarını türlere böler, hiçbir tutarı değiştirmez. Aynı etki ayı (ertelemeli K.K bir sonraki
+    /// ayda) ve aynı süzgeçler: dağılım bekleyen satır <see cref="GiderTuruSatiri.DagilimBekleyen"/>'e, yalnız genel kasa satırı
+    /// <see cref="GiderTuruSatiri.Genel"/>'e, ikisi de olmayan Ortak satır paylara bölünmeden <see cref="GiderTuruSatiri.Ortak"/>'a, öteki
+    /// satır kanalının sütununa; aylık raporun hiçbir sütununa girmeyen satır (gerçek kanal olmayan etiket) burada da yoktur.
+    /// Değişmezler (testle sabit): her kanalın satır toplamı = aynı girdilerle AylikHesapla'nın CariGiden + SabitGider + KrediKarti'si;
+    /// Ortak toplamı = ayın ortak gideri (Ortak kümesi boş değilken Σ OrtakPay); Genel toplamı = GenelGider; DagilimBekleyen toplamı =
+    /// DagilimBekleyenTutar. Satırlar <see cref="GiderTuruListesi.Tumu"/> sırasıyla, listede olmayan (eski) kod ardından ad sırasıyla,
+    /// türsüz (null, "Türü belirlenmemiş") en sonda; yalnız en az bir hücresi sıfır olmayan türler. Her satırda kanallar
+    /// <paramref name="kanallar"/> sırasıyla, sıfırlar dahil; <see cref="GiderTuruSatiri.Toplam"/> satırın hücrelerinin toplamıdır.
+    /// </summary>
+    public static GiderTuruDagilimi GiderTurleriHesapla(int yil, int ay, IReadOnlyList<Kanal> kanallar, IReadOnlyList<Islem> islemler)
+    {
+        TurBirikimi? turSuz = null;
+        var turlu = new Dictionary<string, TurBirikimi>(StringComparer.Ordinal);
+        foreach (var i in islemler.Where(i => EtkiAyi(i) == (yil, ay)))
+        {
+            var birikim = i.GiderTuru is not { } kod ? turSuz ??= new()
+                : turlu.TryGetValue(kod, out var b) ? b : turlu[kod] = new();
+            // AylikHesapla ile aynı: dağılım bekleyen ve yalnız genel kasa toplamları birbirinden bağımsız, kanal ve Ortak ikisini dışlar.
+            if (i.DagilimBekliyor)
+                birikim.DagilimBekleyen += i.TutarTl;
+            if (i.YalnizGenelKasa)
+                birikim.Genel += i.TutarTl;
+            if (i.DagilimBekliyor || i.YalnizGenelKasa)
+                continue;
+            if (i.Kanal == KanalEtiketleri.Ortak)
+                birikim.Ortak += i.TutarTl;
+            else
+                birikim.Kanallar[i.Kanal] = birikim.Kanallar.GetValueOrDefault(i.Kanal) + i.TutarTl;
+        }
+        var sira = GiderTuruListesi.Tumu.Where(turlu.ContainsKey)
+            .Concat(turlu.Keys.Where(k => !GiderTuruListesi.Tumu.Contains(k)).Order(StringComparer.Ordinal))
+            .Select(k => (Tur: (string?)k, Birikim: turlu[k]));
+        if (turSuz is not null)
+            sira = sira.Append((null, turSuz));
+        var satirlar = new List<GiderTuruSatiri>();
+        foreach (var (tur, b) in sira)
+        {
+            var hucreler = kanallar.Select(k => new GiderTuruKanalTutari(k.Ad, b.Kanallar.GetValueOrDefault(k.Ad))).ToList();
+            var kanalToplami = hucreler.Sum(h => h.Tutar);
+            if (hucreler.TrueForAll(h => h.Tutar == 0m) && b.Ortak == 0m && b.Genel == 0m && b.DagilimBekleyen == 0m)
+                continue;
+            satirlar.Add(new(tur, GiderTuruListesi.Ad(tur), hucreler, b.Ortak, b.Genel, b.DagilimBekleyen, kanalToplami + b.Ortak + b.Genel + b.DagilimBekleyen));
+        }
+        return new(yil, ay, satirlar);
+    }
+
+    private sealed class TurBirikimi
+    {
+        public Dictionary<string, decimal> Kanallar { get; } = new(StringComparer.Ordinal);
+        public decimal Ortak { get; set; }
+        public decimal Genel { get; set; }
+        public decimal DagilimBekleyen { get; set; }
+    }
+
+    /// <summary>
     /// K1 (kullanıcı kararı): takip başlangıcından (ilk dönemden) önce tarihli mevcut giderler olduğu gibi kalır, tutarlar
     /// değişmez; ancak raporlarda farklı işlenir: haftalık kasaya ve kanal devrine hiç girmez, aylık raporda gider ayında
     /// sayılır. Ertelemeli eski K.K için bakılan tarih etki ayının son günüdür: etki ayı başlangıç ayı ya da sonrasıysa
@@ -347,6 +404,20 @@ public record AylikRapor(int Yil, int Ay, IReadOnlyList<KanalAylik> Kanallar, de
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? KrediGirisi = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? KuralSurumu = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? VeriSagligiUyarisi = null);
+
+/// <summary>Tür dağılımının bir kanal hücresi (<see cref="HesapMotoru.GiderTurleriHesapla"/>).</summary>
+public record GiderTuruKanalTutari(string Kanal, decimal Tutar);
+
+/// <summary>Tür dağılımının satırı: bir gider türünün ayın kanallarına, Ortak gidere (paylara bölünmeden), yalnız genel kasaya
+/// (<paramref name="Genel"/>) ve dağılım bekleyene düşen tutarları.</summary>
+/// <param name="Tur">Gider türü kodu (<see cref="Kodlar.GiderTurleri"/>); null = türü belirlenmemiş.</param>
+/// <param name="Ad">Görünen ad (<see cref="GiderTuruListesi.Ad"/>).</param>
+/// <param name="Kanallar">Raporun kanalları, raporun sırasıyla (sıfırlar dahil).</param>
+/// <param name="Toplam">Satırın bütün hücrelerinin toplamı.</param>
+public record GiderTuruSatiri(string? Tur, string Ad, IReadOnlyList<GiderTuruKanalTutari> Kanallar, decimal Ortak, decimal Genel, decimal DagilimBekleyen, decimal Toplam);
+
+/// <summary>Bir ayın gider türü dağılımı (<see cref="HesapMotoru.GiderTurleriHesapla"/>).</summary>
+public record GiderTuruDagilimi(int Yil, int Ay, IReadOnlyList<GiderTuruSatiri> Satirlar);
 
 /// <summary>
 /// Aylık rapor kural sürümleri. Kilitli (kapatılmış) ayın raporu kilitlendiği andaki kuralla dondurulur (Kasa.Api anlık

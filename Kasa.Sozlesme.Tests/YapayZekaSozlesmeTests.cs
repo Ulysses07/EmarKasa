@@ -1,5 +1,6 @@
 using System.Net;
 using Kasa.ApiClient;
+using Kasa.Core.Kodlar;
 
 namespace Kasa.Sozlesme.Tests;
 
@@ -27,7 +28,7 @@ public class YapayZekaSozlesmeTests : SozlesmeTemeli
         var sonuc = await o.Ekstre.YapayZekaSorAsync(belge.Id, new YapayZekaSorYaz(Guid.NewGuid(), YalnizSorulmamis: true));
         Assert.Equal((1, 1, 0, 0.0003m, (string?)null), (sonuc.Sorulan, sonuc.Onerilen, sonuc.KalanSatir, sonuc.MaliyetUsd, sonuc.Not));
         var oneri = Assert.Single(await o.Ekstre.EkstreOnerilerAsync(belge.Id));
-        Assert.Equal(("YapayZekaOnerisi", "Gider", "Genel", new EkstreYapayZekaOnerisi("Yuksek", "kargo", "AHMET kargo", true)), (oneri.Durum, oneri.IslemTuru, oneri.DagilimTuru, oneri.YapayZeka));
+        Assert.Equal(("YapayZekaOnerisi", "Gider", "Genel", new EkstreYapayZekaOnerisi("Yuksek", GiderTurleri.KargoNakliye, "AHMET kargo", true)), (oneri.Durum, oneri.IslemTuru, oneri.DagilimTuru, oneri.YapayZeka));
 
         Assert.Equal(HttpStatusCode.Conflict, (await Assert.ThrowsAsync<KasaApiException>(() => o.Ekstre.YapayZekaOlcAsync(new YapayZekaOlcumYaz(Guid.NewGuid(), "Banka")))).DurumKodu);
         string[] adlar = ["KARGO", "ELEKTRIK", "DOGALGAZ", "MARKET", "YAKIT", "REKLAM", "KIRTASIYE", "SIGORTA", "INTERNET", "NAKLIYE"];

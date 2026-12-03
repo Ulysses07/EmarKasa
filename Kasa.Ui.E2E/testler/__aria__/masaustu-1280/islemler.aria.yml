@@ -37,6 +37,21 @@
     - option "TOPTAN"
     - option "Ortak"
     - option "Dağılım bekliyor"
+  - text: Gider türü
+  - combobox "Gider türü":
+    - option "Tüm türler" [selected]
+    - option "Türü belirlenmemiş"
+    - option "Tedarikçi ödemesi"
+    - option "POS komisyonu (BSMV dahil)"
+    - option "Banka masrafı ve EFT ücreti"
+    - option "Kredi faizi ve masrafı"
+    - option "Kira ve aidat"
+    - option "Vergi ve SGK"
+    - option "Maaş"
+    - option "Kargo ve nakliye"
+    - option "Faturalar (elektrik, su, telefon, internet)"
+    - option "Ortaklara ödeme"
+    - option "Diğer"
   - text: Açıklama / ödeme yapılan yer
   - searchbox "Açıklama / ödeme yapılan yer"
   - button "Listele"
@@ -44,66 +59,79 @@
   - region "Gider kayıtları":
     - table:
       - rowgroup:
-        - row "Tarih Açıklama Kanal Tür Tutar":
+        - row "Tarih Açıklama Kanal Çeşit Gider türü Tutar":
           - columnheader "Tarih"
           - columnheader "Açıklama"
           - columnheader "Kanal"
-          - columnheader "Tür"
+          - columnheader "Çeşit"
+          - columnheader "Gider türü"
           - columnheader "Tutar"
           - columnheader
       - rowgroup:
-        - row /2 Eyl \d+ Kargo ve nakliye TOPTAN Diğer gider ₺\d+\.\d+,\d+ Düzenle Sil/:
+        - row /2 Eyl \d+ Kargo ve nakliye TOPTAN Diğer gider Türü belirlenmemiş ₺\d+\.\d+,\d+ Düzenle Türünü değiştir Sil/:
           - cell /2 Eyl \d+/
           - cell "Kargo ve nakliye"
           - cell "TOPTAN"
           - cell "Diğer gider"
+          - cell "Türü belirlenmemiş"
           - cell /₺\d+\.\d+,\d+/
-          - cell "Düzenle Sil":
+          - cell "Düzenle Türünü değiştir Sil":
             - button "Düzenle"
+            - button "Türünü değiştir"
             - button "Sil"
-        - row /5 Eyl \d+ Dükkân kirası Ortak Sabit gider ₺\d+\.\d+,\d+ Düzenle Sil/:
+        - row /5 Eyl \d+ Dükkân kirası Ortak Sabit gider Türü belirlenmemiş ₺\d+\.\d+,\d+ Düzenle Türünü değiştir Sil/:
           - cell /5 Eyl \d+/
           - cell "Dükkân kirası"
           - cell "Ortak"
           - cell "Sabit gider"
+          - cell "Türü belirlenmemiş"
           - cell /₺\d+\.\d+,\d+/
-          - cell "Düzenle Sil":
+          - cell "Düzenle Türünü değiştir Sil":
             - button "Düzenle"
+            - button "Türünü değiştir"
             - button "Sil"
-        - row /\d+ Eyl \d+ Ambalaj malzemesi PERAKENDE Diğer gider ₺\d+\.\d+,\d+ Düzenle Sil/:
+        - row /\d+ Eyl \d+ Ambalaj malzemesi PERAKENDE Diğer gider Türü belirlenmemiş ₺\d+\.\d+,\d+ Düzenle Türünü değiştir Sil/:
           - cell /\d+ Eyl \d+/
           - cell "Ambalaj malzemesi"
           - cell "PERAKENDE"
           - cell "Diğer gider"
+          - cell "Türü belirlenmemiş"
           - cell /₺\d+\.\d+,\d+/
-          - cell "Düzenle Sil":
+          - cell "Düzenle Türünü değiştir Sil":
             - button "Düzenle"
+            - button "Türünü değiştir"
             - button "Sil"
-        - row /\d+ Eyl \d+ Elektrik faturası MEZAT Sabit gider ₺\d+\.\d+,\d+ Düzenle Sil/:
+        - row /\d+ Eyl \d+ Elektrik faturası MEZAT Sabit gider Türü belirlenmemiş ₺\d+\.\d+,\d+ Düzenle Türünü değiştir Sil/:
           - cell /\d+ Eyl \d+/
           - cell "Elektrik faturası"
           - cell "MEZAT"
           - cell "Sabit gider"
+          - cell "Türü belirlenmemiş"
           - cell /₺\d+\.\d+,\d+/
-          - cell "Düzenle Sil":
+          - cell "Düzenle Türünü değiştir Sil":
             - button "Düzenle"
+            - button "Türünü değiştir"
             - button "Sil"
-        - row /\d+ Eyl \d+ Yemek kartı yüklemesi PERAKENDE Diğer gider ₺\d+\.\d+,\d+ Düzenle Sil/:
+        - row /\d+ Eyl \d+ Yemek kartı yüklemesi PERAKENDE Diğer gider Türü belirlenmemiş ₺\d+\.\d+,\d+ Düzenle Türünü değiştir Sil/:
           - cell /\d+ Eyl \d+/
           - cell "Yemek kartı yüklemesi"
           - cell "PERAKENDE"
           - cell "Diğer gider"
+          - cell "Türü belirlenmemiş"
           - cell /₺\d+\.\d+,\d+/
-          - cell "Düzenle Sil":
+          - cell "Düzenle Türünü değiştir Sil":
             - button "Düzenle"
+            - button "Türünü değiştir"
             - button "Sil"
-        - row /\d+ Eyl \d+ Toptancı ödemesi TOPTAN Diğer gider ₺\d+\.\d+,\d+ Düzenle Sil/:
+        - row /\d+ Eyl \d+ Toptancı ödemesi TOPTAN Diğer gider Türü belirlenmemiş ₺\d+\.\d+,\d+ Düzenle Türünü değiştir Sil/:
           - cell /\d+ Eyl \d+/
           - cell "Toptancı ödemesi"
           - cell "TOPTAN"
           - cell "Diğer gider"
+          - cell "Türü belirlenmemiş"
           - cell /₺\d+\.\d+,\d+/
-          - cell "Düzenle Sil":
+          - cell "Düzenle Türünü değiştir Sil":
             - button "Düzenle"
+            - button "Türünü değiştir"
             - button "Sil"
   - text: Kasa · Birlikte, hesabı net. Sürüm e2e

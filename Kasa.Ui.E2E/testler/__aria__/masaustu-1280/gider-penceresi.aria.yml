@@ -17,11 +17,25 @@
     - option "PERAKENDE"
     - option "TOPTAN"
     - option "Ortak"
-  - text: Gider türü
-  - combobox "Gider türü":
+  - text: Gider çeşidi
+  - combobox "Gider çeşidi":
     - option "Diğer gider" [selected]
     - option "Sabit gider"
     - option "Kredi kartı gideri"
+  - text: Gider türü
+  - combobox "Gider türü":
+    - option "Türü belirlenmemiş" [selected]
+    - option "Tedarikçi ödemesi"
+    - option "POS komisyonu (BSMV dahil)"
+    - option "Banka masrafı ve EFT ücreti"
+    - option "Kredi faizi ve masrafı"
+    - option "Kira ve aidat"
+    - option "Vergi ve SGK"
+    - option "Maaş"
+    - option "Kargo ve nakliye"
+    - option "Faturalar (elektrik, su, telefon, internet)"
+    - option "Ortaklara ödeme"
+    - option "Diğer"
   - text: Not
   - textbox "Not"
   - paragraph: Alış olarak kaydettiğiniz ödemenin ikinci bir giderini oluşturmayın. O alışın içinden ödeme ekleyin veya mevcut gideri bağlayın.

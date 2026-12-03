@@ -17,6 +17,9 @@ public static class RaporEndpoints
         // Kilitli ayın raporu kilitlendiği andaki görüntüden döner ("dondurulmus": true); açık ay canlı hesaplanır.
         api.MapGet("/rapor/aylik", (int yil, int ay, HesapServisi svc, CancellationToken ct) =>
             GirdiDogrulama.RaporAyi(yil, ay) ?? Results.Ok(svc.AylikYanit(yil, ay, ct)));
+        // Ayın gider türü dağılımı ve POS komisyonu oranı: dondurulmuş raporun parçası değildir, kilitli ayda da kayıtlardan hesaplanır.
+        api.MapGet("/rapor/gider-turleri", (int yil, int ay, HesapServisi svc, CancellationToken ct) =>
+            GirdiDogrulama.RaporAyi(yil, ay) ?? Results.Ok(svc.GiderTurleri(yil, ay, ct)));
         api.MapGet("/rapor/panel", (HesapServisi svc, CancellationToken ct) => svc.Panel(ct));
         // Ana sayfanın panel + kasa eşikleri + takip özeti üçlüsü tek istekte, tek anlık görüntüde ve tek hesap bağlamıyla
         // (kart verisi ve ödeme etkileri bir kez). Ayrı uçlar geriye uyum için aynen durur.

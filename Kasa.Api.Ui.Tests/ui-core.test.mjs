@@ -1426,6 +1426,7 @@ test('read-only runtime allows live cash reads and login/logout but blocks all o
     '/api/rapor/panel',
     '/api/rapor/haftalik',
     '/api/rapor/aylik?yil=2026&ay=9',
+    '/api/rapor/gider-turleri?yil=2026&ay=9',
     '/api/islemler?kanal=A',
     '/api/islemler/sayfa?baslangic=2026-09-01&bitis=2026-09-30&limit=100',
     '/api/kanallar',
@@ -8429,4 +8430,541 @@ test('Web POS oranlı kuralı açıp hemen kaydetmek oranı korur, kanalsız gö
   const update = calls.find(c => c.method === 'PUT' && c.path === '/api/ekstre-aktar/kurallar/9');
   assert.equal(update.body.dagilimTuru, 'WebPosOrani');
   assert.deepEqual(update.body.kanalIds, []);
+});
+
+// --- Gider türü (docs/specs/2026-12-02-gider-turleri.md): sınıflandırma; tutar, kanal ve tarihi değiştirmez ---
+const turSecenekleri = control => control.children.map(option => [option.value, option.textContent]);
+const hepsiniBul = (node, predicate, bulunan = []) => {
+  for (const cocuk of node.children || []) {
+    if (typeof cocuk === 'string') continue;
+    if (predicate(cocuk)) bulunan.push(cocuk);
+    hepsiniBul(cocuk, predicate, bulunan);
+  }
+  return bulunan;
+};
+
+test('gider türü listesi 11 seçilebilir türü sunucu sırasıyla taşır; kaynağından gelen türler ve boş tür adlandırılır', () => {
+  assert.deepEqual(Object.keys(ui.GIDER_TURLERI), [
+    'Tedarikci',
+    'PosKomisyonu',
+    'BankaMasrafi',
+    'KrediMasrafi',
+    'KiraAidat',
+    'VergiSgk',
+    'Maas',
+    'KargoNakliye',
+    'Fatura',
+    'OrtakOdemesi',
+    'Diger',
+  ]);
+  assert.equal(ui.giderTuruAdi('PosKomisyonu'), 'POS komisyonu (BSMV dahil)');
+  assert.equal(ui.giderTuruAdi('KartOdemesi'), 'Kredi kartı ödemesi');
+  assert.equal(ui.giderTuruAdi('KrediTaksidi'), 'Kredi taksidi');
+  assert.equal(ui.giderTuruAdi('CekOdemesi'), 'Çek ödemesi');
+  for (const bos of [null, undefined, '']) assert.equal(ui.giderTuruAdi(bos), 'Türü belirlenmemiş');
+  assert.equal(ui.giderTuruAdi('Bilinmeyen'), 'Bilinmeyen');
+  assert.equal(ui.giderTuruSecilebilirMi('Maas'), true);
+  assert.equal(ui.giderTuruSecilebilirMi('KartOdemesi'), false);
+  assert.equal(ui.giderTuruSecilebilirMi(''), false);
+});
+
+test('POS özeti: tutar ve kart satışı oranı; oran yoksa yalnız tutar; POS verisi yoksa satır yok', () => {
+  const pos = (posKomisyonu, brutKartSatisi, oran) => ({ toplam: { posKomisyonu, brutKartSatisi, oran } });
+  assert.equal(ui.giderTuruPosMetni(pos(1850, 100000, 0.0185)), "POS komisyonu: 1.850,00 ₺, kart satışının %1,85'si");
+  assert.equal(ui.giderTuruPosMetni(pos(300, 0, null)), 'POS komisyonu: 300,00 ₺');
+  assert.equal(ui.giderTuruPosMetni(pos(0, 0, null)), null);
+  assert.equal(ui.giderTuruPosMetni(null), null);
+});
+
+test('gider penceresi türü seçenekleriyle gönderir: boş seçim "" gider, seçilen kod olduğu gibi', async () => {
+  const { app, nodes, calls } = await openApp(false, {
+    '/api/kanallar': [{ id: 1, ad: 'A', aktif: true }],
+    '/api/kredikartlari': [],
+    '/api/islemler': { id: 9 },
+    '/api/islemler/benzerlik': [],
+  });
+  await app.expenseDialog();
+  const tur = formField(nodes, 'giderTuru');
+  assert.ok(tur, 'Gider türü seçimi var');
+  assert.deepEqual(turSecenekleri(tur), [['', 'Türü belirlenmemiş'], ...Object.entries(ui.GIDER_TURLERI)]);
+  assert.equal(tur.value, '', 'Yeni gider türsüz başlar');
+  for (const [name, value] of Object.entries({ cari: 'Kargo', tutarTl: '75', kanal: 'A', tarih: '2026-09-23' }))
+    formField(nodes, name).value = value;
+  await submitDialog(nodes);
+  assert.equal(calls.find(call => call.path === '/api/islemler' && call.method === 'POST').body.giderTuru, '');
+  await app.expenseDialog();
+  for (const [name, value] of Object.entries({ cari: 'Maaş', tutarTl: '75', kanal: 'A', tarih: '2026-09-23', giderTuru: 'Maas' }))
+    formField(nodes, name).value = value;
+  await submitDialog(nodes);
+  const writes = calls.filter(call => call.path === '/api/islemler' && call.method === 'POST');
+  assert.equal(writes[1].body.giderTuru, 'Maas');
+  assert.equal(writes[1].body.tip, 'Cari', 'Gider türü, işlem tipinden (diğer/sabit/kart) ayrı bir alandır');
+});
+
+test('gider düzenlemede kayıtlı tür seçili gelir ve yazılırken açıkça gönderilir; kaynağından gelen tür değişmez gider, gönderilmez', async () => {
+  const kayit = { id: 20, surum: 3, tarih: '2026-09-23', cari: 'Elektrik', tutarTl: 75, kanal: 'A', tip: 'Cari', giderTuru: 'Fatura' };
+  const { app, nodes, calls } = await openApp(false, {
+    '/api/kanallar': [{ id: 1, ad: 'A', aktif: true }],
+    '/api/kredikartlari': [],
+    '/api/islemler/20': kayit,
+  });
+  await app.expenseDialog(kayit);
+  assert.equal(formField(nodes, 'giderTuru').value, 'Fatura');
+  await submitDialog(nodes);
+  assert.equal(calls.find(call => call.path === '/api/islemler/20').body.giderTuru, 'Fatura');
+  await app.expenseDialog(kayit);
+  formField(nodes, 'giderTuru').value = '';
+  await submitDialog(nodes);
+  assert.equal(calls.filter(call => call.path === '/api/islemler/20')[1].body.giderTuru, '', 'Türü temizlemek "" ile açıkça söylenir');
+
+  const kartOdemesi = { ...kayit, giderTuru: 'KartOdemesi' };
+  await app.expenseDialog(kartOdemesi);
+  assert.equal(formField(nodes, 'giderTuru') ?? null, null, 'Seçilemeyen kaynak türü için seçim yok');
+  assert.match(nodes.get('#modal-content').textContent, /Kredi kartı ödemesi/);
+  await submitDialog(nodes);
+  const yazilan = calls.filter(call => call.path === '/api/islemler/20')[2].body;
+  assert.equal(yazilan.giderTuru, null, 'Sunucu kayıtlı türü korur');
+});
+
+test('işlemler listesi tür süzgecini sorguya koyar ve satırda tür adını gösterir', async () => {
+  const sayfa = (...kayitlar) => transactionPage(kayitlar);
+  const row = (id, cari, giderTuru) => ({ id, surum: 1, tarih: ui.today(), cari, kanal: 'A', tip: 'Cari', tutarTl: id, giderTuru });
+  const ilk = transactionPath();
+  const { app, nodes, calls } = await openApp(false, {
+    '/api/kanallar': [{ id: 1, ad: 'A', aktif: true }],
+    [ilk]: sayfa(row(11, 'Mutfak', 'Fatura'), row(10, 'Belirsiz', null)),
+    [`${ilk}&giderTuru=Maas`]: sayfa(row(5, 'Ocak maaşı', 'Maas')),
+    [`${ilk}&giderTuru=Belirlenmemis`]: sayfa(row(10, 'Belirsiz', null)),
+  });
+  await app.navigate('transactions');
+  const view = nodes.get('#view');
+  assert.match(view.textContent, /Mutfak.*Faturalar \(elektrik, su, telefon, internet\)/);
+  assert.match(view.textContent, /Belirsiz.*Türü belirlenmemiş/);
+  const form = view.find(node => node.tag === 'form' && node.className === 'filter-period');
+  const suzgec = form.find(node => node.attributes.name === 'giderTuru');
+  assert.ok(suzgec, 'Tür süzgeci var');
+  assert.deepEqual(turSecenekleri(suzgec), [
+    ['', 'Tüm türler'],
+    ['Belirlenmemis', 'Türü belirlenmemiş'],
+    ...Object.entries(ui.GIDER_TURLERI),
+  ]);
+  suzgec.value = 'Maas';
+  form.listeners.submit({ preventDefault() {} });
+  await settle();
+  assert.ok(
+    calls.some(call => call.path === `${ilk}&giderTuru=Maas`),
+    'Süzgeç giderTuru sorgusuyla gider'
+  );
+  assert.match(nodes.get('#view').textContent, /Ocak maaşı/);
+  assert.doesNotMatch(nodes.get('#view').textContent, /Mutfak/);
+  const yeniForm = nodes.get('#view').find(node => node.tag === 'form' && node.className === 'filter-period');
+  yeniForm.find(node => node.attributes.name === 'giderTuru').value = 'Belirlenmemis';
+  yeniForm.listeners.submit({ preventDefault() {} });
+  await settle();
+  assert.ok(calls.some(call => call.path === `${ilk}&giderTuru=Belirlenmemis`));
+});
+
+test('türünü değiştir yalnız türü yazar: sürümle ve istek kimliğiyle PUT, kaynağından gelen ve tam düzenlemesi kapalı kayıtta da çalışır', async () => {
+  const ekstre = {
+    id: 30,
+    surum: 4,
+    tarih: ui.today(),
+    cari: 'Ekstre masrafı',
+    kanal: 'A',
+    tip: 'Cari',
+    tutarTl: 12,
+    ekstreKayitId: 8,
+    giderTuru: null,
+  };
+  const alis = {
+    id: 31,
+    surum: 2,
+    tarih: ui.today(),
+    cari: 'Toptancı',
+    kanal: 'A',
+    tip: 'Cari',
+    tutarTl: 40,
+    alisId: 5,
+    giderTuru: 'Tedarikci',
+  };
+  const normal = { id: 32, surum: 1, tarih: ui.today(), cari: 'Kargo', kanal: 'A', tip: 'Cari', tutarTl: 9, giderTuru: 'KargoNakliye' };
+  const { app, nodes, calls } = await openApp(false, {
+    '/api/kanallar': [{ id: 1, ad: 'A', aktif: true }],
+    [transactionPath()]: transactionPage([ekstre, alis, normal]),
+    '/api/islemler/30/gider-turu': { id: 30 },
+    '/api/islemler/31/gider-turu': { id: 31 },
+  });
+  await app.navigate('transactions');
+  const dugmeler = hepsiniBul(nodes.get('#view'), node => node.tag === 'button' && node.textContent === 'Türünü değiştir');
+  assert.equal(dugmeler.length, 3, 'Ekstreden gelen, alıştan gelen ve normal kayıtta düğme var');
+  await dugmeler[0].listeners.click({ currentTarget: dugmeler[0] });
+  await settle();
+  const tur = formField(nodes, 'giderTuru');
+  assert.equal(tur.value, '', 'Türsüz kayıt "Türü belirlenmemiş" ile açılır');
+  tur.value = 'BankaMasrafi';
+  await submitDialog(nodes);
+  const istek = calls.find(call => call.path === '/api/islemler/30/gider-turu');
+  assert.equal(istek.method, 'PUT');
+  assert.equal(istek.body.giderTuru, 'BankaMasrafi');
+  assert.equal(istek.body.surum, 4);
+  assert.match(istek.body.istekId, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(Object.keys(istek.body).sort(), ['giderTuru', 'istekId', 'surum']);
+  await dugmeler[1].listeners.click({ currentTarget: dugmeler[1] });
+  await settle();
+  assert.equal(formField(nodes, 'giderTuru').value, 'Tedarikci');
+  formField(nodes, 'giderTuru').value = '';
+  await submitDialog(nodes);
+  assert.equal(calls.find(call => call.path === '/api/islemler/31/gider-turu').body.giderTuru, '', 'Türü kaldırmak "" gönderir');
+});
+
+test('türünü değiştir çakışmada (409) hata gösterir ve izleyiciye düğme çıkmaz', async () => {
+  const kayit = {
+    id: 30,
+    surum: 4,
+    tarih: ui.today(),
+    cari: 'Ekstre masrafı',
+    kanal: 'A',
+    tip: 'Cari',
+    tutarTl: 12,
+    ekstreKayitId: 8,
+    giderTuru: null,
+  };
+  const yanitlar = {
+    '/api/kanallar': [{ id: 1, ad: 'A', aktif: true }],
+    [transactionPath()]: transactionPage([kayit]),
+  };
+  const editor = await openApp(false, { ...yanitlar, '/api/islemler/30/gider-turu': { $status: 409, message: 'Kayıt değişti.' } });
+  await editor.app.navigate('transactions');
+  await clickView(editor.nodes, 'Türünü değiştir');
+  await submitDialog(editor.nodes);
+  assert.match(editor.nodes.get('#modal-content').textContent, /Kayıt değişti\./);
+  for (const seviye of ['viewer']) {
+    const izleyici = await openApp(false, { ...yanitlar, '/api/auth/me': { rol: seviye } });
+    await izleyici.app.navigate('transactions');
+    assert.doesNotMatch(izleyici.nodes.get('#view').textContent, /Türünü değiştir/);
+    assert.match(izleyici.nodes.get('#view').textContent, /Türü belirlenmemiş/, 'İzleyici türü görür');
+  }
+});
+
+test('ekstre satırında gider türü yalnız gider satırında görünür ve gönderilir; öneri türü ve kaynağı gösterilir', async () => {
+  const oneri = (satirNo, giderTuru, giderTuruKaynagi) => ({
+    satirNo,
+    durum: 'Oneri',
+    kuralAdlari: ['Kira'],
+    islemTuru: 'Gider',
+    dagilimTuru: 'Genel',
+    kanalIds: [],
+    aciklama: 'Kural önerisi',
+    giderTuru,
+    giderTuruKaynagi,
+  });
+  const { app, nodes, calls } = await openApp(
+    false,
+    importResponses(
+      importDocument({
+        satirlar: [
+          importRow({ no: 1, aciklama: 'Kira ödemesi' }),
+          importRow({ no: 2, aciklama: 'EFT ücreti' }),
+          importRow({ no: 3, aciklama: 'Müşteri tahsilatı', yon: 'Giris', onerilenIslem: 'Gelir' }),
+        ],
+      }),
+      {
+        '/api/ekstre-aktar/12/oneriler': [oneri(1, 'KiraAidat', 'Kural'), oneri(2, 'BankaMasrafi', 'Hafiza')],
+        '/api/ekstre-aktar/12/onizleme': importPreview(),
+      }
+    )
+  );
+  await app.navigate('imports', 12);
+  await settle();
+  const satir = no => importRowNode(nodes, no);
+  const turDugumu = no => satir(no).find(node => node.attributes.name === `gider-turu-${no}`);
+  assert.deepEqual(
+    turSecenekleri(turDugumu(1)),
+    [['', 'Türü belirlenmemiş'], ...Object.entries(ui.GIDER_TURLERI)],
+    'Gider satırında seçim var'
+  );
+  assert.equal(turDugumu(3).closest('label').hidden, true, 'Gelir satırında tür alanı gizli');
+  assert.equal(turDugumu(1).closest('label').hidden, false);
+  assert.equal(turDugumu(1).value, 'KiraAidat', 'Öneri türü seçili gelir');
+  assert.match(satir(1).textContent, /Önerilen tür: Kira ve aidat \(kural\)/);
+  assert.match(satir(2).textContent, /Önerilen tür: Banka masrafı ve EFT ücreti \(hafıza\)/);
+  // Gelire çevrilen satırda alan gizlenir ve gövdede yoktur.
+  await chooseImportRow(nodes, 1, 'Genel');
+  await chooseImportRow(nodes, 3, 'Genel');
+  const tur2 = turDugumu(1);
+  tur2.value = 'Diger';
+  tur2.listeners.change();
+  await clickView(nodes, 'Seçilenleri önizle');
+  const istek = calls.find(call => call.path === '/api/ekstre-aktar/12/onizleme');
+  assert.ok(istek, 'Önizleme isteği gitti');
+  const [gider, gelir] = istek.body.satirlar;
+  assert.equal(gider.giderTuru, 'Diger');
+  assert.ok(!('giderTuru' in gelir) || gelir.giderTuru == null, 'Gelir satırı tür göndermez');
+});
+
+test('ekstre satırında tür öneri olmadan da açıkça gider: seçim yoksa ""', async () => {
+  const { app, nodes, calls } = await openApp(
+    false,
+    importResponses(importDocument(), { '/api/ekstre-aktar/12/onizleme': importPreview() })
+  );
+  await app.navigate('imports', 12);
+  await settle();
+  await chooseImportRow(nodes, 1, 'Genel');
+  await clickView(nodes, 'Seçilenleri önizle');
+  assert.equal(calls.find(call => call.path === '/api/ekstre-aktar/12/onizleme').body.satirlar[0].giderTuru, '');
+});
+
+test('kuralsız ve hafızasız satırda ("Yok") açıklama kalıbının türü seçili gelir ve gönderilir', async () => {
+  const { app, nodes, calls } = await openApp(
+    false,
+    importResponses(importDocument({ satirlar: [importRow({ aciklama: 'Kart İşlemleri - Üye İşyeri Ücreti' })] }), {
+      '/api/ekstre-aktar/12/oneriler': [
+        {
+          satirNo: 1,
+          durum: 'Yok',
+          kuralAdlari: [],
+          islemTuru: null,
+          dagilimTuru: null,
+          kanalIds: [],
+          aciklama: 'Eşleşen kişisel kural ya da hafıza yok.',
+          giderTuru: 'PosKomisyonu',
+          giderTuruKaynagi: 'Aciklama',
+        },
+      ],
+      '/api/ekstre-aktar/12/onizleme': importPreview(),
+    })
+  );
+  await app.navigate('imports', 12);
+  await settle();
+  const satir = importRowNode(nodes);
+  assert.equal(satir.find(node => node.attributes.name === 'gider-turu-1').value, 'PosKomisyonu', 'Öneri türü seçili gelir');
+  assert.match(satir.textContent, /Önerilen tür: POS komisyonu \(BSMV dahil\) \(ekstre açıklaması\)/);
+  assert.doesNotMatch(satir.textContent, /Eşleşen kişisel kural/, '"Yok" önerisinin metni yazılmaz');
+  await chooseImportRow(nodes, 1, 'Genel');
+  await clickView(nodes, 'Seçilenleri önizle');
+  assert.equal(calls.find(call => call.path === '/api/ekstre-aktar/12/onizleme').body.satirlar[0].giderTuru, 'PosKomisyonu');
+});
+
+// Öneriler yenilenince (kural kapatıldı, silindi, türü boşaltıldı) türsüz gelen öneri, kullanıcının elle seçmediği eski
+// öneri türünü temizler: bayat tür kullanıcı seçimiymiş gibi gönderilip hafızaya öğretilmez.
+const yenilenenOneriYanitlari = () => {
+  let cagri = 0;
+  const kural = {
+    id: 7,
+    surum: 3,
+    ad: 'Kira',
+    kaynak: 'Banka',
+    banka: 'Isbank',
+    aciklamaIcerir: 'KIRA',
+    yon: 'Cikis',
+    islemTuru: 'Gider',
+    dagilimTuru: 'Genel',
+    kanalIds: [],
+    aktif: true,
+    giderTuru: 'KiraAidat',
+  };
+  const oneri = turlu => ({
+    satirNo: 1,
+    durum: turlu ? 'Oneri' : 'Yok',
+    kuralAdlari: turlu ? ['Kira'] : [],
+    islemTuru: turlu ? 'Gider' : null,
+    dagilimTuru: turlu ? 'Genel' : null,
+    kanalIds: [],
+    aciklama: turlu ? 'Kişisel kural önerisi.' : 'Eşleşen kişisel kural ya da hafıza yok.',
+    giderTuru: turlu ? 'KiraAidat' : null,
+    giderTuruKaynagi: turlu ? 'Kural' : null,
+  });
+  return importResponses(importDocument(), {
+    '/api/ekstre-aktar/kurallar': [kural],
+    '/api/ekstre-aktar/kurallar/7': { ...kural, surum: 4, aktif: false },
+    '/api/ekstre-aktar/12/oneriler': () => [oneri(cagri++ === 0)],
+    '/api/ekstre-aktar/12/onizleme': importPreview(),
+  });
+};
+
+test('öneriler türsüz yenilenince elle seçilmemiş eski öneri türü temizlenir ve "" gönderilir', async () => {
+  const { app, nodes, calls } = await openApp(false, yenilenenOneriYanitlari());
+  await app.navigate('imports', 12);
+  await settle();
+  assert.equal(viewField(nodes, 'gider-turu-1').value, 'KiraAidat', 'İlk öneri türü seçili');
+  await clickView(nodes, 'Kapat');
+  await settle();
+  assert.ok(calls.filter(call => call.path === '/api/ekstre-aktar/12/oneriler').length >= 2, 'Öneriler yenilendi');
+  const satir = importRowNode(nodes);
+  assert.equal(viewField(nodes, 'gider-turu-1').value, '', 'Türsüz yenilenen öneri eski türü temizler');
+  assert.doesNotMatch(satir.textContent, /Önerilen tür/);
+  await chooseImportRow(nodes, 1, 'Genel');
+  await clickView(nodes, 'Seçilenleri önizle');
+  assert.equal(calls.find(call => call.path === '/api/ekstre-aktar/12/onizleme').body.satirlar[0].giderTuru, '');
+});
+
+test('öneriler türsüz yenilense de kullanıcının elle seçtiği tür korunur', async () => {
+  const { app, nodes } = await openApp(false, yenilenenOneriYanitlari());
+  await app.navigate('imports', 12);
+  await settle();
+  const tur = viewField(nodes, 'gider-turu-1');
+  tur.value = 'Maas';
+  tur.listeners.change();
+  await clickView(nodes, 'Kapat');
+  await settle();
+  assert.equal(viewField(nodes, 'gider-turu-1').value, 'Maas', 'Elle seçilen tür yenilemede değişmez');
+});
+
+test('kural formunda tür yalnız gider kuralında; kural listesi ve aç-kapa tür alanını korur', async () => {
+  const kural = {
+    id: 7,
+    surum: 3,
+    ad: 'Kira',
+    kaynak: 'Banka',
+    banka: 'Isbank',
+    aciklamaIcerir: 'KIRA',
+    yon: 'Cikis',
+    islemTuru: 'Gider',
+    dagilimTuru: 'Genel',
+    kanalIds: [],
+    aktif: true,
+    giderTuru: 'KiraAidat',
+  };
+  const { app, nodes, calls } = await openApp(
+    false,
+    importResponses(importDocument(), { '/api/ekstre-aktar/kurallar': [kural], '/api/ekstre-aktar/kurallar/7': { ...kural, surum: 4 } })
+  );
+  await app.navigate('imports', 12);
+  await settle();
+  assert.match(nodes.get('#view').textContent, /Kira ve aidat/);
+  await clickView(nodes, 'Kapat');
+  const kapat = calls.find(call => call.method === 'PUT');
+  assert.equal(kapat.body.giderTuru, 'KiraAidat', 'Aç-kapa kuralın türünü korur');
+  await clickView(nodes, 'Düzenle');
+  const tur = formField(nodes, 'giderTuru');
+  assert.ok(tur, 'Gider kuralında tür seçimi var');
+  assert.equal(tur.value, 'KiraAidat');
+  assert.equal(tur.closest('label').hidden, false);
+  const islem = formField(nodes, 'islemTuru');
+  islem.value = 'Atla';
+  islem.listeners.change();
+  assert.equal(tur.closest('label').hidden, true, 'Gider dışı kuralda tür alanı gizli');
+  await submitDialog(nodes);
+  const kayit = calls.filter(call => call.method === 'PUT')[1];
+  assert.equal(kayit.body.islemTuru, 'Atla');
+  assert.equal(kayit.body.giderTuru, null, 'Gider dışı kural tür göndermez');
+  await clickView(nodes, 'Düzenle');
+  formField(nodes, 'giderTuru').value = 'Maas';
+  await submitDialog(nodes);
+  assert.equal(calls.filter(call => call.method === 'PUT')[2].body.giderTuru, 'Maas');
+});
+
+test('yeni gider kuralı türsüzse "" gönderir; "Bu seçimi hatırla" satırın türünü taşır', async () => {
+  const { app, nodes, calls } = await openApp(false, importResponses());
+  await app.navigate('imports', 12);
+  await settle();
+  await chooseImportRow(nodes);
+  const tur = viewField(nodes, 'gider-turu-1');
+  tur.value = 'KiraAidat';
+  tur.listeners.change();
+  const row = importRowNode(nodes);
+  const hatirla = row.find(n => n.tag === 'button' && n.textContent === 'Bu seçimi hatırla');
+  await hatirla.listeners.click({ currentTarget: hatirla });
+  await settle();
+  assert.equal(formField(nodes, 'giderTuru').value, 'KiraAidat');
+  formField(nodes, 'ad').value = 'Kira';
+  formField(nodes, 'aciklamaIcerir').value = 'KIRA';
+  await submitDialog(nodes);
+  assert.equal(calls.find(c => c.method === 'POST' && c.path === '/api/ekstre-aktar/kurallar').body.giderTuru, 'KiraAidat');
+});
+
+const turRaporu = (extra = {}) => ({
+  yil: yearNow,
+  ay: monthNumberNow,
+  satirlar: [
+    {
+      tur: 'PosKomisyonu',
+      ad: 'POS komisyonu (BSMV dahil)',
+      kanallar: [
+        { kanal: 'MEZAT', tutar: 300 },
+        { kanal: 'TOPTAN', tutar: 100 },
+      ],
+      ortak: 0,
+      genel: 50,
+      dagilimBekleyen: 0,
+      toplam: 450,
+    },
+    {
+      tur: 'Belirlenmemis',
+      ad: 'Türü belirlenmemiş',
+      kanallar: [
+        { kanal: 'MEZAT', tutar: 20 },
+        { kanal: 'TOPTAN', tutar: 0 },
+      ],
+      ortak: 5,
+      genel: 0,
+      dagilimBekleyen: 7,
+      toplam: 32,
+    },
+  ],
+  pos: {
+    toplam: { brutKartSatisi: 24324.32, posKomisyonu: 450, oran: 0.0185 },
+    web: { brutKartSatisi: 0, posKomisyonu: 0, oran: null },
+    magaza: { brutKartSatisi: 24324.32, posKomisyonu: 450, oran: 0.0185 },
+  },
+  uyari: null,
+  ...extra,
+});
+const aylikRapor = () => ({
+  yil: yearNow,
+  ay: monthNumberNow,
+  kuralSurumu: 2,
+  krediGirisi: 0,
+  genelGelir: 0,
+  genelGider: 0,
+  dagilimBekleyenTutar: 0,
+  kanallar: [{ kanal: 'MEZAT', gelen: 0, krediGirisi: 0, cariGiden: 0, sabitGider: 0, krediKarti: 0, ortakPay: 0, aySonucu: 0 }],
+});
+
+test('aylık raporda tür tablosu: kanal sütunları, ortak, genel, dağılım bekleyen, toplam ve POS özeti; gider eksi ve sağa hizalı', async () => {
+  const tur = `/api/rapor/gider-turleri?yil=${yearNow}&ay=${monthNumberNow}`;
+  const { app, nodes } = await openApp(false, {
+    [`/api/rapor/aylik?yil=${yearNow}&ay=${monthNumberNow}`]: aylikRapor(),
+    [tur]: turRaporu({ uyari: 'Kilitli ayda tür toplamları dondurulmuş rapordan farklı olabilir.' }),
+  });
+  await app.navigate('monthly');
+  await settle();
+  const view = nodes.get('#view');
+  const bolum = view.find(node => node.tag === 'section' && /Gider türleri/.test(node.textContent));
+  assert.ok(bolum, 'Gider türleri bölümü var');
+  const baslik = bolum.find(node => node.tag === 'tr').children.map(th => th.textContent);
+  assert.deepEqual(baslik, ['Tür', 'MEZAT', 'TOPTAN', 'Ortak gider', 'Genel kasa', 'Dağılım bekleyen', 'Toplam']);
+  const satirlar = hepsiniBul(bolum, node => node.tag === 'tr');
+  const pos = satirlar[1].children.map(td => td.textContent);
+  assert.equal(pos[0], 'POS komisyonu (BSMV dahil)');
+  assert.equal(pos[1], money(-300));
+  assert.equal(pos[6], money(-450));
+  assert.equal(satirlar[2].children[0].textContent, 'Türü belirlenmemiş');
+  assert.equal(satirlar[1].children[1].className, 'amount', 'Tutar hücresi sağa hizalı sınıfta');
+  assert.equal(satirlar[1].children[0].className === 'amount', false);
+  assert.ok(
+    bolum.find(node => node.className === 'money negative'),
+    'Gider kırmızı'
+  );
+  assert.match(bolum.textContent, /POS komisyonu: 450,00 ₺, kart satışının %1,85'si/);
+  assert.match(bolum.textContent, /Kilitli ayda tür toplamları/);
+});
+
+test('aylık rapor tür dağılımı alınamazsa kendi hatasını gösterir ve aylık raporu bozmaz; izleyici de görür', async () => {
+  const yol = `/api/rapor/aylik?yil=${yearNow}&ay=${monthNumberNow}`;
+  const tur = `/api/rapor/gider-turleri?yil=${yearNow}&ay=${monthNumberNow}`;
+  const bozuk = await openApp(false, { [yol]: aylikRapor(), [tur]: new Error('Sunucu yanıt vermedi.') });
+  await bozuk.app.navigate('monthly');
+  await settle();
+  assert.match(bozuk.nodes.get('#view').textContent, /Gider türleri alınamadı: Sunucuya ulaşılamadı/);
+  assert.match(bozuk.nodes.get('#view').textContent, /Aylık kanal sonuçları|Aylık gelen/);
+  const izleyici = await openApp(false, { [yol]: aylikRapor(), [tur]: turRaporu(), '/api/auth/me': { rol: 'viewer' } });
+  await izleyici.app.navigate('monthly');
+  await settle();
+  assert.match(izleyici.nodes.get('#view').textContent, /POS komisyonu \(BSMV dahil\)/);
+  assert.equal(
+    izleyici.calls.some(call => call.method !== 'GET'),
+    false,
+    'İzleyici yalnız okur'
+  );
 });

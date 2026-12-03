@@ -34,6 +34,8 @@ public class IslemEntity
     public KanalEntity? KanalKaydi { get; set; }
     public GiderTipi Tip { get; set; }
     public string? Not { get; set; }
+    /// <summary>Gider türü (<see cref="Kasa.Core.Kodlar.GiderTurleri"/>); null = türü belirlenmemiş. Yalnız sınıflandırma, tutarı değiştirmez.</summary>
+    public string? GiderTuru { get; set; }
     public int? KrediKartiId { get; set; }
     [JsonIgnore]
     public HesapHareketEntity? HesapHareketi { get; set; }

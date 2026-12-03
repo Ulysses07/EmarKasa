@@ -50,29 +50,31 @@ public sealed class SahteApi : IKasaApi, IIslemSayfalamaApi, IOturumBildirimleri
     public DateOnly? SonFiltreBaslangic;
     public DateOnly? SonFiltreBitis;
     public string? SonFiltreKanal;
+    public string? SonFiltreGiderTuru;
     /// <summary>Ayarlanırsa işlem listesi yanıtını verir (baslangic, bitis, kanal): gecikmeli/sırasız yanıt testleri için.</summary>
     public Func<DateOnly?, DateOnly?, string?, Task<IReadOnlyList<IslemDto>>>? IslemlerGetir;
     /// <summary>Sayfalama testi verilmezse eski liste sahtesini tek tam sayfa olarak kullanır.</summary>
     public Func<string?, Task<IslemSayfasiDto>>? IslemSayfasiGetir;
     public List<string?> IslemSayfaImlecleri = new();
     public int IslemlerCagri;
-    public Task<IReadOnlyList<IslemDto>> IslemlerAsync(DateOnly? baslangic = null, DateOnly? bitis = null, string? kanal = null, string? cari = null)
+    public Task<IReadOnlyList<IslemDto>> IslemlerAsync(DateOnly? baslangic = null, DateOnly? bitis = null, string? kanal = null, string? cari = null, string? giderTuru = null)
     {
         IslemlerCagri++;
         SonFiltreBaslangic = baslangic;
         SonFiltreBitis = bitis;
         SonFiltreKanal = kanal;
+        SonFiltreGiderTuru = giderTuru;
         if (IslemlerGetir is not null)
             return IslemlerGetir(baslangic, bitis, kanal);
         return YuklemeHatasi is not null ? Task.FromException<IReadOnlyList<IslemDto>>(YuklemeHatasi) : Task.FromResult(IslemlerListe);
     }
     public async Task<IslemSayfasiDto> IslemlerSayfasiAsync(DateOnly? baslangic = null, DateOnly? bitis = null,
-        string? kanal = null, string? cari = null, string? imlec = null, int limit = 100, CancellationToken ct = default)
+        string? kanal = null, string? cari = null, string? imlec = null, int limit = 100, CancellationToken ct = default, string? giderTuru = null)
     {
         IslemSayfaImlecleri.Add(imlec);
         if (IslemSayfasiGetir is not null)
             return await IslemSayfasiGetir(imlec);
-        return new(await IslemlerAsync(baslangic, bitis, kanal, cari), null, false);
+        return new(await IslemlerAsync(baslangic, bitis, kanal, cari, giderTuru), null, false);
     }
     public Task<IReadOnlyList<KrediKartiDto>> KrediKartlariAsync() => YuklemeHatasi is not null ? Task.FromException<IReadOnlyList<KrediKartiDto>>(YuklemeHatasi) : Task.FromResult(KrediKartlariListe);
     public Task<IReadOnlyList<GelenDto>> GelenlerAsync(DateOnly? donemStart = null)
@@ -132,6 +134,35 @@ public sealed class SahteApi : IKasaApi, IIslemSayfalamaApi, IOturumBildirimleri
     {
         SonIslemGuncelle = (id, g);
         return IslemGuncelleHatasi is { } hata ? Task.FromException<IslemDto>(hata) : Task.FromResult(new IslemDto(id, g.Tarih, g.Cari, g.TutarTl, g.Kanal, g.Tip, g.Not, Surum: g.Surum + 1));
+    }
+    // Gider türü: son değiştirme çağrısı, hata kancası ve tür dağılımı raporu.
+    public (int Id, GiderTuruYaz Govde)? SonGiderTuruDegistir;
+    public int GiderTuruDegistirCagri;
+    public Exception? GiderTuruDegistirHatasi;
+    /// <summary>Gerçek sunucu gibi: boş dize türü temizler (null saklanır), sürüm artar ve sonraki liste okuması bunu görür.</summary>
+    public Task<IslemDto> GiderTuruDegistirAsync(int id, GiderTuruYaz yaz, CancellationToken ct = default)
+    {
+        SonGiderTuruDegistir = (id, yaz);
+        GiderTuruDegistirCagri++;
+        if (GiderTuruDegistirHatasi is { } hata)
+            return Task.FromException<IslemDto>(hata);
+        var satir = IslemlerListe.First(i => i.Id == id) with { GiderTuru = string.IsNullOrEmpty(yaz.GiderTuru) ? null : yaz.GiderTuru, Surum = yaz.Surum + 1 };
+        IslemlerListe = [.. IslemlerListe.Select(i => i.Id == id ? satir : i)];
+        return Task.FromResult(satir);
+    }
+    public GiderTuruRaporuDto? GiderTuruRaporu;
+    public Exception? GiderTurleriHatasi;
+    public Func<int, int, CancellationToken, Task<GiderTuruRaporuDto>>? GiderTurleriGetir;
+    public List<(int Yil, int Ay)> GiderTurleriIstekleri = new();
+    public Task<GiderTuruRaporuDto> GiderTurleriAsync(int yil, int ay, CancellationToken ct = default)
+    {
+        GiderTurleriIstekleri.Add((yil, ay));
+        if (GiderTurleriGetir is not null)
+            return GiderTurleriGetir(yil, ay, ct);
+        if (GiderTurleriHatasi is { } hata)
+            return Task.FromException<GiderTuruRaporuDto>(hata);
+        var bos = new PosKalemiDto(0m, 0m, null);
+        return Task.FromResult(GiderTuruRaporu ?? new GiderTuruRaporuDto(yil, ay, [], new PosOzetiDto(bos, bos, bos), null));
     }
     public Task IslemSilAsync(int id, int surum) { SonIslemSil = id; SonIslemSilSurum = surum; return Task.CompletedTask; }
     public Task<GelenDto> GelenKaydetAsync(GelenYaz g) { SonGelen = g; GelenKaydetCagri++; return GelenKaydetHatasi is { } hata ? Task.FromException<GelenDto>(hata) : Task.FromResult(new GelenDto(0, g.DonemStart, g.Kanal, g.TutarTl)); }

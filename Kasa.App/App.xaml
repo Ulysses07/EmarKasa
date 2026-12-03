@@ -18,6 +18,7 @@
             <conv:DonemBicimConverter x:Key="DonemBicim" />
             <conv:BelgeAciklamasiConverter x:Key="BelgeAciklamasi" />
             <conv:EsitIseConverter x:Key="EsitIse" />
+            <conv:GiderTuruAdiConverter x:Key="GiderTuruAdi" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

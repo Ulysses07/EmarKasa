@@ -22,7 +22,7 @@ public class VeritabaniGocuTests
 
         KasaVeritabaniBaslatici.Baslat(db);
 
-        Assert.Equal(33, db.Database.GetAppliedMigrations().Count());
+        Assert.Equal(34, db.Database.GetAppliedMigrations().Count());
         Assert.Equal(42.75m, Assert.Single(db.Gelenler).TutarTl);
         Assert.Equal(125.50m, Assert.Single(db.Kanallar).AcilisDevri);
         Assert.Empty(db.Alislar);
@@ -66,11 +66,11 @@ public class VeritabaniGocuTests
 
         KasaVeritabaniBaslatici.Baslat(db);
 
-        Assert.Equal(33, db.Database.GetAppliedMigrations().Count());
+        Assert.Equal(34, db.Database.GetAppliedMigrations().Count());
         Assert.Contains(Kasa.Api.Migrations.CekirdekSurumleri.Kimlik, db.Database.GetAppliedMigrations());
         Assert.False(db.Database.HasPendingModelChanges());
         // Web POS sütunu (GelirWebPos) yalnız eklenir: mevcut gelir satırlarında 0, değerler aynen kalır.
-        Assert.Equal(kaynak, Dokum(connection, tablolar, "Surum", "Gelenler.WebPosTutarTl"));
+        Assert.Equal(kaynak, Dokum(connection, tablolar, "Surum", "Gelenler.WebPosTutarTl", "Islemler.GiderTuru"));
         Assert.Equal(0L, Scalar(connection, "SELECT COUNT(*) FROM Gelenler WHERE CAST(WebPosTutarTl AS REAL) <> 0;"));
         foreach (var tablo in tablolar)
             Assert.Equal(0L, Scalar(connection, $"SELECT COUNT(*) FROM \"{tablo}\" WHERE Surum <> 0;"));
@@ -107,7 +107,7 @@ public class VeritabaniGocuTests
 
         KasaVeritabaniBaslatici.Baslat(db);
 
-        Assert.Equal(33, db.Database.GetAppliedMigrations().Count());
+        Assert.Equal(34, db.Database.GetAppliedMigrations().Count());
         Assert.False(db.Database.HasPendingModelChanges());
         Assert.Equal(kaynak, Dokum(connection, ["KasaKontrolleri"], yeniSutunlar));
         var row = db.KasaKontrolleri.AsNoTracking().Single();
@@ -131,7 +131,7 @@ public class VeritabaniGocuTests
 
         KasaVeritabaniBaslatici.Baslat(db);
 
-        Assert.Equal(33, db.Database.GetAppliedMigrations().Count());
+        Assert.Equal(34, db.Database.GetAppliedMigrations().Count());
         Assert.False(db.Database.HasPendingModelChanges());
         Assert.Equal(kaynak, Dokum(connection, ["SistemDurumu", "EditorGuvenlik"], "EditorSifirlamaIzi"));
         Assert.Null(db.SistemDurumu.AsNoTracking().Single().EditorSifirlamaIzi);
@@ -146,7 +146,7 @@ public class VeritabaniGocuTests
         KasaVeritabaniBaslatici.Baslat(db);
         KasaVeritabaniBaslatici.Baslat(db);
 
-        Assert.Equal(33, db.Database.GetAppliedMigrations().Count());
+        Assert.Equal(34, db.Database.GetAppliedMigrations().Count());
         Assert.Empty(db.Database.GetPendingMigrations());
         Assert.False(db.Database.HasPendingModelChanges());
         Assert.Empty(db.Islemler);
@@ -179,13 +179,13 @@ public class VeritabaniGocuTests
         Assert.Empty(db.KrediKartlari);
         Assert.Empty(db.Krediler);
         Assert.Empty(db.KartOdemeler);
-        Assert.Equal(33, db.Database.GetAppliedMigrations().Count());
+        Assert.Equal(34, db.Database.GetAppliedMigrations().Count());
         Assert.Equal(1L, Scalar(connection, "PRAGMA foreign_keys;"));
 
         // Tekrar başlatma ne veri ne yeni migration kaydı üretir.
         KasaVeritabaniBaslatici.Baslat(db);
         Assert.Single(db.Islemler);
-        Assert.Equal(33, db.Database.GetAppliedMigrations().Count());
+        Assert.Equal(34, db.Database.GetAppliedMigrations().Count());
     }
 
     [Fact]
@@ -215,7 +215,7 @@ public class VeritabaniGocuTests
         Assert.Equal(kanal.Id, Assert.Single(db.Islemler).KanalId);
         Assert.Equal(50.02m, Assert.Single(db.KartOdemeler).Tutar);
         Assert.Equal(250.03m, Assert.Single(db.Gelenler).TutarTl);
-        Assert.Equal(33, db.Database.GetAppliedMigrations().Count());
+        Assert.Equal(34, db.Database.GetAppliedMigrations().Count());
 
         // Geçişten sonra da FK'nin SET NULL ve CASCADE davranışları korunur.
         Execute(connection, "DELETE FROM KrediKartlari;");
@@ -312,7 +312,7 @@ public class VeritabaniGocuTests
         Assert.Equal(kanal, Scalar(connection, "SELECT Kanal FROM Gelenler WHERE Id = 14;"));
         Assert.Equal("2026-09-01", Scalar(connection, "SELECT DonemStart FROM Gelenler WHERE Id = 14;"));
         Assert.All(db.Gelenler, g => { Assert.True(g.EskiYinelenenGrup); Assert.Equal(7, g.KanalId); });
-        Assert.Equal(33, db.Database.GetAppliedMigrations().Count());
+        Assert.Equal(34, db.Database.GetAppliedMigrations().Count());
         Assert.Equal(1L, Scalar(connection, "PRAGMA foreign_keys;"));
     }
 
@@ -435,7 +435,7 @@ public class VeritabaniGocuTests
 
             using var verified = new SqliteConnection(connectionString);
             using var verify = Context(verified);
-            Assert.Equal(33, verify.Database.GetAppliedMigrations().Count());
+            Assert.Equal(34, verify.Database.GetAppliedMigrations().Count());
             Assert.Single(verify.Kanallar);
             Assert.Single(verify.Islemler);
             Assert.Single(verify.Gelenler);
@@ -483,7 +483,7 @@ public class VeritabaniGocuTests
 
         KasaVeritabaniBaslatici.Baslat(db);
 
-        Assert.Equal(33, db.Database.GetAppliedMigrations().Count());
+        Assert.Equal(34, db.Database.GetAppliedMigrations().Count());
         Assert.False(db.Database.HasPendingModelChanges());
         Assert.Equal(once, Raporlar(db));
         Assert.Equal(0L, Scalar(connection, "SELECT COUNT(*) FROM DenetimOlaylari;"));
@@ -550,12 +550,12 @@ public class VeritabaniGocuTests
         KasaVeritabaniBaslatici.Baslat(db);
 
         var bitis = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        Assert.Equal(33, db.Database.GetAppliedMigrations().Count());
+        Assert.Equal(34, db.Database.GetAppliedMigrations().Count());
         Assert.Contains("20260930000200_DenetimGecmisAktarimi", db.Database.GetAppliedMigrations());
         Assert.False(db.Database.HasPendingModelChanges());
         Assert.Equal(once, RaporOzeti(db, (2026, 3), (2026, 4)));
         // Atlanan satırlar sütunu (EkstreSatirDurumu) eklenir, eski belgede boş listedir.
-        Assert.Equal(kaynak, Dokum(connection, tablolar, "Dosya", "EslesmeTuru", "EslesmeId", "Islemler.Surum", "Gelenler.Surum", "Gelenler.WebPosTutarTl", "AtlananJson"));
+        Assert.Equal(kaynak, Dokum(connection, tablolar, "Dosya", "EslesmeTuru", "EslesmeId", "Islemler.Surum", "Gelenler.Surum", "Gelenler.WebPosTutarTl", "AtlananJson", "Islemler.GiderTuru", "EkstreKayitlar.GiderTuru"));
         Assert.Equal(0L, Scalar(connection, "SELECT COUNT(*) FROM EkstreBelgeler WHERE AtlananJson <> '[]';"));
         Assert.Equal(0L, Scalar(connection, "SELECT COUNT(*) FROM EkstreKayitlar WHERE EslesmeTuru IS NOT NULL OR EslesmeId IS NOT NULL;"));
 
@@ -635,7 +635,7 @@ public class VeritabaniGocuTests
 
         KasaVeritabaniBaslatici.Baslat(db);
 
-        Assert.Equal(33, db.Database.GetAppliedMigrations().Count());
+        Assert.Equal(34, db.Database.GetAppliedMigrations().Count());
         Assert.Contains(AyKanalKumesi.MigrationId, db.Database.GetAppliedMigrations());
         Assert.False(db.Database.HasPendingModelChanges());
         Assert.Equal(once, RaporOzeti(db, [.. gecmis, (2026, 9)]));

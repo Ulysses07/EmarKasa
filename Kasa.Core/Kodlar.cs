@@ -353,3 +353,46 @@ public static class CekSuzgecleri
     public const string Kapanan = "Kapanan";
     public const string Hepsi = "Hepsi";
 }
+
+/// <summary>Gider türü (Islem.GiderTuru, IslemEntity.GiderTuru, EkstreKayitEntity.GiderTuru, EkstreKuralEntity.GiderTuru):
+/// yalnız sınıflandırmadır, hiçbir tutarı, bakiyeyi ya da sonucu değiştirmez. Kodlar veritabanı ve API değeridir; görünen adlar
+/// ve listeler <see cref="Kasa.Core.GiderTuruListesi"/> içindedir (docs/specs/2026-12-02-gider-turleri.md "Tür listesi"). Türü olmayan kayıt (null) "Türü
+/// belirlenmemiş" görünür.</summary>
+public static class GiderTurleri
+{
+    public const string Tedarikci = "Tedarikci";
+    public const string PosKomisyonu = "PosKomisyonu";
+    public const string BankaMasrafi = "BankaMasrafi";
+    public const string KrediMasrafi = "KrediMasrafi";
+    public const string KiraAidat = "KiraAidat";
+    public const string VergiSgk = "VergiSgk";
+    public const string Maas = "Maas";
+    public const string KargoNakliye = "KargoNakliye";
+    public const string Fatura = "Fatura";
+    public const string OrtakOdemesi = "OrtakOdemesi";
+    public const string Diger = "Diger";
+    /// <summary>Yalnız takipten türetilen kart ödemesi ve iadesi satırında; kullanıcı seçemez.</summary>
+    public const string KartOdemesi = "KartOdemesi";
+    /// <summary>Yalnız kredi taksidi satırında (takipli ve eski kredi); kullanıcı seçemez.</summary>
+    public const string KrediTaksidi = "KrediTaksidi";
+    /// <summary>Yalnız verilen çekin ödeme satırında; kullanıcı seçemez.</summary>
+    public const string CekOdemesi = "CekOdemesi";
+
+    /// <summary>Liste süzgecinde türü olmayan (null) kayıtlar için değer.</summary>
+    public const string BelirlenmemisSuzgeci = "Belirlenmemis";
+
+}
+
+/// <summary>Ekstre satırına önerilen gider türünün dayanağı (EkstreKuralOnerisi.GiderTuruKaynagi; docs/specs/2026-12-02-gider-turleri.md
+/// "Tür nereden gelir" 3–6, öncelik bu sırayla).</summary>
+public static class GiderTuruKaynaklari
+{
+    /// <summary>Eşleşen ekstre kuralının gider türü.</summary>
+    public const string Kural = "Kural";
+    /// <summary>Aynı açıklamalı son kararın gider türü (işlem hafızası).</summary>
+    public const string Hafiza = "Hafiza";
+    /// <summary>Yapay zekâ önerisinin listedeki tür kodu.</summary>
+    public const string YapayZeka = "YapayZeka";
+    /// <summary>Bankanın satır kalıbına göre açıklamadan varsayılan.</summary>
+    public const string Aciklama = "Aciklama";
+}

@@ -104,10 +104,13 @@ public class MimariTests
     /// "Islem", "AlisOdeme", "KartOdeme", "Kredi": denetim varlık adı (sunucuda varlık türünün adından türer, KasaKontrolMetni'nde
     /// sözlük anahtarı); "Iptal": alan adı (kilit kuralı, denetim alanları); "Gelir", "Gider", "Kart", "Kredi", "Banka": görünen
     /// metin (seçenek adı, ad yedeği, alan etiketi); "Cek": denetim varlık adı (CekEntity, KasaKontrolMetni'nde sözlük anahtarı);
-    /// "Odeme", "Iade": ekstre metin okuyucusunun iç satır sınıfı (EkstreMetinOkuyucu).</summary>
+    /// "Odeme", "Iade": ekstre metin okuyucusunun iç satır sınıfı (EkstreMetinOkuyucu); "Aciklama": sütun ve alan adı (göçlerin SQL'i ve şema
+    /// modelleri, KasaKontrolMetni'nin alan listesi); "YapayZeka": yapılandırma bölümünün adı (YapayZekaAyarlari);
+    /// "Maas", "Fatura", "Diger", "Tedarikci": aylık gider şablonunun kendi Tur değerleri (Kira/Maas/Fatura/Diger) ve donmuş eski göçler
+    /// aynı sözcükleri başka anlamda kullanır.</summary>
     private static readonly HashSet<string> CokAnlamliDegerler = new(StringComparer.Ordinal)
     {
-        "Gelir", "Gider", "KartHarcama", "KartOdeme", "AlisOdeme", "Islem", "Kart", "Kredi", "Banka", "Iptal", "Cek", "Odeme", "Iade",
+        "Gelir", "Gider", "KartHarcama", "KartOdeme", "AlisOdeme", "Islem", "Kart", "Kredi", "Banka", "Iptal", "Cek", "Odeme", "Iade", "Aciklama", "YapayZeka", "Maas", "Fatura", "Diger", "Tedarikci",
     };
 
     /// <summary>Kod değerleri kaynakta elle yazılmaz: Kasa.Core, Kasa.Api ve istemci projelerinde Kodlar'daki bir sabitin

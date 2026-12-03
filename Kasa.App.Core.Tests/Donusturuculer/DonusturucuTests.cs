@@ -1,6 +1,7 @@
 using System.Globalization;
 using Kasa.ApiClient;
 using Kasa.App.Converters;
+using Kasa.Core.Kodlar;
 
 namespace Kasa.App.Core.Tests;
 
@@ -42,7 +43,7 @@ public class DonusturucuTests
     {
         // Yeni dönüştürücü eklendiğinde (csproj onu kendiliğinden derler) buraya ve aşağıya testi eklenmeli.
         var bilinen = new[] { typeof(AyAdiConverter), typeof(BelgeAciklamasiConverter), typeof(DoluIseConverter), typeof(DonemBicimConverter),
-            typeof(EsitIseConverter), typeof(ParaBicimConverter), typeof(ParaRenkConverter), typeof(TersIseConverter) };
+            typeof(EsitIseConverter), typeof(GiderTuruAdiConverter), typeof(ParaBicimConverter), typeof(ParaRenkConverter), typeof(TersIseConverter) };
         var derlenen = typeof(AyAdiConverter).Assembly.GetTypes()
             .Where(t => t.Namespace == "Kasa.App.Converters" && (typeof(IValueConverter).IsAssignableFrom(t) || typeof(IMultiValueConverter).IsAssignableFrom(t)))
             .ToArray();
@@ -107,6 +108,17 @@ public class DonusturucuTests
     [InlineData(5, false)]
     public void DoluIse_yalniz_bosluk_disi_metinde_true(object? deger, bool beklenen)
         => Assert.Equal(beklenen, Cevir(new DoluIseConverter(), deger));
+
+    /// <summary>İşlem listesinin tür sütunu: ad görünüm modelinin tek listesinden gelir; türü olmayan "Türü belirlenmemiş" yazar; satır dışı değer boş.</summary>
+    [Fact]
+    public void GiderTuruAdi_satirin_turunu_gorunur_adla_verir()
+    {
+        var d = new GiderTuruAdiConverter();
+        var satir = new IslemDto(1, new DateOnly(2026, 12, 2), "POS", 10m, "Genel", GiderTipi.Cari, null);
+        Assert.Equal(GiderTuruSecimi.Belirlenmemis.Ad, Cevir(d, satir));
+        Assert.Equal(GiderTuruSecimi.Ad(GiderTurleri.BankaMasrafi), Cevir(d, satir with { GiderTuru = GiderTurleri.BankaMasrafi }));
+        Assert.Equal("", Cevir(d, null));
+    }
 
     [Fact]
     public void DonemBicim_yil_parametresiyle_yilli_diger_parametrelerde_yilsiz()
@@ -219,7 +231,7 @@ public class DonusturucuTests
     public void Tek_yonlu_donusturuculer_geri_donusumu_reddeder()
     {
         IValueConverter[] tekYonlu = [new AyAdiConverter(), new BelgeAciklamasiConverter(), new DoluIseConverter(), new DonemBicimConverter(),
-            new ParaBicimConverter(), new ParaRenkConverter()];
+            new GiderTuruAdiConverter(), new ParaBicimConverter(), new ParaRenkConverter()];
         foreach (var d in tekYonlu)
             Assert.Throws<NotSupportedException>(() => d.ConvertBack("x", typeof(object), null, CultureInfo.InvariantCulture));
     }

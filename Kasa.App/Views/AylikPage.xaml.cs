@@ -13,6 +13,7 @@ public partial class AylikPage : ContentPage, Controls.IYenilenebilir
         BindingContext = _vm = vm;
         _kilit = kilit;
         AylikAlani.Add(KasaKontrolAlanlari.Kilit(kilit, vm, this));
+        GiderTuruTablosunuKur();
     }
 
     protected override async void OnAppearing()

@@ -59,6 +59,11 @@ public sealed partial class EkstreAktarmaPage
         direction.SelectedIndex = (rule?.Yon ?? remembered?.Yon) switch { "Giris" => 1, "Cikis" => 2, _ => 0 };
         var kind = new Picker { ItemDisplayBinding = new Binding(nameof(EkstreSecenek.Ad)) };
         var allocation = new Picker { ItemDisplayBinding = new Binding(nameof(EkstreSecenek.Ad)) };
+        // Gider türü yalnız Gider kuralında seçilir. Kayıtlı tür seçilebilir listede yoksa (kaynağından gelen tür) "Türü belirlenmemiş" görünür.
+        var storedType = rule?.GiderTuru ?? remembered?.GiderTuru;
+        var giderTuru = new Picker { ItemsSource = GiderTuruSecimi.Secenekler.ToArray(), ItemDisplayBinding = new Binding(nameof(GiderTuruSecenegi.Ad)) };
+        giderTuru.SelectedItem = GiderTuruSecimi.SecilebilirMi(storedType) ? GiderTuruSecimi.Bul(storedType) : GiderTuruSecimi.Belirlenmemis;
+        var giderTuruAlani = Alan("Gider türü", giderTuru);
         var enabled = new CheckBox { IsChecked = rule?.Aktif ?? remembered?.Aktif ?? true };
         SemanticProperties.SetDescription(enabled, "Kural etkin");
         var choices = new Dictionary<int, CheckBox>();
@@ -85,6 +90,7 @@ public sealed partial class EkstreAktarmaPage
             allocation.ItemsSource = options;
             allocation.SelectedItem = options.FirstOrDefault(o => o.Kod == previous) ?? options[0];
             channelList.IsVisible = (allocation.SelectedItem as EkstreSecenek)?.Kod == DagilimBicimleri.Esit;
+            giderTuruAlani.IsVisible = GiderTuruSecimi.KuralTuruSecilir((kind.SelectedItem as EkstreSecenek)?.Kod);
         }
         void UpdateSource()
         {
@@ -107,7 +113,7 @@ public sealed partial class EkstreAktarmaPage
         var form = Kart(rule is null ? "Yeni kişisel kural" : $"Kuralı düzenle: {rule.Ad}",
             Alan("Kural adı", name), Alan("Açıklamada geçen sözcük", phrase),
             Metin("En az üç harfli bir sözcük yazın. MIGROS, MIGROSAN ile eşleşmez."),
-            Alan("Belge türü", source), Alan("Banka", bank), Alan("Hareket yönü", direction), Alan("Önerilen işlem", kind),
+            Alan("Belge türü", source), Alan("Banka", bank), Alan("Hareket yönü", direction), Alan("Önerilen işlem", kind), giderTuruAlani,
             Alan("Dağılım", allocation), channelList,
             Yardim("Kuralda sabit tutar saklanmaz. Atla önerisi satırı seçmeden bırakır. Kullanılamayan kanalı koruyarak kuralı kapatabilirsiniz; "
                 + "yeniden etkinleştirmek için etkin bir kanal seçin. Türkçe harf ve noktalama farkları sadeleştirilir, sözcük sınırı korunur."),
@@ -125,7 +131,10 @@ public sealed partial class EkstreAktarmaPage
             var write = new EkstreKuralYaz(Guid.Empty, rule?.Surum ?? 0, name.Text.Trim(), source.SelectedItem as string ?? "",
                 (bank.SelectedItem as EkstreBankaDto)?.Kod is { Length: > 0 } code ? code : null,
                 phrase.Text.Trim(), direction.SelectedIndex switch { 1 => "Giris", 2 => "Cikis", _ => null }, (kind.SelectedItem as EkstreSecenek)?.Kod ?? "", mode,
-                mode == DagilimBicimleri.Esit ? choices.Where(c => c.Value.IsChecked).Select(c => c.Key).ToArray() : [], enabled.IsChecked);
+                mode == DagilimBicimleri.Esit ? choices.Where(c => c.Value.IsChecked).Select(c => c.Key).ToArray() : [], enabled.IsChecked,
+                // Gider kuralında seçim açıkça gider ("Türü belirlenmemiş" = boş dize: düzenlemede kayıtlı türü temizler, null sunucuda kaydı korurdu);
+                // başka kuralda null (alan gönderilmez, sunucu dolu türü reddeder).
+                GiderTuruSecimi.KuralTuru((kind.SelectedItem as EkstreSecenek)?.Kod, giderTuru.SelectedItem as GiderTuruSecenegi));
             write = write with { IstekId = key.Al(write) };
             await Vm.KuralKaydetAsync(rule?.Id, write, epoch);
             if (_kuralFormu.Content == form && Vm.OturumNesli == epoch && string.IsNullOrEmpty(Vm.Hata))
