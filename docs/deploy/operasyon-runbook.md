@@ -98,7 +98,7 @@ Sunucudaki veri ve yedekler kayıp ya da bozuksa ve sunucu dışı kopyaya ulaş
    sudo python3 /opt/kasa/deploy/restore_backup.py /opt/kasa/kasa-yedek-<yyyyMMdd-HHmmss>.zip --output <yeni-veri-dizini>/kasa.db
    ```
 3. ["Geri yüklemeden sonra"](#geri-yüklemeden-sonra) bölümündeki zorunlu adımları (yeni editör ve izleyici şifresi dahil) uygulayın, kayıp aralığını kullanıcılara bildirip kayıtları yeniden girdirin.
-4. Taşıma bitince `/opt/kasa/` altındaki ZIP kopyasını silin; içinde bütün veri vardır.
+4. `restore_backup.py` başarıyla bittikten ve geri dönüş doğrulandıktan sonra (7. bölüm, 6. adım: `/health`, giriş, raporlar) `/opt/kasa/` altındaki ZIP kopyasını silin; şifresizdir ve bütün veriyi içerir. Masaüstündeki asıl dosya durur.
 
 ## Sunucu dışı yedek
 
