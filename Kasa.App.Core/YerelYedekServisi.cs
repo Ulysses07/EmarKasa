@@ -1,0 +1,298 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Kasa.ApiClient;
+
+namespace Kasa.App.Core;
+
+public enum YerelYedekSonucu { Alindi, Gerekmedi, Atlandi, Basarisiz, Iptal }
+
+/// <summary>Yerel yedeğin anlık görüntüsü: son geçerli kopyanın zamanı ve boyutu, klasördeki kopya sayısı, son hata, sürüyor mu.</summary>
+public sealed record YerelYedekDurumu(bool Acik, DateTimeOffset? SonYedek, long? SonBoyut, int KopyaSayisi, string? SonHata, bool Suruyor);
+
+/// <summary>
+/// Sunucu yedek ZIP'ini bu bilgisayardaki klasöre kendiliğinden indirir: en yeni kopya 24 saatten eskiyse indirir, indirileni
+/// doğrular (<see cref="YedekDogrulama"/>), son 30 kopyayı tutar. Yalnız <c>kasa-yedek-yyyyMMdd-HHmmss.zip</c> (yerel saat) ve
+/// <c>.part</c> adlı dosyalara dokunur. Zamanlama bu sınıfın dışındadır; <see cref="DenetleAsync"/> her çağrıda karar verir.
+/// </summary>
+public sealed partial class YerelYedekServisi
+{
+    public const int SaklananKopya = 30;
+    public const long EnAzBosAlan = 1L << 30;
+    public static readonly TimeSpan Siklik = TimeSpan.FromHours(24);
+
+    private const string AdBicimi = "yyyyMMdd-HHmmss";
+    private const string BosYerIletisi = "Bilgisayarda yeterli boş yer yok: yerel yedek için en az 1 GB gerekir.";
+
+    [GeneratedRegex(@"^kasa-yedek-\d{8}-\d{6}\.zip$")]
+    private static partial Regex YedekAdi();
+
+    [GeneratedRegex(@"^kasa-yedek-\d{8}-\d{6}\.zip\.part$")]
+    private static partial Regex GeciciAd();
+
+    private readonly IYonetimApi _api;
+    private readonly IYerelYedekAyari _ayar;
+    private readonly TimeProvider _zaman;
+    private readonly Func<bool> _calisabilir;
+    private readonly Func<string, long?> _bosAlan;
+    private readonly object _kilit = new();
+    private YerelYedekDurumu _durum;
+    private int _denetliyor;
+    private int _elleSayisi;
+
+    public YerelYedekServisi(IYonetimApi api, IYerelYedekAyari ayar, string klasor, TimeProvider zaman,
+        Func<bool> calisabilir, Func<string, long?>? bosAlan = null)
+    {
+        _api = api;
+        _ayar = ayar;
+        Klasor = klasor;
+        _zaman = zaman;
+        _calisabilir = calisabilir;
+        _bosAlan = bosAlan ?? VarsayilanBosAlan;
+        _durum = new YerelYedekDurumu(ayar.Acik, null, null, 0, null, false);
+    }
+
+    /// <summary>%USERPROFILE%\Emar Kasa Yedekleri; deneme için KASA_YEREL_YEDEK_DIZINI doluysa o klasör.</summary>
+    public static string VarsayilanKlasor
+    {
+        get
+        {
+            var ortam = Environment.GetEnvironmentVariable("KASA_YEREL_YEDEK_DIZINI");
+            return string.IsNullOrWhiteSpace(ortam)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Emar Kasa Yedekleri")
+                : ortam;
+        }
+    }
+
+    public string Klasor { get; }
+
+    /// <summary>Ayara yazar ve <see cref="DurumDegisti"/>'ni tetikler; indirme başlatmaz.</summary>
+    public bool Acik
+    {
+        get => _ayar.Acik;
+        set
+        {
+            _ayar.Acik = value;
+            Guncelle(d => d with { Acik = _ayar.Acik }, zorla: true);
+        }
+    }
+
+    public YerelYedekDurumu Durum
+    {
+        get
+        {
+            lock (_kilit)
+                return _durum with { Acik = _ayar.Acik };
+        }
+    }
+
+    /// <summary>Herhangi bir iş parçacığında gelebilir.</summary>
+    public event EventHandler? DurumDegisti;
+
+    /// <summary>Elle yedek indirilirken (Ayarlar'daki "Yedeği indir") denetim bekler; dönen nesne atılınca devam eder.</summary>
+    public IDisposable ElleIndirmeBasladi()
+    {
+        Interlocked.Increment(ref _elleSayisi);
+        return new ElleIndirme(this);
+    }
+
+    private sealed class ElleIndirme(YerelYedekServisi servis) : IDisposable
+    {
+        private int _bitti;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _bitti, 1) == 0)
+                Interlocked.Decrement(ref servis._elleSayisi);
+        }
+    }
+
+    public async Task<YerelYedekSonucu> DenetleAsync(CancellationToken iptal = default)
+    {
+        if (!_calisabilir() || !Acik)
+            return YerelYedekSonucu.Atlandi;
+        if (Volatile.Read(ref _elleSayisi) > 0 || Interlocked.CompareExchange(ref _denetliyor, 1, 0) != 0)
+            return YerelYedekSonucu.Atlandi;
+        try
+        {
+            return await CalistirAsync(iptal).ConfigureAwait(false);
+        }
+        finally
+        {
+            Volatile.Write(ref _denetliyor, 0);
+        }
+    }
+
+    private async Task<YerelYedekSonucu> CalistirAsync(CancellationToken iptal)
+    {
+        var tarama = Tara();
+        if (tarama.SonYedek is { } son && _zaman.GetUtcNow() - son < Siklik)
+        {
+            Guncelle(d => d with { SonYedek = tarama.SonYedek, SonBoyut = tarama.SonBoyut, KopyaSayisi = tarama.Kopya, SonHata = null });
+            return YerelYedekSonucu.Gerekmedi;
+        }
+        Guncelle(d => d with { SonYedek = tarama.SonYedek, SonBoyut = tarama.SonBoyut, KopyaSayisi = tarama.Kopya });
+
+        GeciciDosyalariSil();
+
+        if (_bosAlan(Klasor) is { } bos && bos < EnAzBosAlan)
+        {
+            Guncelle(d => d with { SonHata = BosYerIletisi });
+            return YerelYedekSonucu.Basarisiz;
+        }
+
+        string? gecici = null;
+        YerelYedekSonucu sonuc;
+        string? hata = null;
+        try
+        {
+            Directory.CreateDirectory(Klasor);
+            Guncelle(d => d with { Suruyor = true });
+
+            var ad = "kasa-yedek-" + TimeZoneInfo.ConvertTime(_zaman.GetUtcNow(), _zaman.LocalTimeZone).ToString(AdBicimi, CultureInfo.InvariantCulture) + ".zip";
+            var kalici = Path.Combine(Klasor, ad);
+            gecici = kalici + ".part";
+
+            await using (var akis = new FileStream(gecici, FileMode.Create, FileAccess.Write, FileShare.None))
+                await _api.YedekIndirAsync(akis, iptal).ConfigureAwait(false);
+
+            var neden = YedekDogrulama.Dogrula(gecici);
+            if (neden is null)
+            {
+                File.Move(gecici, kalici, overwrite: true);
+                gecici = null;
+                Buda();
+                sonuc = YerelYedekSonucu.Alindi;
+            }
+            else
+            {
+                hata = "İndirilen yedek doğrulanamadı: " + neden;
+                sonuc = YerelYedekSonucu.Basarisiz;
+            }
+        }
+        catch (OperationCanceledException) when (iptal.IsCancellationRequested)
+        {
+            sonuc = YerelYedekSonucu.Iptal;
+        }
+        catch (Exception e)
+        {
+            sonuc = YerelYedekSonucu.Basarisiz;
+            hata = e switch
+            {
+                // HttpIOException, IOException'dan türer ama ağ hatasıdır; klasör hatasıyla karıştırılmaz.
+                HttpIOException => Yurutucu.OkumaHataMesaji(new HttpRequestException(e.Message, e)),
+                IOException or UnauthorizedAccessException => "Yedek klasörüne yazılamadı: " + Klasor,
+                _ => Yurutucu.OkumaHataMesaji(e),
+            };
+        }
+
+        if (gecici is not null)
+            DosyaSilmeyiDene(gecici);
+
+        var yeni = Tara();
+        Guncelle(d => d with
+        {
+            SonYedek = yeni.SonYedek,
+            SonBoyut = yeni.SonBoyut,
+            KopyaSayisi = yeni.Kopya,
+            SonHata = sonuc == YerelYedekSonucu.Iptal ? d.SonHata : hata,
+            Suruyor = false,
+        });
+        return sonuc;
+    }
+
+    private readonly record struct Tarama(DateTimeOffset? SonYedek, long? SonBoyut, int Kopya);
+
+    private List<string> YedekAdlari()
+    {
+        try
+        {
+            if (!Directory.Exists(Klasor))
+                return [];
+            var adlar = Directory.EnumerateFiles(Klasor).Select(Path.GetFileName).OfType<string>().Where(a => YedekAdi().IsMatch(a)).ToList();
+            adlar.Sort(StringComparer.Ordinal);
+            adlar.Reverse();
+            return adlar;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    private Tarama Tara()
+    {
+        var adlar = YedekAdlari();
+        foreach (var ad in adlar)
+        {
+            if (!DateTime.TryParseExact(ad["kasa-yedek-".Length..^".zip".Length], AdBicimi, CultureInfo.InvariantCulture, DateTimeStyles.None, out var yerel))
+                continue;
+            long? boyut = null;
+            try
+            {
+                boyut = new FileInfo(Path.Combine(Klasor, ad)).Length;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+            var zaman = new DateTimeOffset(yerel, _zaman.LocalTimeZone.GetUtcOffset(yerel));
+            return new Tarama(zaman, boyut, adlar.Count);
+        }
+        return new Tarama(null, null, adlar.Count);
+    }
+
+    private void GeciciDosyalariSil()
+    {
+        try
+        {
+            if (!Directory.Exists(Klasor))
+                return;
+            foreach (var yol in Directory.EnumerateFiles(Klasor).Where(y => GeciciAd().IsMatch(Path.GetFileName(y))).ToList())
+                DosyaSilmeyiDene(yol);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private void Buda()
+    {
+        foreach (var ad in YedekAdlari().Skip(SaklananKopya))
+            DosyaSilmeyiDene(Path.Combine(Klasor, ad));
+    }
+
+    private static void DosyaSilmeyiDene(string yol)
+    {
+        try
+        {
+            File.Delete(yol);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static long? VarsayilanBosAlan(string klasor)
+    {
+        try
+        {
+            return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(klasor))!).AvailableFreeSpace;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Durumu değiştirir; değiştiyse (ya da zorla) olayı kilit dışında tetikler.</summary>
+    private void Guncelle(Func<YerelYedekDurumu, YerelYedekDurumu> degistir, bool zorla = false)
+    {
+        bool degisti;
+        lock (_kilit)
+        {
+            var yeni = degistir(_durum);
+            degisti = yeni != _durum;
+            _durum = yeni;
+        }
+        if (degisti || zorla)
+            DurumDegisti?.Invoke(this, EventArgs.Empty);
+    }
+}
