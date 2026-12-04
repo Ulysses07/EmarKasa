@@ -5,7 +5,7 @@ using Kasa.ApiClient;
 
 namespace Kasa.App.Core;
 
-public partial class GuvenlikViewModel(IYonetimApi api, AuthViewModel auth, string? istemciPlatformu = null) : OturumluViewModel(auth)
+public partial class GuvenlikViewModel(IYonetimApi api, AuthViewModel auth, string? istemciPlatformu = null, YerelYedekServisi? yerelYedek = null) : OturumluViewModel(auth)
 {
     private readonly string _platform = IstemciPlatformlari.Normalize(istemciPlatformu);
     public string IndirmeMetni => _platform == IstemciPlatformlari.Ios ? "TestFlight'ı aç" : "Windows sürümlerini aç";
@@ -35,7 +35,49 @@ public partial class GuvenlikViewModel(IYonetimApi api, AuthViewModel auth, stri
     private CancellationTokenSource? _yedekIptal;
     [ObservableProperty] private bool _guncellemeGerekli;
     [ObservableProperty] private string? _indirmeAdresi;
-    public Task YukleAsync() => YurutAsync(async n =>
+    /// <summary>Yerel yedek bölümü yalnız servis kayıtlıysa (Windows masaüstü, editör) gösterilir.</summary>
+    public bool YerelYedekVar => yerelYedek is not null;
+    public string YerelYedekKlasoru => yerelYedek?.Klasor ?? "";
+    [ObservableProperty] private bool _yerelYedekAcik;
+    [ObservableProperty] private string _yerelYedekBilgisi = "";
+    [ObservableProperty] private string? _yerelYedekHatasi;
+    private bool _yerelYedekGuncelleniyor;
+    /// <summary>Anahtarı kullanıcı değiştirince servise yazılır; <see cref="YerelYedekGuncelle"/> içindeki atama geri yazmaz.</summary>
+    partial void OnYerelYedekAcikChanged(bool value)
+    {
+        if (!_yerelYedekGuncelleniyor && yerelYedek is not null)
+            yerelYedek.Acik = value;
+    }
+    /// <summary>Servisin durumunu ekrana alır (ağ isteği yok). Servis yoksa bir şey yapmaz.</summary>
+    public void YerelYedekGuncelle()
+    {
+        if (yerelYedek is null)
+            return;
+        var d = yerelYedek.Durum;
+        _yerelYedekGuncelleniyor = true;
+        try
+        {
+            YerelYedekAcik = d.Acik;
+        }
+        finally
+        {
+            _yerelYedekGuncelleniyor = false;
+        }
+        YerelYedekBilgisi = YerelYedekServisi.Ozet(d, TimeProvider.System.GetUtcNow(), TimeZoneInfo.Local);
+        YerelYedekHatasi = d.SonHata is null ? null : "Son deneme başarısız: " + d.SonHata;
+    }
+    /// <summary>Servisin durumu değişince (arka plan iş parçacığından olabilir) bildirilir; servis yoksa hiç tetiklenmez.</summary>
+    public event EventHandler? YerelYedekDegisti
+    {
+        add { if (yerelYedek is not null) yerelYedek.DurumDegisti += value; }
+        remove { if (yerelYedek is not null) yerelYedek.DurumDegisti -= value; }
+    }
+    public Task YukleAsync()
+    {
+        YerelYedekGuncelle();
+        return SunucuDurumunuYukleAsync();
+    }
+    private Task SunucuDurumunuYukleAsync() => YurutAsync(async n =>
     {
         var s = await api.SurumAsync();
         if (!Gecerli(n))
@@ -126,6 +168,8 @@ public partial class GuvenlikViewModel(IYonetimApi api, AuthViewModel auth, stri
     public async Task<IndirmeBilgisi?> YedekIndirAsync(Stream hedef)
     {
         IndirmeBilgisi? sonuc = null;
+        // Elle indirme sürerken (hata ya da iptalde de) otomatik yerel yedek denetimi atlanır.
+        using var elle = yerelYedek?.ElleIndirmeBasladi();
         await YurutAsync(async n =>
         {
             using var iptal = new CancellationTokenSource();

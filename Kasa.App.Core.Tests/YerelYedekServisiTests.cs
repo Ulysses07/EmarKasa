@@ -23,9 +23,9 @@ public class YerelYedekServisiTests : IDisposable
             File.Delete(_klasor);
     }
 
-    private sealed class SahteAyar : IYerelYedekAyari { public bool Acik { get; set; } = true; }
+    internal sealed class SahteAyar : IYerelYedekAyari { public bool Acik { get; set; } = true; }
 
-    private sealed class SahteYonetimApi : IYonetimApi
+    internal sealed class SahteYonetimApi : IYonetimApi
     {
         public int Cagri;
         public byte[] Bayt = YedekZipYardimcisi.Gecerli();
