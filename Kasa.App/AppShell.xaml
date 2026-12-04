@@ -106,8 +106,16 @@
     </Shell.FlyoutContent>
     <Shell.FlyoutFooter>
         <!-- Yalnız yeni sürüm bulununca görünür (sadeleştirme §8); el ile denetim Ayarlar → Uygulama kartında. -->
-        <Button x:Name="GuncellemeDugmesi" Text="Güncelleme var" Clicked="GuncellemelerTiklandi" Margin="12,8,12,16"
-                MinimumHeightRequest="44" IsVisible="False" Style="{StaticResource BtnSecondary}" />
+        <VerticalStackLayout>
+            <!-- Yerel yedek 3 gündür alınamadıysa görünür; dokununca Ayarlar açılır (metin kodda atanır). -->
+            <Label x:Name="YerelYedekUyarisi" IsVisible="False" TextColor="{StaticResource Neg}" FontSize="13" Margin="12,8,12,0">
+                <Label.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="YerelYedekUyarisiTiklandi" />
+                </Label.GestureRecognizers>
+            </Label>
+            <Button x:Name="GuncellemeDugmesi" Text="Güncelleme var" Clicked="GuncellemelerTiklandi" Margin="12,8,12,16"
+                    MinimumHeightRequest="44" IsVisible="False" Style="{StaticResource BtnSecondary}" />
+        </VerticalStackLayout>
     </Shell.FlyoutFooter>
 
     <ShellContent Route="login" ContentTemplate="{DataTemplate v:LoginPage}" FlyoutItemIsVisible="False" />
