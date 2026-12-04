@@ -1,3 +1,4 @@
+using System.Net;
 using Kasa.ApiClient;
 
 namespace Kasa.App.Core.Tests;
@@ -362,5 +363,226 @@ public class YerelYedekServisiTests : IDisposable
         ayar.Acik = false;
 
         Assert.False(ayar.Acik);
+    }
+
+    [Fact]
+    public async Task Gelecek_tarihli_yedek_adi_yedegi_durdurmaz()
+    {
+        Koy(Ad(_saat.UtcNow.AddDays(2)));
+
+        Assert.Equal(YerelYedekSonucu.Alindi, await Servis().DenetleAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Abone_istisnasi_yedegi_bozmaz()
+    {
+        var servis = Servis();
+        servis.DurumDegisti += (_, _) => throw new InvalidOperationException("abone bozuk");
+
+        var sonuc = await servis.DenetleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(YerelYedekSonucu.Alindi, sonuc);
+        Assert.Equal(["kasa-yedek-20261205-091200.zip"], Dosyalar());
+        servis.Acik = false;
+    }
+
+    [Fact]
+    public async Task Ag_akisi_koparsa_baglanti_iletisi_yazilir()
+    {
+        _api.HataOncesiYazilan = [9, 9, 9];
+        _api.Hata = new HttpIOException(HttpRequestError.ResponseEnded);
+        var servis = Servis();
+
+        var sonuc = await servis.DenetleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(YerelYedekSonucu.Basarisiz, sonuc);
+        Assert.Equal(Yurutucu.OkumaHataMesaji(new HttpRequestException()), servis.Durum.SonHata);
+        Assert.Empty(Dosyalar());
+    }
+
+    [Fact]
+    public async Task Baslat_ilk_denetimi_2_dakika_sonra_yapar()
+    {
+        var servis = Servis();
+        servis.Baslat();
+
+        _saat.Ilerlet(TimeSpan.FromMinutes(1) + TimeSpan.FromSeconds(59));
+        await servis.SonDenetim;
+        Assert.Equal(0, _api.Cagri);
+
+        _saat.Ilerlet(TimeSpan.FromSeconds(1));
+        await servis.SonDenetim;
+        Assert.Equal(1, _api.Cagri);
+        servis.Durdur();
+    }
+
+    [Fact]
+    public async Task Gunlerce_acik_kalan_uygulamada_her_gun_yedek_alinir()
+    {
+        var servis = Servis();
+        servis.Baslat();
+
+        for (var saat = 0; saat < 72; saat++)
+        {
+            _saat.Ilerlet(TimeSpan.FromHours(1));
+            await servis.SonDenetim;
+        }
+
+        Assert.Equal(3, _api.Cagri);
+        Assert.Equal(3, Dosyalar().Length);
+        servis.Durdur();
+    }
+
+    [Fact]
+    public async Task Calisamazken_zamanlayici_istek_gondermez()
+    {
+        _calisabilir = false;
+        var servis = Servis();
+        servis.Baslat();
+
+        _saat.Ilerlet(TimeSpan.FromHours(5));
+        await servis.SonDenetim;
+
+        Assert.Equal(0, _api.Cagri);
+        servis.Durdur();
+    }
+
+    [Fact]
+    public async Task Durdur_zamanlayiciyi_ve_suren_indirmeyi_iptal_eder()
+    {
+        _api.Bekle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var servis = Servis();
+        servis.Baslat();
+
+        var suren = servis.DenetleAsync(TestContext.Current.CancellationToken);
+        servis.Durdur();
+
+        Assert.Equal(YerelYedekSonucu.Iptal, await suren);
+        Assert.Empty(Dosyalar());
+        Assert.False(servis.Durum.Suruyor);
+
+        _saat.Ilerlet(TimeSpan.FromDays(2));
+        await servis.SonDenetim;
+        Assert.Equal(1, _api.Cagri);
+        Assert.Equal(0, _saat.ZamanlayiciSayisi);
+    }
+
+    [Fact]
+    public async Task Durdurulan_servis_yeniden_baslatilabilir()
+    {
+        var servis = Servis();
+        servis.Baslat();
+        servis.Durdur();
+        servis.Baslat();
+
+        _saat.Ilerlet(TimeSpan.FromMinutes(2));
+        await servis.SonDenetim;
+
+        Assert.Equal(1, _api.Cagri);
+        Assert.Equal(1, _saat.ZamanlayiciSayisi);
+        servis.Durdur();
+    }
+
+    [Fact]
+    public async Task Baslat_iki_kez_cagrilinca_tek_zamanlayici()
+    {
+        var servis = Servis();
+        servis.Baslat();
+        servis.Baslat();
+
+        _saat.Ilerlet(TimeSpan.FromMinutes(2));
+        await servis.SonDenetim;
+
+        Assert.Equal(1, _saat.ZamanlayiciSayisi);
+        Assert.Equal(1, _api.Cagri);
+        servis.Durdur();
+    }
+
+    [Fact]
+    public void Baslat_klasoru_tarar_ve_olay_tetikler_indirme_olmasa_da()
+    {
+        Koy(Ad(_saat.UtcNow.AddHours(-1)));
+        var servis = Servis();
+        var olay = 0;
+        servis.DurumDegisti += (_, _) => olay++;
+
+        servis.Baslat();
+
+        Assert.Equal(1, olay);
+        Assert.Equal(1, servis.Durum.KopyaSayisi);
+        Assert.NotNull(servis.Durum.SonYedek);
+        Assert.Equal(0, _api.Cagri);
+        servis.Durdur();
+    }
+
+    [Theory]
+    [InlineData(4, true, true, true)]    // 4 gün önceki başarı, son deneme hatalı
+    [InlineData(2, true, true, false)]   // 2 gün önceki başarı, hatalı
+    [InlineData(-1, true, true, true)]   // hiç yedek yok, hatalı
+    [InlineData(4, true, false, false)]  // kapalı
+    [InlineData(5, false, true, false)]  // 5 gün eski ama hata yok
+    public async Task Uyari_yalniz_son_deneme_basarisiz_ve_3_gunden_eskiyse(int yasGun, bool hata, bool acik, bool beklenen)
+    {
+        if (yasGun >= 0)
+            Koy(Ad(_saat.UtcNow.AddDays(-yasGun)));
+        var servis = Servis();
+        if (hata)
+        {
+            _api.Hata = new HttpRequestException();
+            Assert.Equal(YerelYedekSonucu.Basarisiz, await servis.DenetleAsync(TestContext.Current.CancellationToken));
+        }
+        else
+        {
+            servis.Baslat();
+            servis.Durdur();
+        }
+        servis.Acik = acik;
+
+        Assert.Equal(beklenen, servis.UyariGerekli);
+    }
+
+    [Fact]
+    public void Uyari_metni_sabittir()
+    {
+        Assert.Equal("Yerel yedek 3 gündür alınamadı. Ayrıntı: Ayarlar → Sürüm ve yedek.", YerelYedekServisi.UyariMetni);
+    }
+
+    private static YerelYedekDurumu Durum(bool acik = true, DateTimeOffset? son = null, long? boyut = null, int kopya = 0, bool suruyor = false) =>
+        new(acik, son, boyut, kopya, null, suruyor);
+
+    private static readonly TimeZoneInfo Dilim = TimeZoneInfo.CreateCustomTimeZone("UTC+3", TimeSpan.FromHours(3), "UTC+3", "UTC+3");
+
+    [Fact]
+    public void Ozet_bugun_dun_ve_tarih()
+    {
+        var simdi = new DateTimeOffset(2026, 12, 5, 9, 12, 0, TimeSpan.FromHours(3));
+
+        Assert.Equal("Son yerel yedek: bugün 00:05 · 150 MB · 4 kopya",
+            YerelYedekServisi.Ozet(Durum(son: new DateTimeOffset(2026, 12, 5, 0, 5, 0, TimeSpan.FromHours(3)), boyut: 150L * 1024 * 1024, kopya: 4), simdi, Dilim));
+        Assert.Equal("Son yerel yedek: dün 23:59 · 512 B · 1 kopya",
+            YerelYedekServisi.Ozet(Durum(son: new DateTimeOffset(2026, 12, 4, 23, 59, 0, TimeSpan.FromHours(3)), boyut: 512, kopya: 1), simdi, Dilim));
+        Assert.Equal("Son yerel yedek: 01.12.2026 10:30 · 512 B · 30 kopya",
+            YerelYedekServisi.Ozet(Durum(son: new DateTimeOffset(2026, 12, 1, 10, 30, 0, TimeSpan.FromHours(3)), boyut: 512, kopya: 30), simdi, Dilim));
+        // UTC olarak 4 Aralık 22:00 = yerel 5 Aralık 01:00: gün yerel saate göre bulunur.
+        Assert.Equal("Son yerel yedek: bugün 01:00 · 512 B · 1 kopya",
+            YerelYedekServisi.Ozet(Durum(son: new DateTimeOffset(2026, 12, 4, 22, 0, 0, TimeSpan.Zero), boyut: 512, kopya: 1), simdi, Dilim));
+    }
+
+    [Fact]
+    public void Ozet_yedek_yokken()
+    {
+        Assert.Equal("Henüz yerel yedek yok.", YerelYedekServisi.Ozet(Durum(), _saat.UtcNow, Dilim));
+    }
+
+    [Fact]
+    public void Ozet_kapaliyken()
+    {
+        Assert.Equal("Kendiliğinden yerel yedek kapalı.\nHenüz yerel yedek yok.", YerelYedekServisi.Ozet(Durum(acik: false), _saat.UtcNow, Dilim));
+    }
+
+    [Fact]
+    public void Ozet_suruyorken()
+    {
+        Assert.Equal("Henüz yerel yedek yok.\nYedek şimdi alınıyor.", YerelYedekServisi.Ozet(Durum(suruyor: true), _saat.UtcNow, Dilim));
     }
 }

@@ -19,6 +19,10 @@ public sealed partial class YerelYedekServisi
     public const int SaklananKopya = 30;
     public const long EnAzBosAlan = 1L << 30;
     public static readonly TimeSpan Siklik = TimeSpan.FromHours(24);
+    public static readonly TimeSpan IlkBekleme = TimeSpan.FromMinutes(2);
+    public static readonly TimeSpan DenetimAraligi = TimeSpan.FromHours(1);
+    public static readonly TimeSpan UyariSuresi = TimeSpan.FromDays(3);
+    public const string UyariMetni = "Yerel yedek 3 gündür alınamadı. Ayrıntı: Ayarlar → Sürüm ve yedek.";
 
     private const string AdBicimi = "yyyyMMdd-HHmmss";
     private const string BosYerIletisi = "Bilgisayarda yeterli boş yer yok: yerel yedek için en az 1 GB gerekir.";
@@ -38,6 +42,8 @@ public sealed partial class YerelYedekServisi
     private YerelYedekDurumu _durum;
     private int _denetliyor;
     private int _elleSayisi;
+    private ITimer? _zamanlayici;
+    private CancellationTokenSource? _kaynak;
 
     public YerelYedekServisi(IYonetimApi api, IYerelYedekAyari ayar, string klasor, TimeProvider zaman,
         Func<bool> calisabilir, Func<string, long?>? bosAlan = null)
@@ -85,6 +91,20 @@ public sealed partial class YerelYedekServisi
         }
     }
 
+    /// <summary>Zamanlayıcının başlattığı son denetim (testler bekler); henüz denetim yoksa tamamlanmış görev.</summary>
+    internal Task SonDenetim { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Kendiliğinden yedek açık, son deneme başarısız ve (hiç yedek yok ya da) son yedek 3 günden eskiyse. Uygulama günlerce
+    /// kapalı kaldığı için yedeğin eski olması tek başına arıza sayılmaz: açılınca ilk denetim yedeği alır.</summary>
+    public bool UyariGerekli
+    {
+        get
+        {
+            var d = Durum;
+            return d.Acik && d.SonHata is not null && (d.SonYedek is not { } son || _zaman.GetUtcNow() - son > UyariSuresi);
+        }
+    }
+
     /// <summary>Herhangi bir iş parçacığında gelebilir.</summary>
     public event EventHandler? DurumDegisti;
 
@@ -105,26 +125,102 @@ public sealed partial class YerelYedekServisi
         }
     }
 
+    /// <summary>Zamanlayıcıyı kurar (ilk denetim <see cref="IlkBekleme"/> sonra, sonra <see cref="DenetimAraligi"/> aralıkla), klasörü
+    /// tarayıp durumu bildirir. Çalışırken tekrar çağrılırsa ikinci zamanlayıcı kurulmaz.</summary>
+    public void Baslat()
+    {
+        lock (_kilit)
+        {
+            if (_zamanlayici is not null)
+                return;
+            _kaynak = new CancellationTokenSource();
+            _zamanlayici = _zaman.CreateTimer(ZamanlayiciGeri, null, IlkBekleme, DenetimAraligi);
+        }
+        var tarama = Tara();
+        Guncelle(d => d with { SonYedek = tarama.SonYedek, SonBoyut = tarama.SonBoyut, KopyaSayisi = tarama.Kopya }, zorla: true);
+    }
+
+    /// <summary>Zamanlayıcıyı kapatır ve süren indirmeyi iptal eder; sonra <see cref="Baslat"/> yeniden kurar.</summary>
+    public void Durdur()
+    {
+        ITimer? zamanlayici;
+        CancellationTokenSource? kaynak;
+        lock (_kilit)
+        {
+            zamanlayici = _zamanlayici;
+            kaynak = _kaynak;
+            _zamanlayici = null;
+            _kaynak = null;
+        }
+        zamanlayici?.Dispose();
+        // Kaynak atılmaz: süren bir denetim .Token'a bakıyor olabilir; zamanlayıcısız CTS'in serbest bırakılacak bir kaynağı yok.
+        kaynak?.Cancel();
+    }
+
+    private void ZamanlayiciGeri(object? durum) => SonDenetim = GuvenliDenetleAsync();
+
+    private async Task GuvenliDenetleAsync()
+    {
+        try
+        {
+            await DenetleAsync().ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            System.Diagnostics.Debug.WriteLine("Yerel yedek denetimi başarısız: " + e);
+        }
+    }
+
+    /// <summary>Çağıranın belirteci ile <see cref="Durdur"/>'un belirteci birlikte geçerlidir.</summary>
     public async Task<YerelYedekSonucu> DenetleAsync(CancellationToken iptal = default)
     {
         if (!_calisabilir() || !Acik)
             return YerelYedekSonucu.Atlandi;
         if (Volatile.Read(ref _elleSayisi) > 0 || Interlocked.CompareExchange(ref _denetliyor, 1, 0) != 0)
             return YerelYedekSonucu.Atlandi;
+        CancellationTokenSource? bagli = null;
         try
         {
+            CancellationTokenSource? kaynak;
+            lock (_kilit)
+                kaynak = _kaynak;
+            if (kaynak is not null)
+                iptal = (bagli = CancellationTokenSource.CreateLinkedTokenSource(iptal, kaynak.Token)).Token;
             return await CalistirAsync(iptal).ConfigureAwait(false);
         }
         finally
         {
+            bagli?.Dispose();
             Volatile.Write(ref _denetliyor, 0);
         }
+    }
+
+    /// <summary>Durum satırları: kapalıysa uyarı satırı, son yedek (ya da "yok") ve sürüyorsa "şimdi alınıyor"; satır sonu karakteriyle birleşir.</summary>
+    public static string Ozet(YerelYedekDurumu d, DateTimeOffset simdi, TimeZoneInfo dilim)
+    {
+        var satirlar = new List<string>(3);
+        if (!d.Acik)
+            satirlar.Add("Kendiliğinden yerel yedek kapalı.");
+        if (d.SonYedek is not { } son)
+            satirlar.Add("Henüz yerel yedek yok.");
+        else
+        {
+            var yerel = TimeZoneInfo.ConvertTime(son, dilim);
+            var bugun = TimeZoneInfo.ConvertTime(simdi, dilim).Date;
+            var gun = yerel.Date == bugun ? "bugün"
+                : yerel.Date == bugun.AddDays(-1) ? "dün"
+                : yerel.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+            satirlar.Add($"Son yerel yedek: {gun} {yerel.ToString("HH:mm", CultureInfo.InvariantCulture)} · {Bicim.Boyut(d.SonBoyut ?? 0)} · {d.KopyaSayisi} kopya");
+        }
+        if (d.Suruyor)
+            satirlar.Add("Yedek şimdi alınıyor.");
+        return string.Join('\n', satirlar);
     }
 
     private async Task<YerelYedekSonucu> CalistirAsync(CancellationToken iptal)
     {
         var tarama = Tara();
-        if (tarama.SonYedek is { } son && _zaman.GetUtcNow() - son < Siklik)
+        if (tarama.SonYedek is { } son && _zaman.GetUtcNow() - son is { } yas && yas >= TimeSpan.Zero && yas < Siklik)
         {
             Guncelle(d => d with { SonYedek = tarama.SonYedek, SonBoyut = tarama.SonBoyut, KopyaSayisi = tarama.Kopya, SonHata = null });
             return YerelYedekSonucu.Gerekmedi;
@@ -293,6 +389,16 @@ public sealed partial class YerelYedekServisi
             _durum = yeni;
         }
         if (degisti || zorla)
-            DurumDegisti?.Invoke(this, EventArgs.Empty);
+        {
+            try
+            {
+                DurumDegisti?.Invoke(this, EventArgs.Empty);
+            }
+            catch (Exception e)
+            {
+                // Bir abonenin hatası yedeği bozmaz.
+                System.Diagnostics.Debug.WriteLine("YerelYedekServisi.DurumDegisti abonesi hata verdi: " + e);
+            }
+        }
     }
 }
