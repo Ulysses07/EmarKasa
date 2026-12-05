@@ -1,6 +1,6 @@
 # Emar Kasa operasyon runbook'u
 
-Canlı sunucunun (kasa.emarglobal.com, VPS 72.61.187.202) süreklilik işleri: temel imaj ve güvenlik yamaları, sunucu dışı yedek, geri yüklemeden sonraki zorunlu adımlar, disk doluluğu, dal ve sürüm durumu. Kurulum ve sürüm güncellemesi [deploy/README.md](../../deploy/README.md), veritabanı geçişleri [database-upgrade.md](database-upgrade.md), dal durumu [dal-durumu.md](dal-durumu.md) içindedir.
+Canlı sunucunun (kasa.emarglobal.com, VPS 72.61.187.202) süreklilik işleri: temel imaj ve güvenlik yamaları, yerel yedek (masaüstü), sunucu dışı yedek, geri yüklemeden sonraki zorunlu adımlar, disk doluluğu, dal ve sürüm durumu. Kurulum ve sürüm güncellemesi [deploy/README.md](../../deploy/README.md), veritabanı geçişleri [database-upgrade.md](database-upgrade.md), dal durumu [dal-durumu.md](dal-durumu.md) içindedir.
 
 Komutlar aksi yazılmadıkça VPS'te root yetkisiyle çalıştırılır. Yer tutucuları (`<...>`) sunucudaki gerçek değerlerle değiştirin; yolları tahmin etmeyin. Sırları (rclone yapılandırması, parolalar, izleme adresleri, `deploy/.env`) sohbete, bilet sistemine ya da depoya yapıştırmayın.
 
@@ -69,6 +69,36 @@ Bu geçiş isteğe bağlıdır; `deploy/.env` içindeki `KASA_CONTAINER_USER` bo
 [Dağıtım kılavuzundaki ayrıcalıksız geçiş](../../deploy/README.md#ayrıcalıksız-konteynere-geçiş-isteğe-bağlı) etkin `/data` yolunun manifest ve çalışan konteynerle karşılaştırılmasını, doğrulanmış yedeği, durdurulmuş konteynerde **yalnız etkin veri/yedek ağacına** sayısal UID:GID sahipliği verilmesini, bağlama ön denetimini ve geri dönüşü adım adım anlatır. Canlı hostun sahipliği bu depodan bilinemez; `chown` işlemini otomatik dağıtım betiğine koymayın ve eski `deploy/kasa-data` dizininde çalıştırmayın. Restore ya da yeni yayın dizini oluşturduktan sonra aynı sahipliği uygulama açılmadan hazırlayın; root ile çalışan `restore_backup.py` çıktısı kendiliğinden konteyner kimliğine ait olmaz. Sunucu dışı yedek systemd birimleri root olarak çalışmaya devam eder.
 
 Caddy/OrderDeck dağıtımında mevcut temel şablon `/yedekler` bağlamaz; `KASA_CONTAINER_USER` açılmadan önce konteynerin `/app/yedekler` içeriği, özellikle `guvenlik-gunlugu.jsonl` ile onun `.kontrol.json` eşi, doğrulanmış boş host yedek dizinine birlikte taşınmalı ve `docker-compose.caddy-backup.yml` ek dosyasıyla `/yedekler` bağlanmalıdır. Bu günlük veritabanından ayrı tutulur; geri yüklemede yedek sonrası güvenlik kararları ondan okunur. Nginx zaten kalıcı `/yedekler` bağlamasına sahiptir.
+
+## Yerel yedek (masaüstü)
+
+Windows masaüstü uygulaması, editör oturumu açık ve sunucuya bağlıyken sunucunun kendi içinde yeterli yedek ZIP'ini (`POST /api/yedek`; belgeler `belgeler/` altında dosya içeriğiyle birlikte gelir) bilgisayara da indirir. Bu, sunucu dışı yedeğin yerine geçmez; sunucu ve sağlayıcı hesabı dışında ikinci, elle ulaşılabilir bir kopyadır. Ayrıntı: [yerel yedek şartnamesi](../specs/2026-12-05-yerel-yedek.md).
+
+- Oturum açıldıktan 2 dakika sonra, sonra saatte bir denetlenir; en yeni yerel yedek 24 saatten eskiyse (ya da hiç yoksa) yenisi indirilir. Yalnız Windows masaüstü ve yalnız editör oturumunda çalışır; iPhone'da yoktur.
+- Uygulama indirilen ZIP'i kaydetmeden önce manifesti, `kasa.db` özetini, belge listesi özetini ve her gömülü belgenin özetini denetler; SQLite bütünlüğü, ilişkiler ve şema denetimini geri yüklemede `deploy/restore_backup.py` yapar. Doğrulanamazsa dosya bırakılmaz ve hata gösterilir.
+- Klasör: `%USERPROFILE%\Emar Kasa Yedekleri`. Dosya adı `kasa-yedek-yyyyMMdd-HHmmss.zip` (yerel saat). En yeni 30 kopya tutulur, fazlası silinir; yalnız bu ad kalıbına uyan dosyalara dokunulur. En az 1 GB boş alan gerekir. (Deneme için klasör `KASA_YEREL_YEDEK_DIZINI` ortam değişkeniyle değiştirilir.)
+- Her kullanıcı için değil, **her bilgisayar için** açılıp kapatılır: Ayarlar → "Sürüm ve yedek" altında "Her gün bu bilgisayara kendiliğinden al" (varsayılan açık). Aynı yerde son yedek özeti, klasör yolu ve "Klasörü aç" düğmesi vardır.
+- Son deneme başarısızsa ve son başarılı yedek 3 günden eskiyse (ya da hiç yoksa) menünün altında "Yerel yedek 3 gündür alınamadı. Ayrıntı: Ayarlar → Sürüm ve yedek." uyarısı görünür; nedeni aynı ekrandaki "Son deneme başarısız: ..." satırında yazar.
+
+**Sunucuya etkisi.** Her yerel yedek sunucuda bir "elle" yedek oluşturur ve sunucu yalnız en yeni 10 elle yedeği tutar. Günlük kullanımda sunucudaki elle yedek geçmişi bu yüzden yaklaşık 10 güne iner (aşağıdaki "Sunucu dışı yedek" hedefinde de elle yedeklerden en yeni 10 kalır). Otomatik yedekler etkilenmez.
+
+**Güvenlik.** ZIP şifresizdir: bütün kasa verisini ve bildirim anahtarını içerir. Koruma bilgisayarın kendisine bağlıdır; Windows hesabını parolayla koruyun, paylaşılan ya da el altındaki bir bilgisayarda diski BitLocker ile şifreleyin. Klasörü bulut eşitlemesine, USB'ye ya da e-postaya koymayın.
+
+### Yerel yedekten geri dönüş
+
+Sunucudaki veri ve yedekler kayıp ya da bozuksa ve sunucu dışı kopyaya ulaşılamıyorsa (ya da yerel kopya daha yeniyse) kullanılır. Kayıp aralığı, yerel dosyanın adındaki zamandır (masaüstü uygulaması editör oturumuyla açıkken genellikle en çok ~25 saat; yedek alınan gerçek an için dosya adındaki yerel saat esastır).
+
+1. Yerel klasördeki en yeni `kasa-yedek-*.zip` dosyasını sunucuya kopyalayın (PowerShell; yer tutucuları kendi değerlerinizle değiştirin):
+   ```powershell
+   scp "$env:USERPROFILE\Emar Kasa Yedekleri\kasa-yedek-<yyyyMMdd-HHmmss>.zip" root@<sunucu>:/opt/kasa/
+   ```
+2. ["Uzak kopyadan geri dönüş"](#7-uzak-kopyadan-geri-dönüş) 4–6. adımlarını izleyin (A senaryosunda sunucu çalışıyor, B'de önce 1. adım). 2–3. adımlar (listele, indir) gerekmez; ZIP zaten sunucudadır. Geri açma komutu aynı biçimdedir, ama ZIP belgeleri içinde taşıdığı için `--belge-aynasi` verilmez:
+   ```sh
+   sudo install -d -m 700 <yeni-veri-dizini>
+   sudo python3 /opt/kasa/deploy/restore_backup.py /opt/kasa/kasa-yedek-<yyyyMMdd-HHmmss>.zip --output <yeni-veri-dizini>/kasa.db
+   ```
+3. ["Geri yüklemeden sonra"](#geri-yüklemeden-sonra) bölümündeki zorunlu adımları (yeni editör ve izleyici şifresi dahil) uygulayın, kayıp aralığını kullanıcılara bildirip kayıtları yeniden girdirin.
+4. `restore_backup.py` başarıyla bittikten ve geri dönüş doğrulandıktan sonra (7. bölüm, 6. adım: `/health`, giriş, raporlar) `/opt/kasa/` altındaki ZIP kopyasını silin; şifresizdir ve bütün veriyi içerir. Masaüstündeki asıl dosya durur.
 
 ## Sunucu dışı yedek
 

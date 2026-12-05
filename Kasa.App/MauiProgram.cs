@@ -68,6 +68,17 @@ public static class MauiProgram
         builder.Services.AddSingleton<IGosterilenBildirimDeposu>(_ => DosyaGosterilenBildirimDeposu.Varsayilan());
         builder.Services.AddSingleton<IBildirimGorevi>(_ => BildirimGorevi.Varsayilan());
         builder.Services.AddSingleton<IBildirimGosterici>(WinUI.WindowsBildirimGosterici.Ortak);
+        // Yerel yedek (yalnız Windows masaüstü, yalnız editör oturumu): günde bir sunucu yedeği bu bilgisayardaki klasöre iner.
+        // KASA_YEREL_YEDEK_DIZINI doluysa deneme için o klasör kullanılır (KASA_API_URL deseni).
+        builder.Services.AddSingleton<YerelYedekServisi>(sp => new YerelYedekServisi(
+            sp.GetRequiredService<IYonetimApi>(), DosyaYerelYedekAyari.Varsayilan(),
+            YerelYedekServisi.VarsayilanKlasor,
+            TimeProvider.System,
+            () =>
+            {
+                var auth = sp.GetRequiredService<AuthViewModel>();
+                return auth.GirisYapildi && auth.AktifRol == Rol.Editor && !sp.GetRequiredService<BaglantiDurumu>().Kopuk;
+            }));
         builder.Services.AddSingleton<BildirimTiklamalari>(WinUI.WindowsBildirimGosterici.Ortak.Tiklamalar);
         // Pencere kapanınca bildirim kaydı kaldırılır (ProcessExit her kapanışta tetiklenmez; Bitir birden çok çağrılabilir).
         // Klavye kısayolları (F5, Ctrl+N, Ctrl+S, Ctrl+F; sadeleştirme §8) pencere kökünde dinlenir.
@@ -110,7 +121,8 @@ public static class MauiProgram
         builder.Services.AddTransient<AyarlarViewModel>();
         builder.Services.AddTransient<AlislarViewModel>();
         builder.Services.AddTransient<GuvenlikViewModel>(sp => new GuvenlikViewModel(
-            sp.GetRequiredService<IYonetimApi>(), sp.GetRequiredService<AuthViewModel>(), istemciPlatformu));
+            sp.GetRequiredService<IYonetimApi>(), sp.GetRequiredService<AuthViewModel>(), istemciPlatformu,
+            sp.GetService<YerelYedekServisi>()));
         builder.Services.AddTransient<DisariAktarViewModel>();
         builder.Services.AddTransient<KartTakipViewModel>();
         builder.Services.AddTransient<KrediTakipViewModel>();

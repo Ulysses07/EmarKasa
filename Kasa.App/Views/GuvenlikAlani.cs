@@ -63,12 +63,54 @@ public sealed class GuvenlikAlani : ContentView
         yedekIptal.SetBinding(Button.CommandProperty, nameof(vm.YedekIptalCommand));
         yedekIptal.SetBinding(IsVisibleProperty, nameof(vm.YedekIndiriliyor));
         stack.Add(yedekIptal);
+        if (vm.YerelYedekVar)
+            YerelYedekBolumu(stack, vm, sayfa);
         var hata = new Label { TextColor = (Color)Application.Current!.Resources["Neg"] };
         hata.SetBinding(Label.TextProperty, nameof(vm.Hata));
         hata.SetBinding(IsVisibleProperty, nameof(vm.Hata), converter: new Converters.DoluIseConverter());
         stack.Add(hata);
         Content = new Border { Style = (Style)Application.Current!.Resources["CardForm"], Content = stack };
     }
+    /// <summary>"Yerel yedek": günlük kendiliğinden indirme anahtarı, son durum, klasör ve klasörü açma düğmesi. Servis olayı arka
+    /// iş parçacığından gelebilir; görünüm modeli ana iş parçacığında güncellenir. Olay, görünüm sayfada olduğu sürece dinlenir.</summary>
+    private void YerelYedekBolumu(VerticalStackLayout stack, GuvenlikViewModel vm, Page sayfa)
+    {
+        stack.Add(Baslik("Yerel yedek"));
+        stack.Add(TakipUi.Onay("Her gün bu bilgisayara kendiliğinden al", nameof(vm.YerelYedekAcik)));
+        var bilgi = Yazi("");
+        bilgi.SetBinding(Label.TextProperty, nameof(vm.YerelYedekBilgisi));
+        stack.Add(bilgi);
+        stack.Add(Yazi("Klasör: " + vm.YerelYedekKlasoru));
+        var ac = new Button { Text = "Klasörü aç", HorizontalOptions = LayoutOptions.Start };
+        ac.Clicked += async (_, _) =>
+        {
+            try
+            {
+                KlasoruAc(vm.YerelYedekKlasoru);
+            }
+            catch (Exception ex)
+            {
+                await sayfa.DisplayAlertAsync("Klasör açılamadı", ex.Message, "Tamam");
+            }
+        };
+        stack.Add(ac);
+        var yerelHata = new Label { FontSize = 13, TextColor = (Color)Application.Current!.Resources["Neg"] };
+        yerelHata.SetBinding(Label.TextProperty, nameof(vm.YerelYedekHatasi));
+        yerelHata.SetBinding(IsVisibleProperty, nameof(vm.YerelYedekHatasi), converter: new Converters.DoluIseConverter());
+        stack.Add(yerelHata);
+        EventHandler isleyici = (_, _) => MainThread.BeginInvokeOnMainThread(vm.YerelYedekGuncelle);
+        Loaded += (_, _) => vm.YerelYedekDegisti += isleyici;
+        Unloaded += (_, _) => vm.YerelYedekDegisti -= isleyici;
+    }
+
+    private static void KlasoruAc(string klasor)
+    {
+#if WINDOWS
+        Directory.CreateDirectory(klasor);
+        using var _ = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{klasor}\"") { UseShellExecute = true });
+#endif
+    }
+
     private static Label Baslik(string text) => new() { Text = text, Style = (Style)Application.Current!.Resources["LblSection"] };
     private static Label Yazi(string text) => new() { Text = text, Style = (Style)Application.Current!.Resources["LblTakipMetin"] };
     private static Entry Girdi(string baslik, string property) { var e = new Entry { Placeholder = baslik, IsPassword = true }; e.SetBinding(Entry.TextProperty, property); return e; }
