@@ -165,7 +165,7 @@ kasa dökümünden yeniden hesaplanır. Kayıt ay kilidi kapsamında değildir.
 - **Başka kayıtlardaki bağlar:** `Belge.YukleyenId`/`SilenId` ve denetim izindeki aktör kimliği yabancı anahtar değildir; ad bulunamayınca
   bugün de "Alıcı" gösteriliyor. Bunlar kabul edilir.
 - **Sürüm ve tekrar:** Alıcı kaydında silme için bir sürüm alanı yoksa kurucu en yakın eşdeğeri seçer. İstek tekrarı ortak kurala uyar;
-  silinmiş alıcının eski isteği 409 "artık yok" alır (`AliciEndpoints.cs` ~209-211 deseni).
+  silme isteğinin tekrarı aynı yanıtı alır. Silinmiş alıcıya gelen düzenleme bugünkü gibi 404 alır.
 
 **Arayüz:** `AlislarPage.xaml` ~406-430 ve `AlislarViewModel.cs` ~752-773'teki alıcı bölümüne kırmızı "Sil" düğmesi, uyarı ve gerekçe.
 
