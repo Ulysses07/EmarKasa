@@ -1,6 +1,6 @@
 # Kalan silme ve geri alma işleri: PDF ekstreli kart ve üç işlem (2026-12-05)
 
-Tarih: 5 Aralık 2026 · Dal: `ozellik/kart-silme-geri-alma` (taban `release/2.x` 751ffa0) · Durum: taslak, sahibinin onayını bekliyor
+Tarih: 5 Aralık 2026 · Dal: `ozellik/kart-silme-geri-alma` (taban `release/2.x` 751ffa0) · Durum: sahibi 5 Aralık 2026'da onayladı
 
 ## Neden
 
