@@ -218,15 +218,15 @@ iki tekrar (bölüm 2) de aynı biçimde düzeltilir.
 
 ## PR bölümü
 
-Dört PR, her biri kendi testleriyle:
+Tek dal (`ozellik/kart-silme-geri-alma`) ve tek PR; dört parça sırayla, her biri kendi testleri ve commit'leriyle:
 
 1. Kart silme (bölüm 1) ve 500 hatası (bölüm 5, kart ve kredi kısmı).
 2. Kasa kontrolü silme (bölüm 2, kendi tekrar düzeltmeleriyle).
 3. Alıcı silme (bölüm 3).
 4. Erken kapamayı geri alma (bölüm 4).
 
-1 ve 4, `FinansTakipEndpoints.cs`'i paylaşır ve sırayla yapılır. 2 ve 3 bağımsızdır. Hepsi uç envanteri altın dosyasında çakışır; her
-birleştirmede dosya yeniden üretilir.
+Tek PR'ın nedeni: 1 ve 4 `FinansTakipEndpoints.cs`'i paylaşıyor ve hepsi uç envanteri altın dosyasında çakışıyor; ayrı PR'lar her
+birleştirmede bu dosyanın yeniden üretilmesini gerektirirdi. (Önce dört PR düşünülmüştü; plan yazılırken bu karar verildi.)
 
 ## Kurucuya kalanlar
 
