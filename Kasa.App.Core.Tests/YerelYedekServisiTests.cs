@@ -63,11 +63,15 @@ public class YerelYedekServisiTests : IDisposable
     private static string Ad(DateTimeOffset yerelUtc) =>
         "kasa-yedek-" + yerelUtc.ToOffset(TimeSpan.FromHours(3)).ToString("yyyyMMdd-HHmmss") + ".zip";
 
+    private static readonly byte[] GecerliYedek = YedekZipYardimcisi.Gecerli();
+    private static readonly byte[] BozukYedek = [1, 2, 3];
+
+    /// <summary>Klasöre yedek koyar; içerik verilmezse doğrulamadan geçen bir ZIP.</summary>
     private string Koy(string ad, byte[]? icerik = null)
     {
         Directory.CreateDirectory(_klasor);
         var yol = Path.Combine(_klasor, ad);
-        File.WriteAllBytes(yol, icerik ?? [1, 2, 3]);
+        File.WriteAllBytes(yol, icerik ?? GecerliYedek);
         return yol;
     }
 
@@ -385,6 +389,47 @@ public class YerelYedekServisiTests : IDisposable
         Assert.Equal(YerelYedekSonucu.Gerekmedi, await servis.DenetleAsync(TestContext.Current.CancellationToken));
         Assert.Equal(1, _api.Cagri);
         Assert.Equal(_saat.UtcNow - DenetimAraligi, servis.Durum.SonYedek);
+    }
+
+    [Fact]
+    public async Task Bozuk_en_yeni_yedek_sayilmaz_eski_gecerli_yedege_bakilir()
+    {
+        Koy(Ad(_saat.UtcNow.AddHours(-1)), BozukYedek);
+        Koy(Ad(_saat.UtcNow.AddDays(-2)));
+        var servis = Servis();
+
+        Assert.Equal(YerelYedekSonucu.Alindi, await servis.DenetleAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(_saat.UtcNow, servis.Durum.SonYedek);
+        Assert.Equal(2, servis.Durum.KopyaSayisi);
+    }
+
+    [Fact]
+    public async Task Bozuk_en_yeni_yedegin_altindaki_gecerli_yedek_tazeyse_indirmez()
+    {
+        Koy(Ad(_saat.UtcNow.AddHours(-1)), BozukYedek);
+        Koy(Ad(_saat.UtcNow.AddHours(-3)));
+        var servis = Servis();
+
+        Assert.Equal(YerelYedekSonucu.Gerekmedi, await servis.DenetleAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, _api.Cagri);
+        Assert.Equal(_saat.UtcNow.AddHours(-3), servis.Durum.SonYedek);
+        Assert.Equal(1, servis.Durum.KopyaSayisi);
+    }
+
+    [Fact]
+    public async Task Bozuk_yedek_budamada_en_eski_sayilir()
+    {
+        Koy(Ad(_saat.UtcNow.AddHours(-1)), BozukYedek);
+        for (var gun = 30; gun >= 2; gun--)
+            Koy(Ad(_saat.UtcNow.AddDays(-gun)));
+
+        Assert.Equal(YerelYedekSonucu.Alindi, await Servis().DenetleAsync(TestContext.Current.CancellationToken));
+
+        var dosyalar = Dosyalar();
+        Assert.Equal(30, dosyalar.Length);
+        Assert.DoesNotContain(Ad(_saat.UtcNow.AddHours(-1)), dosyalar);
+        Assert.Contains(Ad(_saat.UtcNow.AddDays(-30)), dosyalar);
+        Assert.Contains("kasa-yedek-20261205-091200.zip", dosyalar);
     }
 
     private static readonly TimeSpan DenetimAraligi = TimeSpan.FromHours(1);

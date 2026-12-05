@@ -10,7 +10,7 @@ public enum YerelYedekSonucu { Alindi, Gerekmedi, Atlandi, Basarisiz, Iptal }
 public sealed record YerelYedekDurumu(bool Acik, DateTimeOffset? SonYedek, long? SonBoyut, int KopyaSayisi, string? SonHata, bool Suruyor);
 
 /// <summary>
-/// Sunucu yedek ZIP'ini bu bilgisayardaki klasöre kendiliğinden indirir: en yeni kopya 24 saatten eskiyse indirir, indirileni
+/// Sunucu yedek ZIP'ini bu bilgisayardaki klasöre kendiliğinden indirir: en yeni geçerli kopya 24 saatten eskiyse indirir, indirileni
 /// doğrular (<see cref="YedekDogrulama"/>), son 30 kopyayı tutar. Yalnız <c>kasa-yedek-yyyyMMdd-HHmmss.zip</c> (yerel saat) ve
 /// <c>.part</c> adlı dosyalara dokunur. Zamanlayıcıyı kendisi kurar (<see cref="Baslat"/>: ilk denetim 2 dakika sonra, sonra saatte bir); <see cref="DenetleAsync"/> her çağrıda karar verir.
 /// </summary>
@@ -45,6 +45,9 @@ public sealed partial class YerelYedekServisi
     private int _elleSayisi;
     private ITimer? _zamanlayici;
     private CancellationTokenSource? _kaynak;
+    // Doğrulanmış yedeklerin sonucu (ad → boyut, değişme zamanı, geçerli mi): her dosya oturumda bir kez okunur; boyutu ya da
+    // zamanı değişirse yeniden doğrulanır. _kilit altında.
+    private readonly Dictionary<string, (long Boyut, DateTime Degisme, bool Gecerli)> _dogrulananlar = new(StringComparer.OrdinalIgnoreCase);
 
     public YerelYedekServisi(IYonetimApi api, IYerelYedekAyari ayar, string klasor, TimeProvider zaman,
         Func<bool> calisabilir, Func<string, long?>? bosAlan = null)
@@ -140,7 +143,8 @@ public sealed partial class YerelYedekServisi
             _kaynak = new CancellationTokenSource();
             _zamanlayici = _zaman.CreateTimer(ZamanlayiciGeri, null, IlkBekleme, DenetimAraligi);
         }
-        var tarama = Tara();
+        // Arayüz iş parçacığından çağrılır: ZIP okunmaz, yalnız bu oturumda bozuk bulunanlar atlanır; doğrulama ilk denetimdedir.
+        var tarama = Tara(dogrula: false);
         Guncelle(d => d with { SonYedek = tarama.SonYedek, SonBoyut = tarama.SonBoyut, KopyaSayisi = tarama.Kopya }, zorla: true);
     }
 
@@ -226,7 +230,7 @@ public sealed partial class YerelYedekServisi
 
     private async Task<YerelYedekSonucu> CalistirAsync(CancellationToken iptal)
     {
-        var tarama = Tara();
+        var tarama = Tara(dogrula: true);
         if (tarama.SonYedek is { } son && _zaman.GetUtcNow() - son is { } yas && yas >= TimeSpan.Zero && yas < Siklik)
         {
             Guncelle(d => d with { SonYedek = tarama.SonYedek, SonBoyut = tarama.SonBoyut, KopyaSayisi = tarama.Kopya, SonHata = null });
@@ -266,6 +270,7 @@ public sealed partial class YerelYedekServisi
             {
                 File.Move(gecici, kalici, overwrite: true);
                 gecici = null;
+                DogrulamayiKaydet(ad, true);
                 Buda();
                 sonuc = YerelYedekSonucu.Alindi;
             }
@@ -295,7 +300,7 @@ public sealed partial class YerelYedekServisi
         if (gecici is not null)
             DosyaSilmeyiDene(gecici);
 
-        var yeni = Tara();
+        var yeni = Tara(dogrula: true);
         Guncelle(d => d with
         {
             SonYedek = yeni.SonYedek,
@@ -322,7 +327,9 @@ public sealed partial class YerelYedekServisi
             // ne de taze indirileni budatır.
             var sinir = TimeZoneInfo.ConvertTime(_zaman.GetUtcNow(), _zaman.LocalTimeZone).DateTime + TimeSpan.FromHours(1);
             var gelecek = adlar.Where(a => AdZamani(a) is { } z && z > sinir).ToHashSet();
-            return [.. adlar.Where(a => !gelecek.Contains(a)), .. adlar.Where(gelecek.Contains)];
+            // Doğrulamadan geçemediği bilinen yedekler de en eski sayılır: en yeni kopya olmaz, budamada önce silinir.
+            var bozuk = adlar.Where(a => BilinenGecerlilik(a) == false).ToHashSet();
+            return [.. adlar.Where(a => !gelecek.Contains(a) && !bozuk.Contains(a)), .. adlar.Where(a => gelecek.Contains(a) && !bozuk.Contains(a)), .. adlar.Where(bozuk.Contains)];
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -333,25 +340,79 @@ public sealed partial class YerelYedekServisi
     private static DateTime? AdZamani(string ad) =>
         DateTime.TryParseExact(ad["kasa-yedek-".Length..^".zip".Length], AdBicimi, CultureInfo.InvariantCulture, DateTimeStyles.None, out var z) ? z : null;
 
-    private Tarama Tara()
+    /// <summary>Klasördeki en yeni geçerli yedeği bulur. <paramref name="dogrula"/> açıkken adaylar en yeniden başlayarak ilk geçerli
+    /// yedeğe kadar doğrulanır (sonuç dosya başına bir kez); kapalıyken ZIP okunmaz, yalnız bozuk olduğu bilinenler atlanır. Kopya
+    /// sayısına bozuk olduğu bilinenler girmez.</summary>
+    private Tarama Tara(bool dogrula)
     {
         var adlar = YedekAdlari();
+        DateTimeOffset? son = null;
+        long? sonBoyut = null;
         foreach (var ad in adlar)
         {
             if (AdZamani(ad) is not { } yerel)
                 continue;
-            long? boyut = null;
+            if (dogrula ? !Gecerli(ad) : BilinenGecerlilik(ad) == false)
+                continue;
             try
             {
-                boyut = new FileInfo(Path.Combine(Klasor, ad)).Length;
+                sonBoyut = new FileInfo(Path.Combine(Klasor, ad)).Length;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
             }
-            var zaman = new DateTimeOffset(yerel, _zaman.LocalTimeZone.GetUtcOffset(yerel));
-            return new Tarama(zaman, boyut, adlar.Count);
+            son = new DateTimeOffset(yerel, _zaman.LocalTimeZone.GetUtcOffset(yerel));
+            break;
         }
-        return new Tarama(null, null, adlar.Count);
+        return new Tarama(son, sonBoyut, adlar.Count(a => BilinenGecerlilik(a) != false));
+    }
+
+    /// <summary>Bu oturumda doğrulanmış ve o zamandan beri değişmemiş yedeğin sonucu; doğrulanmadıysa ya da değiştiyse null.</summary>
+    private bool? BilinenGecerlilik(string ad)
+    {
+        if (DosyaImzasi(ad) is not { } imza)
+            return null;
+        lock (_kilit)
+            return _dogrulananlar.TryGetValue(ad, out var k) && k.Boyut == imza.Boyut && k.Degisme == imza.Degisme ? k.Gecerli : null;
+    }
+
+    /// <summary>Yedek doğrulamadan geçiyor mu; sonuç dosya değişmedikçe yeniden hesaplanmaz. Okunamayan dosya (kilitli, silinmiş) bu
+    /// sefer geçersiz sayılır ama sonucu saklanmaz.</summary>
+    private bool Gecerli(string ad)
+    {
+        if (BilinenGecerlilik(ad) is { } bilinen)
+            return bilinen;
+        try
+        {
+            var gecerli = YedekDogrulama.Dogrula(Path.Combine(Klasor, ad)) is null;
+            DogrulamayiKaydet(ad, gecerli);
+            return gecerli;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private void DogrulamayiKaydet(string ad, bool gecerli)
+    {
+        if (DosyaImzasi(ad) is not { } imza)
+            return;
+        lock (_kilit)
+            _dogrulananlar[ad] = (imza.Boyut, imza.Degisme, gecerli);
+    }
+
+    private (long Boyut, DateTime Degisme)? DosyaImzasi(string ad)
+    {
+        try
+        {
+            var bilgi = new FileInfo(Path.Combine(Klasor, ad));
+            return bilgi.Exists ? (bilgi.Length, bilgi.LastWriteTimeUtc) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private void GeciciDosyalariSil()
