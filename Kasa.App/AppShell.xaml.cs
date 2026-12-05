@@ -107,7 +107,6 @@ public partial class AppShell : Shell
         SetTitleView(this, _baglantiSeridi);
         // Yerel yedek 3 gündür alınamadıysa menü altında uyarı görünür; durum değişimi arka iş parçacığından gelebilir.
         _yerelYedek = yerelYedek;
-        YerelYedekUyarisi.Text = YerelYedekServisi.UyariMetni;
         if (_yerelYedek is not null)
             _yerelYedek.DurumDegisti += (_, _) => MainThread.BeginInvokeOnMainThread(UyariyiAyarla);
         // Menü altındaki güncelleme düğmesi yalnız yeni sürüm varken görünür.
@@ -148,7 +147,14 @@ public partial class AppShell : Shell
     }
 
     /// <summary>Uyarı yalnız oturum açıkken ve yerel yedek eşiği aşıldıysa görünür.</summary>
-    private void UyariyiAyarla() => YerelYedekUyarisi.IsVisible = _auth.GirisYapildi && _yerelYedek?.UyariGerekli == true;
+    private void UyariyiAyarla()
+    {
+        // Yerel yedek yalnız editör oturumunda çalışır; izleyici editörün uyarısını görmez.
+        var goster = _auth.GirisYapildi && _auth.AktifRol == Rol.Editor && _yerelYedek?.UyariGerekli == true;
+        if (goster)
+            YerelYedekUyarisi.Text = _yerelYedek!.GosterilecekUyariMetni;
+        YerelYedekUyarisi.IsVisible = goster;
+    }
 
     private async void YerelYedekUyarisiTiklandi(object? sender, TappedEventArgs e) => await GitAsync("ayarlar");
 

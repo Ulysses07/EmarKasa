@@ -75,7 +75,7 @@ Caddy/OrderDeck dağıtımında mevcut temel şablon `/yedekler` bağlamaz; `KAS
 Windows masaüstü uygulaması, editör oturumu açık ve sunucuya bağlıyken sunucunun kendi içinde yeterli yedek ZIP'ini (`POST /api/yedek`; belgeler `belgeler/` altında dosya içeriğiyle birlikte gelir) bilgisayara da indirir. Bu, sunucu dışı yedeğin yerine geçmez; sunucu ve sağlayıcı hesabı dışında ikinci, elle ulaşılabilir bir kopyadır. Ayrıntı: [yerel yedek şartnamesi](../specs/2026-12-05-yerel-yedek.md).
 
 - Oturum açıldıktan 2 dakika sonra, sonra saatte bir denetlenir; en yeni yerel yedek 24 saatten eskiyse (ya da hiç yoksa) yenisi indirilir. Yalnız Windows masaüstü ve yalnız editör oturumunda çalışır; iPhone'da yoktur.
-- İndirilen ZIP, `deploy/restore_backup.py` ile aynı denetimlerden (manifest özeti, SQLite bütünlüğü, ilişkiler, şema, belge özetleri) geçmeden kaydedilmez. Doğrulanamazsa dosya bırakılmaz ve hata gösterilir.
+- Uygulama indirilen ZIP'i kaydetmeden önce manifesti, `kasa.db` özetini, belge listesi özetini ve her gömülü belgenin özetini denetler; SQLite bütünlüğü, ilişkiler ve şema denetimini geri yüklemede `deploy/restore_backup.py` yapar. Doğrulanamazsa dosya bırakılmaz ve hata gösterilir.
 - Klasör: `%USERPROFILE%\Emar Kasa Yedekleri`. Dosya adı `kasa-yedek-yyyyMMdd-HHmmss.zip` (yerel saat). En yeni 30 kopya tutulur, fazlası silinir; yalnız bu ad kalıbına uyan dosyalara dokunulur. En az 1 GB boş alan gerekir. (Deneme için klasör `KASA_YEREL_YEDEK_DIZINI` ortam değişkeniyle değiştirilir.)
 - Her kullanıcı için değil, **her bilgisayar için** açılıp kapatılır: Ayarlar → "Sürüm ve yedek" altında "Her gün bu bilgisayara kendiliğinden al" (varsayılan açık). Aynı yerde son yedek özeti, klasör yolu ve "Klasörü aç" düğmesi vardır.
 - Son deneme başarısızsa ve son başarılı yedek 3 günden eskiyse (ya da hiç yoksa) menünün altında "Yerel yedek 3 gündür alınamadı. Ayrıntı: Ayarlar → Sürüm ve yedek." uyarısı görünür; nedeni aynı ekrandaki "Son deneme başarısız: ..." satırında yazar.
@@ -86,7 +86,7 @@ Windows masaüstü uygulaması, editör oturumu açık ve sunucuya bağlıyken s
 
 ### Yerel yedekten geri dönüş
 
-Sunucudaki veri ve yedekler kayıp ya da bozuksa ve sunucu dışı kopyaya ulaşılamıyorsa (ya da yerel kopya daha yeniyse) kullanılır. Kayıp aralığı, yerel dosyanın adındaki zamandır (genellikle en çok ~25 saat).
+Sunucudaki veri ve yedekler kayıp ya da bozuksa ve sunucu dışı kopyaya ulaşılamıyorsa (ya da yerel kopya daha yeniyse) kullanılır. Kayıp aralığı, yerel dosyanın adındaki zamandır (masaüstü uygulaması editör oturumuyla açıkken genellikle en çok ~25 saat; yedek alınan gerçek an için dosya adındaki yerel saat esastır).
 
 1. Yerel klasördeki en yeni `kasa-yedek-*.zip` dosyasını sunucuya kopyalayın (PowerShell; yer tutucuları kendi değerlerinizle değiştirin):
    ```powershell

@@ -107,7 +107,7 @@ public sealed class GuvenlikAlani : ContentView
     {
 #if WINDOWS
         Directory.CreateDirectory(klasor);
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{klasor}\"") { UseShellExecute = true });
+        using var _ = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{klasor}\"") { UseShellExecute = true });
 #endif
     }
 

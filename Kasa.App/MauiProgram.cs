@@ -72,7 +72,7 @@ public static class MauiProgram
         // KASA_YEREL_YEDEK_DIZINI doluysa deneme için o klasör kullanılır (KASA_API_URL deseni).
         builder.Services.AddSingleton<YerelYedekServisi>(sp => new YerelYedekServisi(
             sp.GetRequiredService<IYonetimApi>(), DosyaYerelYedekAyari.Varsayilan(),
-            Environment.GetEnvironmentVariable("KASA_YEREL_YEDEK_DIZINI") is { Length: > 0 } d ? d : YerelYedekServisi.VarsayilanKlasor,
+            YerelYedekServisi.VarsayilanKlasor,
             TimeProvider.System,
             () =>
             {

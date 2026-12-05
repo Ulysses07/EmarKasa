@@ -374,6 +374,94 @@ public class YerelYedekServisiTests : IDisposable
     }
 
     [Fact]
+    public async Task Bir_gelecek_tarihli_ad_varken_taze_indirilen_en_yeni_sayilir()
+    {
+        Koy(Ad(_saat.UtcNow.AddDays(2)));
+        var servis = Servis();
+
+        Assert.Equal(YerelYedekSonucu.Alindi, await servis.DenetleAsync(TestContext.Current.CancellationToken));
+        _saat.Ilerlet(DenetimAraligi);
+
+        Assert.Equal(YerelYedekSonucu.Gerekmedi, await servis.DenetleAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(1, _api.Cagri);
+        Assert.Equal(_saat.UtcNow - DenetimAraligi, servis.Durum.SonYedek);
+    }
+
+    private static readonly TimeSpan DenetimAraligi = TimeSpan.FromHours(1);
+
+    [Fact]
+    public async Task Otuz_gelecek_tarihli_dosya_varken_taze_indirilen_budanmaz()
+    {
+        for (var i = 1; i <= 30; i++)
+            Koy(Ad(_saat.UtcNow.AddDays(10 + i)));
+        var servis = Servis();
+
+        Assert.Equal(YerelYedekSonucu.Alindi, await servis.DenetleAsync(TestContext.Current.CancellationToken));
+
+        var dosyalar = Dosyalar();
+        Assert.Equal(30, dosyalar.Length);
+        Assert.Contains("kasa-yedek-20261205-091200.zip", dosyalar);
+        Assert.DoesNotContain(Ad(_saat.UtcNow.AddDays(11)), dosyalar); // budanan, en küçük gelecek tarihli ad
+        Assert.Contains(Ad(_saat.UtcNow.AddDays(40)), dosyalar);
+        Assert.Equal(_saat.UtcNow, servis.Durum.SonYedek);
+    }
+
+    [Fact]
+    public async Task Uyari_zamanlayicida_degisiklik_olmasa_da_3_gun_asilinca_yenilenir()
+    {
+        Koy(Ad(_saat.UtcNow.AddDays(-2)));
+        _bos = EnAzBos - 1;
+        var servis = Servis();
+        var uyariDurumlari = new List<bool>();
+        servis.DurumDegisti += (_, _) => uyariDurumlari.Add(servis.UyariGerekli);
+        servis.Baslat();
+
+        for (var saat = 0; saat < 30; saat++)
+        {
+            _saat.Ilerlet(TimeSpan.FromHours(1));
+            await servis.SonDenetim;
+        }
+
+        Assert.Contains(true, uyariDurumlari);
+        servis.Durdur();
+    }
+
+    [Fact]
+    public async Task Gosterilecek_uyari_hic_yedek_yokken_ilk_metin_yoksa_uc_gun_metni()
+    {
+        _bos = EnAzBos - 1;
+        var servis = Servis();
+        await servis.DenetleAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(servis.UyariGerekli);
+        Assert.Equal(YerelYedekServisi.IlkUyariMetni, servis.GosterilecekUyariMetni);
+        Assert.Equal("Yerel yedek alınamadı. Ayrıntı: Ayarlar → Sürüm ve yedek.", YerelYedekServisi.IlkUyariMetni);
+
+        Koy(Ad(_saat.UtcNow.AddDays(-4)));
+        var eskiVar = Servis();
+        eskiVar.Baslat();
+        await eskiVar.DenetleAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(eskiVar.UyariGerekli);
+        Assert.Equal(YerelYedekServisi.UyariMetni, eskiVar.GosterilecekUyariMetni);
+        eskiVar.Durdur();
+    }
+
+    [Fact]
+    public async Task Disk_dolarsa_indirme_ortasinda_bos_yer_iletisi_yazilir()
+    {
+        _api.HataOncesiYazilan = [9, 9, 9];
+        _api.Hata = new IOException("disk", unchecked((int)0x80070070));
+        var servis = Servis();
+
+        var sonuc = await servis.DenetleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(YerelYedekSonucu.Basarisiz, sonuc);
+        Assert.Equal("Bilgisayarda yeterli boş yer yok: yerel yedek için en az 1 GB gerekir.", servis.Durum.SonHata);
+        Assert.Empty(Dosyalar());
+    }
+
+    [Fact]
     public async Task Abone_istisnasi_yedegi_bozmaz()
     {
         var servis = Servis();

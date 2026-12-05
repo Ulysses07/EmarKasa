@@ -12,7 +12,7 @@ public sealed record YerelYedekDurumu(bool Acik, DateTimeOffset? SonYedek, long?
 /// <summary>
 /// Sunucu yedek ZIP'ini bu bilgisayardaki klasöre kendiliğinden indirir: en yeni kopya 24 saatten eskiyse indirir, indirileni
 /// doğrular (<see cref="YedekDogrulama"/>), son 30 kopyayı tutar. Yalnız <c>kasa-yedek-yyyyMMdd-HHmmss.zip</c> (yerel saat) ve
-/// <c>.part</c> adlı dosyalara dokunur. Zamanlama bu sınıfın dışındadır; <see cref="DenetleAsync"/> her çağrıda karar verir.
+/// <c>.part</c> adlı dosyalara dokunur. Zamanlayıcıyı kendisi kurar (<see cref="Baslat"/>: ilk denetim 2 dakika sonra, sonra saatte bir); <see cref="DenetleAsync"/> her çağrıda karar verir.
 /// </summary>
 public sealed partial class YerelYedekServisi
 {
@@ -23,6 +23,7 @@ public sealed partial class YerelYedekServisi
     public static readonly TimeSpan DenetimAraligi = TimeSpan.FromHours(1);
     public static readonly TimeSpan UyariSuresi = TimeSpan.FromDays(3);
     public const string UyariMetni = "Yerel yedek 3 gündür alınamadı. Ayrıntı: Ayarlar → Sürüm ve yedek.";
+    public const string IlkUyariMetni = "Yerel yedek alınamadı. Ayrıntı: Ayarlar → Sürüm ve yedek.";
 
     private const string AdBicimi = "yyyyMMdd-HHmmss";
     private const string BosYerIletisi = "Bilgisayarda yeterli boş yer yok: yerel yedek için en az 1 GB gerekir.";
@@ -105,6 +106,9 @@ public sealed partial class YerelYedekServisi
         }
     }
 
+    /// <summary>Uyarıda şimdi gösterilecek metin: hiç yedek alınamamışsa "3 gündür" denemez, <see cref="IlkUyariMetni"/> gösterilir.</summary>
+    public string GosterilecekUyariMetni => Durum.SonYedek is null ? IlkUyariMetni : UyariMetni;
+
     /// <summary>Herhangi bir iş parçacığında gelebilir.</summary>
     public event EventHandler? DurumDegisti;
 
@@ -169,6 +173,9 @@ public sealed partial class YerelYedekServisi
         {
             System.Diagnostics.Debug.WriteLine("Yerel yedek denetimi başarısız: " + e);
         }
+        // Sonuç ne olursa olsun abonelere haber verilir: aynı hata sürerken durum değişmez ama 3 günlük eşik zamanla aşılır
+        // ve "bugün/dün" metni eskir.
+        Guncelle(d => d, zorla: true);
     }
 
     /// <summary>Çağıranın belirteci ile <see cref="Durdur"/>'un belirteci birlikte geçerlidir.</summary>
@@ -248,7 +255,11 @@ public sealed partial class YerelYedekServisi
             gecici = kalici + ".part";
 
             await using (var akis = new FileStream(gecici, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
                 await _api.YedekIndirAsync(akis, iptal).ConfigureAwait(false);
+                // Adlandırmadan önce diske yazılır: yeniden adlandırmadan hemen sonra elektrik kesilirse sıfırlarla dolu "taze" yedek kalmaz.
+                akis.Flush(flushToDisk: true);
+            }
 
             var neden = YedekDogrulama.Dogrula(gecici);
             if (neden is null)
@@ -275,6 +286,7 @@ public sealed partial class YerelYedekServisi
             {
                 // HttpIOException, IOException'dan türer ama ağ hatasıdır; klasör hatasıyla karıştırılmaz.
                 HttpIOException => Yurutucu.OkumaHataMesaji(new HttpRequestException(e.Message, e)),
+                IOException io when io.HResult is unchecked((int)0x80070070) or unchecked((int)0x80070027) => BosYerIletisi,
                 IOException or UnauthorizedAccessException => "Yedek klasörüne yazılamadı: " + Klasor,
                 _ => Yurutucu.OkumaHataMesaji(e),
             };
@@ -306,7 +318,11 @@ public sealed partial class YerelYedekServisi
             var adlar = Directory.EnumerateFiles(Klasor).Select(Path.GetFileName).OfType<string>().Where(a => YedekAdi().IsMatch(a)).ToList();
             adlar.Sort(StringComparer.Ordinal);
             adlar.Reverse();
-            return adlar;
+            // Saati 1 saatten fazla ileri görünen adlar (saat/dilim hatası, elle kopya) "en eski" sayılır: ne en yeni kopya olur
+            // ne de taze indirileni budatır.
+            var sinir = TimeZoneInfo.ConvertTime(_zaman.GetUtcNow(), _zaman.LocalTimeZone).DateTime + TimeSpan.FromHours(1);
+            var gelecek = adlar.Where(a => AdZamani(a) is { } z && z > sinir).ToHashSet();
+            return [.. adlar.Where(a => !gelecek.Contains(a)), .. adlar.Where(gelecek.Contains)];
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -314,12 +330,15 @@ public sealed partial class YerelYedekServisi
         }
     }
 
+    private static DateTime? AdZamani(string ad) =>
+        DateTime.TryParseExact(ad["kasa-yedek-".Length..^".zip".Length], AdBicimi, CultureInfo.InvariantCulture, DateTimeStyles.None, out var z) ? z : null;
+
     private Tarama Tara()
     {
         var adlar = YedekAdlari();
         foreach (var ad in adlar)
         {
-            if (!DateTime.TryParseExact(ad["kasa-yedek-".Length..^".zip".Length], AdBicimi, CultureInfo.InvariantCulture, DateTimeStyles.None, out var yerel))
+            if (AdZamani(ad) is not { } yerel)
                 continue;
             long? boyut = null;
             try

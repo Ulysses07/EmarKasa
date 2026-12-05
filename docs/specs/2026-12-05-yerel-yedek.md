@@ -1,6 +1,6 @@
 # Yerel yedek: masaüstü uygulaması yedeği her gün bilgisayara kendiliğinden alsın
 
-Tarih: 5 Aralık 2026 · Dal: `ozellik/yerel-yedek` (taban `release/2.x` 71de7ab) · Durum: taslak, sahibinin onayını bekliyor
+Tarih: 5 Aralık 2026 · Dal: `ozellik/yerel-yedek` (taban `release/2.x` 71de7ab) · Durum: sahibi 5 Aralık 2026'da onayladı
 
 ## Neden
 

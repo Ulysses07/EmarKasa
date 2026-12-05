@@ -336,5 +336,5 @@ AddSingleton(sp => new YerelYedekServisi(sp.GetRequiredService<IYonetimApi>(), D
   - Ayrı kimlikli deneme kopyası `KASA_API_URL=http://127.0.0.1:5390` ve `KASA_YEREL_YEDEK_DIZINI=<scratchpad>\yerel-yedek-deneme` ile Start-Process'ten açılır; editör olarak girilir.
   - 2 dakika içinde klasörde `kasa-yedek-*.zip` oluşur; Ayarlar → Sürüm ve yedek'te özet görünür.
   - Sunucu durdurulup uygulama 2 dakika açık tutulamazsa sonraki saatlik denetimi beklemek gerekmez. Hata yolu birim testlerle kapsanmıştır.
-  - İnen dosya `python deploy/restore_backup.py <zip> <boş klasör>/kasa.db` ile açılır → başarı.
+  - İnen dosya `python deploy/restore_backup.py <zip> --output <boş klasör>/kasa.db` ile açılır → başarı.
 - [ ] **Step 3:** Deneme ortamını temizleyin: uygulama, sunucu, deneme klasörleri. Commit: `docs: yerel yedek ve yerel yedekten geri dönüş`.
