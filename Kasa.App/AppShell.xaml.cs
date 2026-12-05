@@ -26,6 +26,8 @@ public partial class AppShell : Shell
     /// <summary>Gezinme çubuğundaki bağlantı şeridi (Shell.TitleView; yalnız kopukken görünür).</summary>
     private readonly BaglantiSeridi _baglantiSeridi;
     private readonly BaglantiDurumu _baglanti;
+    /// <summary>Yerel yedek servisi (yalnız Windows kaydında var; iPhone'da null).</summary>
+    private readonly YerelYedekServisi? _yerelYedek;
     private bool _yenileniyor, _birakmaSoruluyor;
     /// <summary>Onay penceresi açıkken (erteleme beklerken) oturum düşerse <see cref="GiriseDonAsync"/> beklemeye alınır (Ö-3):
     /// GoToAsync erteleme beklerken InvalidOperationException verir. Pencere kapanınca (<see cref="OnNavigating"/>'in finally'si)
@@ -36,7 +38,7 @@ public partial class AppShell : Shell
     private readonly OtomatikYenilemeKarari _otomatikYenileme = new OtomatikYenilemeKarari(TimeProvider.System, TimeSpan.FromSeconds(3));
 
     public AppShell(AuthViewModel auth, BildirimNobetcisi bildirimNobetcisi, BildirimTiklamalari bildirimTiklamalari, BaglantiDurumu baglanti,
-        UygulamaGuncellemeViewModel guncellemeler)
+        UygulamaGuncellemeViewModel guncellemeler, YerelYedekServisi? yerelYedek = null)
     {
         InitializeComponent();
         // Haftalık'ın üstüne yığılan ayrıntı sayfası (menüde öğesi yok; Haftalık seçili kalır).
@@ -103,6 +105,10 @@ public partial class AppShell : Shell
         _baglantiSeridi.YenidenDeneIstendi += async (_, _) => await ElleYenileAsync();
         baglanti.BaglantiGeldi += async (_, _) => await OtomatikYenileAsync();
         SetTitleView(this, _baglantiSeridi);
+        // Yerel yedek 3 gündür alınamadıysa menü altında uyarı görünür; durum değişimi arka iş parçacığından gelebilir.
+        _yerelYedek = yerelYedek;
+        if (_yerelYedek is not null)
+            _yerelYedek.DurumDegisti += (_, _) => MainThread.BeginInvokeOnMainThread(UyariyiAyarla);
         // Menü altındaki güncelleme düğmesi yalnız yeni sürüm varken görünür.
         GuncellemeDugmesi.BindingContext = _guncellemeler;
         GuncellemeDugmesi.SetBinding(IsVisibleProperty, nameof(UygulamaGuncellemeViewModel.GuncellemeVar));
@@ -139,6 +145,18 @@ public partial class AppShell : Shell
                 yield return parca.BindingContext;
         }
     }
+
+    /// <summary>Uyarı yalnız oturum açıkken ve yerel yedek eşiği aşıldıysa görünür.</summary>
+    private void UyariyiAyarla()
+    {
+        // Yerel yedek yalnız editör oturumunda çalışır; izleyici editörün uyarısını görmez.
+        var goster = _auth.GirisYapildi && _auth.AktifRol == Rol.Editor && _yerelYedek?.UyariGerekli == true;
+        if (goster)
+            YerelYedekUyarisi.Text = _yerelYedek!.GosterilecekUyariMetni;
+        YerelYedekUyarisi.IsVisible = goster;
+    }
+
+    private async void YerelYedekUyarisiTiklandi(object? sender, TappedEventArgs e) => await GitAsync("ayarlar");
 
     private async void GuncellemelerTiklandi(object? sender, EventArgs e) => await GuncellemeleriAcAsync();
     public async Task GuncellemeleriAcAsync()
@@ -312,6 +330,7 @@ public partial class AppShell : Shell
         try
         {
             _bildirimZamanlayicisi.Start();
+            _yerelYedek?.Baslat();
             await _bildirimNobetcisi.OturumAcildiAsync();
         }
         catch (Exception ex) { Debug.WriteLine($"Açılış bildirim bakması başarısız: {ex}"); }
@@ -418,6 +437,8 @@ public partial class AppShell : Shell
         try
         {
             _bildirimZamanlayicisi.Stop();
+            _yerelYedek?.Durdur();
+            YerelYedekUyarisi.IsVisible = false;
             MenuyuGoster([]);
             await GoToAsync("//login");
         }
