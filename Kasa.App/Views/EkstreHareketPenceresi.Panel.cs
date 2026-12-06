@@ -76,7 +76,7 @@ public sealed partial class EkstreHareketPenceresi
         (_panelBasligi.Text, _panelIcerigi.Content) = kip switch
         {
             PanelKipi.Satir when satir is not null => ($"Satır {satir.Kaynak.No}", satir.Kapali ? KapananSatirFormu(satir) : SatirFormu(satir)),
-            PanelKipi.Toplu => ("Toplu tür / kanal", _toplu ??= TopluBolum()),
+            PanelKipi.Toplu => ("Toplu tür ve kanal", _toplu ??= TopluBolum()),
             PanelKipi.KayitOzeti => ("Kayıt özeti", _kayitOzeti ??= KayitOzeti()),
             _ => ("", null),
         };
