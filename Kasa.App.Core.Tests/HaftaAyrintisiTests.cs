@@ -68,6 +68,27 @@ public class HaftaAyrintisiTests
     }
 
     [Fact]
+    public async Task Tahminde_yalniz_kanal_disi_satiri_odenecek_tutardir()
+    {
+        // Kanal ve Genel kasa satırları bakiyedir (artı yeşil); Kanal dışı ödenecek toplamıdır, gelir gibi yeşil görünmemeli.
+        var api = new SahteApi { HaftaAyrintisi = Hafta(Aralik1, Aralik6, HaftaDurumlari.BuHafta, tahmin: new HaftaTahminiDto(Tutarlar(900m, -120m), 300m, 1_080m)) };
+        var vm = Vm(api);
+
+        await vm.YukleAsync(Bugun);
+
+        Assert.Equal([false, false, true, false], vm.TahminSatirlari.Select(t => t.Odenecek));
+        Assert.Equal("Kanal dışı", vm.TahminSatirlari.Single(t => t.Odenecek).Ad);
+    }
+
+    [Theory]
+    [InlineData("2026-11-30", "2026-11-30", "30 Kasım 2026")]
+    [InlineData("2026-12-01", "2026-12-06", "1–6 Aralık 2026")]
+    [InlineData("2026-12-31", "2026-12-31", "31 Aralık 2026")]
+    [InlineData("2026-12-28", "2027-01-03", "28 Aralık – 3 Ocak 2027")]
+    public void Hafta_basligi_tek_gunluk_donemde_tek_tarih_yazar(string bas, string bit, string beklenen)
+        => Assert.Equal(beklenen, HaftaAyrintisiViewModel.HaftaBasligi(DateOnly.Parse(bas), DateOnly.Parse(bit)));
+
+    [Fact]
     public async Task Gecmis_haftada_tahmin_yok_bu_haftada_var()
     {
         var gecmis = Hafta(new DateOnly(2026, 11, 23), new DateOnly(2026, 11, 29), HaftaDurumlari.Gecmis,

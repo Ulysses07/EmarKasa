@@ -9385,6 +9385,20 @@ test('web haftalık: bu haftanın özeti ayrıntıdaki bugüne kadarki özetten 
   assert.doesNotMatch(g.get('#view').textContent, /Bugüne kadar girilmiş/);
 });
 
+test('web haftalık: dönem seçicisinde seçili haftanın adı ayrıntı yüklenince sunucunun dönemini gösterir', async () => {
+  // Haftalık satır tek günlük (bugün–bugün); sunucunun haftası bugünden 6 gün sonrasına kadar.
+  const bitis = '2099-01-01';
+  const ayrinti = haftaAyrintisi({ bitis });
+  const { nodes } = await gelecekHaftaAcilis({}, ayrinti);
+  const secici = nodes.get('#view').find(n => n.attributes.name === 'donem');
+  const secili = secici.children.find(o => o.value === ui.today());
+  assert.equal(secili.textContent, `${ui.dateText(ui.today())} – ${ui.dateText(bitis)}`);
+  // Ayrıntı alınamazsa satırın dönemi kalır.
+  const { nodes: hata } = await gelecekHaftaAcilis({ [haftaYolu(ui.today())]: new Error('Sunucuya ulaşılamadı.') });
+  const kalan = hata.get('#view').find(n => n.attributes.name === 'donem').children.find(o => o.value === ui.today());
+  assert.equal(kalan.textContent, `${ui.dateText(ui.today())} – ${ui.dateText(ui.today())}`);
+});
+
 test('web haftalık: raporda satırı olan gelecek haftada ayrıntı yüklenince satır rakamları özet olarak kalmaz', async () => {
   const gelecek = ui.gelecekDonemler(haftaRaporu(), ui.today())[0];
   const rapor = [
