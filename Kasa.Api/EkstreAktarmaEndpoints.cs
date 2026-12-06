@@ -148,7 +148,7 @@ public static partial class EkstreAktarmaEndpoints
         return app;
     }
 
-    private static async Task<IResult> Upload(HttpRequest request, KasaDbContext db, IPdfMetinOkuyucu pdf, TimeProvider saat, BelgeDeposu depo, CancellationToken ct)
+    private static async Task<IResult> Upload(HttpRequest request, KasaDbContext db, IPdfMetinOkuyucu pdf, ExcelOkumaSirasi excelSirasi, TimeProvider saat, BelgeDeposu depo, CancellationToken ct)
     {
         if (request.ContentLength is > FileLimit + 65536)
             return Error(DosyaBuyuk, 413);
@@ -206,12 +206,12 @@ public static partial class EkstreAktarmaEndpoints
             if (!excel)
                 return Error("ERP12 hareketlerini Excel (.xlsx, .xls) olarak dışa aktarıp yükleyin.");
             try
-            { erpRead = await ExcelIsle(() => EkstreExcelOkuyucu.OkuErp(bytes), ct); }
+            { erpRead = await excelSirasi.Isle(() => EkstreExcelOkuyucu.OkuErp(bytes), ct); }
             catch (ExcelOkumaException e) { return Error(e.Message, e.StatusCode); }
         }
         else
         {
-            (read, var hata) = await BelgeOku(pdf, bytes, source, bank, ct);
+            (read, var hata) = await BelgeOku(pdf, excelSirasi, bytes, source, bank, ct);
             if (read is null)
                 return hata!;
         }
@@ -256,7 +256,6 @@ public static partial class EkstreAktarmaEndpoints
     /// <summary>Okunan belgenin saklanacak biçimi (Json).</summary>
     private sealed record OkunanBelge(string Satirlar, string Uyarilar, string Atlananlar);
     private const string DosyaBuyuk = "Dosya en fazla 10 MB olabilir.";
-    private static readonly SemaphoreSlim ExcelSirasi = new(2, 2);
     private static bool PdfMi(byte[] bytes) => bytes.Length >= 5 && bytes.AsSpan(0, 5).SequenceEqual("%PDF-"u8);
     private static string IcerikTuru(string dosyaAdi) => Path.GetExtension(dosyaAdi).ToLowerInvariant() switch
     {
@@ -268,11 +267,11 @@ public static partial class EkstreAktarmaEndpoints
     /// <summary>Belgenin türü (satır notlarında): "Excel" ya da "PDF".</summary>
     private static string BelgeTuru(EkstreBelgeEntity d) => Path.GetExtension(d.DosyaAdi).ToLowerInvariant() is ".xlsx" or ".xls" or ".xlsm" or ".xlsb" ? "Excel" : "PDF";
     /// <summary>PDF ya da Excel (imzasından) okur; hatalı Excel bütün hata listesiyle reddedilir.</summary>
-    private static async Task<(OkunanBelge? Belge, IResult? Hata)> BelgeOku(IPdfMetinOkuyucu pdf, byte[] bytes, string source, string bank, CancellationToken ct)
+    private static async Task<(OkunanBelge? Belge, IResult? Hata)> BelgeOku(IPdfMetinOkuyucu pdf, ExcelOkumaSirasi excelSirasi, byte[] bytes, string source, string bank, CancellationToken ct)
     {
         EkstreOkumaSonucu read;
         try
-        { read = EkstreExcelOkuyucu.ExcelMi(bytes) ? await ExcelIsle(() => EkstreExcelOkuyucu.Oku(bytes, source), ct) : EkstreMetinOkuyucu.Oku(await pdf.OkuAsync(bytes, ct), source, bank); }
+        { read = EkstreExcelOkuyucu.ExcelMi(bytes) ? await excelSirasi.Isle(() => EkstreExcelOkuyucu.Oku(bytes, source), ct) : EkstreMetinOkuyucu.Oku(await pdf.OkuAsync(bytes, ct), source, bank); }
         catch (PdfOkumaException e) { return (null, Error(e.Message, e.StatusCode)); }
         catch (ExcelOkumaException e) { return (null, Error(e.Message, e.StatusCode)); }
         if (read.Satirlar.Count > 1500)
@@ -281,14 +280,6 @@ public static partial class EkstreAktarmaEndpoints
         if (belge.Satirlar.Length > 4_000_000 || belge.Uyarilar.Length > 100_000)
             return (null, Error("Belge metni çok uzun; daha kısa tarih aralığı seçin.", 422));
         return (belge, null);
-    }
-    private static async Task<T> ExcelIsle<T>(Func<T> oku, CancellationToken ct)
-    {
-        if (!await ExcelSirasi.WaitAsync(0, ct))
-            throw new ExcelOkumaException("Başka belgeler okunuyor. Kısa süre sonra tekrar deneyin.", 429);
-        try
-        { return await Task.Run(oku, ct); }
-        finally { ExcelSirasi.Release(); }
     }
 
     private sealed record KartSurumu(int KrediKartiId, int Surum);
