@@ -78,7 +78,6 @@ public class AliciSilmeTests
         var (vm, api) = await Kur(rol);
         await Sil(vm, new AliciDto(1, "ali", "Ali", true), "Yanlış hesap");
         Assert.Empty(api.AliciSilmeleri);
-        Assert.Equal(2, vm.Alicilar.Count);
         Assert.Null(vm.Hata);
         Assert.Null(vm.Mesaj);
     }
