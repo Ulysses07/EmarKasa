@@ -8,13 +8,13 @@ public class TakipSayfalariKaynakDenetimiTests
 {
     /// <summary>Krediler'de listeden bir satıra tıklayınca "Forma dön" (onay penceresinde) seçilirse Secili değişmez; bu durumda
     /// özet kartına kaydırma yapılmamalı. Kaydırma yalnız seçim gerçekten bu satıra geçtiyse (vm.Secili?.Id == s.Veri.Id)
-    /// yapılmalı.</summary>
+    /// yapılmalı (ortak GorunurYapici ile; İZ-03).</summary>
     [Fact]
     public void Krediler_satir_seciminde_kaydirma_yalniz_secim_gercekten_degisirse_yapilir()
     {
         var kod = GorunumOrtami.Oku("Views/KrediTakipPage.cs");
         Assert.Matches(
-            @"async s =>\s*\{\s*await vm\.SecCommand\.ExecuteAsync\(s\);\s*//[^\n]*\n\s*if \(vm\.Secili\?\.Id == s\.Veri\.Id\)\s*\n\s*await Kaydirici\.ScrollToAsync\(ozet, ScrollToPosition\.Start, true\);\s*\}",
+            @"async s =>\s*\{\s*await vm\.SecCommand\.ExecuteAsync\(s\);\s*(?://[^\n]*\n\s*)+if \(vm\.Secili\?\.Id == s\.Veri\.Id\)\s*\n\s*Gorunur\.Yap\(ozet, KaydirmaHesabi\.FormKaydirmasi\);\s*\}",
             kod);
     }
 
