@@ -43,38 +43,26 @@
                                     <BoxView Style="{StaticResource RowSeparator}" />
                                     <!-- Yalnız dağılım bekleyen tutar sıfırdan farklıyken; metin satır modelinde (Bicim.Tl). -->
                                     <Label Text="{Binding DagilimBekleyenMetni}" IsVisible="{Binding DagilimBekliyor}" TextColor="{StaticResource UyariMetin}" FontSize="12" Margin="18,5,18,0" />
-                                    <ctl:UyumluIzgara Padding="18,0" MinimumHeightRequest="54"
-                                          ColumnDefinitions="*,Auto" ColumnSpacing="12" DarSutunlar="*" RowSpacing="8"
-                                          SemanticProperties.Hint="Haftanın ayrıntısını açar">
-                                        <ctl:UyumluIzgara.GestureRecognizers>
-                                            <TapGestureRecognizer Tapped="HaftaTiklandi" />
-                                        </ctl:UyumluIzgara.GestureRecognizers>
-                                        <VerticalStackLayout ctl:UyumluIzgara.DarSatir="0" Spacing="2" VerticalOptions="Center">
-                                            <Label Style="{StaticResource LblRowPrimary}">
-                                                <Label.FormattedText>
-                                                    <FormattedString>
-                                                        <Span Text="{Binding Donem.Ay, Converter={StaticResource AyAdi}}" />
-                                                        <Span Text=" " />
-                                                        <Span Text="{Binding Donem.Yil}" />
-                                                    </FormattedString>
-                                                </Label.FormattedText>
-                                            </Label>
-                                            <Label Style="{StaticResource LblRowSecondary}" FontSize="12">
-                                                <Label.FormattedText>
-                                                    <FormattedString>
-                                                        <Span Text="{Binding Donem.Start, StringFormat='{0:dd MMM}'}" />
-                                                        <Span Text=" – " />
-                                                        <Span Text="{Binding Donem.End, StringFormat='{0:dd MMM}'}" />
-                                                    </FormattedString>
-                                                </Label.FormattedText>
-                                            </Label>
-                                        </VerticalStackLayout>
-                                        <Label Grid.Column="1" ctl:UyumluIzgara.DarSatir="1"
-                                               Text="{Binding KasaSonucu, Converter={StaticResource ParaBicim}}"
-                                               Style="{StaticResource LblMoney}"
-                                               TextColor="{Binding KasaSonucu, Converter={StaticResource ParaRenk}}"
-                                               VerticalOptions="Center" />
-                                    </ctl:UyumluIzgara>
+                                    <!-- Satır menü öğesi gibi şeffaf düğme yüzeyidir (YB-01; KartKutusu ile aynı desen): Tab ile odaklanır, Enter ve
+                                         Boşluk açar; ekran okuyucu adı dönemi ve sonucu söyler. Üstündeki içerik dokunmayı düğmeye bırakır. -->
+                                    <Grid>
+                                        <Button Style="{StaticResource SeffafDugme}"
+                                                Command="{Binding BindingContext.HaftaSecCommand, Source={x:Reference Sayfa}}"
+                                                CommandParameter="{Binding .}"
+                                                SemanticProperties.Description="{Binding ErisilebilirAd}"
+                                                SemanticProperties.Hint="Haftanın ayrıntısını açar" />
+                                        <ctl:UyumluIzgara Padding="18,0" MinimumHeightRequest="54" InputTransparent="True"
+                                              ColumnDefinitions="*,Auto" ColumnSpacing="12" DarSutunlar="*" RowSpacing="8">
+                                            <!-- Dönem tek satır: "3–9 Ağustos" (HF-02); yıl yalnız içinde bulunulan yıldan farklıysa yazılır. -->
+                                            <Label ctl:UyumluIzgara.DarSatir="0" Text="{Binding DonemMetni}"
+                                                   Style="{StaticResource LblRowPrimary}" VerticalOptions="Center" />
+                                            <Label Grid.Column="1" ctl:UyumluIzgara.DarSatir="1"
+                                                   Text="{Binding KasaSonucu, Converter={StaticResource ParaBicim}}"
+                                                   Style="{StaticResource LblMoney}"
+                                                   TextColor="{Binding KasaSonucu, Converter={StaticResource ParaRenk}}"
+                                                   VerticalOptions="Center" />
+                                        </ctl:UyumluIzgara>
+                                    </Grid>
                                 </VerticalStackLayout>
                             </DataTemplate>
                         </CollectionView.ItemTemplate>
