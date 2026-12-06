@@ -20,7 +20,7 @@ public partial class MauiKayitTutarliligiTests
     [InlineData("SidebarMuted", "Sidebar")]
     [InlineData("Sidebar", "SidebarAccent")]   // menü rozeti: koyu yazı, açık yeşil zemin
     [InlineData("Neg", "Card")]             // geçersiz tutarda yer tutucu (ParaGirisi) hata rengine döner
-    [InlineData("Neg", "NegSoft")]          // kart kutusu "Son ödeme geçti" etiketi
+    [InlineData("Card", "Neg")]             // kart kutusu "Son ödeme geçti" etiketi: dolu Neg zeminde beyaz yazı (Colors.White = Card = #FFFFFF)
     [InlineData("UyariMetin", "UyariZemin")] // kart kutusu "Geçiş farkını doğrulayın" etiketi
     [InlineData("Ink", "ChipBg")]           // kart kutusu "Eski takip" ve "Pasif" etiketleri
     public void Ikincil_yazi_renkleri_zemininde_en_az_4_5_kontrast_verir(string yazi, string zemin)

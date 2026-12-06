@@ -28,11 +28,11 @@ public class KartKutusuTests
         var satir = Satir(3, "Garanti Bonus", yeniTakip: false, ekstreler: [new KartEkstreDto(7, new(2026, 9, 10), new(2026, 9, 20), 12500, 0, 12500, null)]);
         var kutu = new KartKutusu { BindingContext = satir };
         var metinler = kutu.GetVisualTreeDescendants().OfType<Label>().Where(l => l.IsVisible).Select(l => l.Text).Order().ToList();
-        var beklenen = new[] { "Garanti Bonus", "Kart borcu", "12.500,00 ₺", "Limit 40.000,00 ₺", "Son ödeme 20.09.2026", "Son ödeme geçti", "Eski takip" };
+        var beklenen = new[] { "Garanti Bonus", "Kart borcu", "12.500,00\u00A0₺", "Limit 40.000,00\u00A0₺", "Son ödeme 20.09.2026", "Son ödeme geçti", "Eski takip" };
         Assert.Equal(beklenen.Order(), metinler);
         Assert.Same(satir, kutu.Satir);
         Assert.Equal(Renk("KartYesilZemin"), kutu.BackgroundColor);
-        Assert.All(kutu.GetVisualTreeDescendants().OfType<Label>().Where(l => l.Text is "Garanti Bonus" or "12.500,00 ₺"),
+        Assert.All(kutu.GetVisualTreeDescendants().OfType<Label>().Where(l => l.Text is "Garanti Bonus" or "12.500,00\u00A0₺"),
             l => Assert.Equal(Renk("KartYesilYazi"), l.TextColor));
         var dugme = kutu.GetVisualTreeDescendants().OfType<Button>().Single();
         Assert.Equal("Garanti Bonus kartı", SemanticProperties.GetDescription(dugme));
@@ -59,6 +59,21 @@ public class KartKutusuTests
         Assert.Equal(Microsoft.Maui.Layouts.FlexWrap.Wrap, kap.Wrap);
     }
 
+    /// <summary>KR-06: gecikme etiketi dolu kırmızı zeminde beyaz yazıdır (banka kırmızısı kutuda soluk kırmızı etiket seçilmezdi);
+    /// uyarı etiketi aynı kalır.</summary>
+    [Fact]
+    public void Tehlike_etiketi_dolu_neg_zeminde_beyaz_yazidir()
+    {
+        GorunumOrtami.Kur();
+        var kutu = new KartKutusu
+        {
+            BindingContext = Satir(3, "Garanti Bonus", ekstreler: [new KartEkstreDto(7, new(2026, 9, 10), new(2026, 9, 20), 12500, 0, 12500, null)]),
+        };
+        var cip = kutu.GetVisualTreeDescendants().OfType<Border>().Single(b => b.Content is Label { Text: "Son ödeme geçti" });
+        Assert.Equal(Renk("Neg"), cip.BackgroundColor);
+        Assert.Equal(Colors.White, Assert.IsType<Label>(cip.Content).TextColor);
+    }
+
     [Fact]
     public void Doluluk_cubugu_orani_gosterir_limit_sifirsa_gizlenir()
     {
@@ -77,7 +92,7 @@ public class KartKutusuTests
         GorunumOrtami.Kur();
         var kutu = new KartKutusu { BindingContext = Satir(3, "Garanti Bonus") };
         var dugme = kutu.GetVisualTreeDescendants().OfType<Button>().Single();
-        const string ozet = "Kart borcu 12.500,00 ₺, Limit 40.000,00 ₺";
+        const string ozet = "Kart borcu 12.500,00\u00A0₺, Limit 40.000,00\u00A0₺";
         Assert.Equal(1, kutu.StrokeThickness);
         Assert.Equal(ozet, SemanticProperties.GetHint(dugme));
         kutu.Secili = true;

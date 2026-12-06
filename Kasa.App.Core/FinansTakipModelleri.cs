@@ -129,8 +129,8 @@ public record KartTakipSatiri(KartTakipDto Veri, TimeProvider? Zaman = null)
 
     /// <summary>Kalan borcu olan, son ödemesi en yakın ekstre; yoksa null.</summary>
     public KartEkstreDto? IlkAcikEkstre => Veri.Ekstreler.Where(e => e.Kalan > 0).OrderBy(e => e.SonOdemeTarihi).FirstOrDefault();
-    public string BorcMetni => $"{Bicim.Tl(Veri.Borc)} ₺";
-    public string LimitMetni => $"Limit {Bicim.Tl(Veri.Limit)} ₺";
+    public string BorcMetni => Bicim.TlSimgeli(Veri.Borc);
+    public string LimitMetni => $"Limit {Bicim.TlSimgeli(Veri.Limit)}";
     /// <summary>İlk açık ekstrenin son ödemesi; açık ekstre yoksa null (kutuda yazılmaz).</summary>
     public string? SonOdemeMetni => IlkAcikEkstre is { } e ? $"Son ödeme {e.SonOdemeTarihi:dd.MM.yyyy}" : null;
     /// <summary>Limit doluluğu: borç ÷ limit, 0 ile 1 arasına sıkıştırılır; limit 0 (ya da eksi) ise null ve çubuk gösterilmez.</summary>
@@ -166,16 +166,26 @@ public record KartTakipSatiri(KartTakipDto Veri, TimeProvider? Zaman = null)
             .Where(p => !string.IsNullOrEmpty(p)));
 }
 
-/// <summary>Kart kutusu durum etiketinin türü: rengini belirler (Tehlike NegSoft/Neg, Uyari UyariZemin/UyariMetin, Notr ChipBg/Ink).</summary>
+/// <summary>Kart kutusu durum etiketinin türü: rengini belirler (Tehlike dolu Neg/beyaz, Uyari UyariZemin/UyariMetin, Notr ChipBg/Ink).</summary>
 public enum KartEtiketTuru { Tehlike, Uyari, Notr }
 
 public sealed record KartEtiketi(string Metin, KartEtiketTuru Tur);
-public record EkstreSatiri(KartEkstreDto Veri)
+/// <param name="Zaman">"Gecikti" kuralının saati (yerel gün); verilmezse sistem saati. Model kendi saatini verir.</param>
+public record EkstreSatiri(KartEkstreDto Veri, TimeProvider? Zaman = null)
 {
-    public string Baslik => $"Kesim {Veri.KesimTarihi:dd.MM.yyyy} · son ödeme {Veri.SonOdemeTarihi:dd.MM.yyyy}";
+    /// <summary>Kalan borcu olan ekstrenin son ödeme günü bugünden önce (KartTakipSatiri.SonOdemeGecti ile aynı kural).</summary>
+    public bool Gecikti => Veri.Kalan > 0 && Veri.SonOdemeTarihi < DateOnly.FromDateTime((Zaman ?? TimeProvider.System).GetLocalNow().DateTime);
+    public string Baslik => $"Kesim {Veri.KesimTarihi:dd.MM.yyyy} · son ödeme {Veri.SonOdemeTarihi:dd.MM.yyyy}" + (Gecikti ? " · Gecikti" : "");
     public string AsgariDurumu => Veri.AsgariOdeme is null ? "Asgari ödeme girilmedi." : Veri.AsgariKalan is null ? "Asgari ödeme durumu alınamadı." : Veri.AsgariKalan <= 0 ? "Kayıtlı ödemelere göre asgari tamamlandı." : $"Kayıtlı ödemelere göre asgariye kalan: {Bicim.Tl(Veri.AsgariKalan.Value)} ₺";
-    public string Ozet => $"Borç {Bicim.Tl(Veri.Borc)} ₺ · ödenen {Bicim.Tl(Veri.Odenen)} ₺ · kalan {Bicim.Tl(Veri.Kalan)} ₺ · asgari {(Veri.AsgariOdeme is { } a ? Bicim.Tl(a) + " ₺" : "girilmedi")}\n{AsgariDurumu}" + (Veri.Kalan > 0 && Veri.SonOdemeTarihi < DateOnly.FromDateTime(DateTime.Today) ? "\nSon ödeme tarihi geçti; kayıtlı kalan borç var." : "");
+    public string Ozet => $"Borç {Bicim.Tl(Veri.Borc)} ₺ · ödenen {Bicim.Tl(Veri.Odenen)} ₺ · kalan {Bicim.Tl(Veri.Kalan)} ₺ · asgari {(Veri.AsgariOdeme is { } a ? Bicim.Tl(a) + " ₺" : "girilmedi")}\n{AsgariDurumu}" + (Gecikti ? "\nSon ödeme tarihi geçti; kayıtlı kalan borç var." : "");
     public string Ad => $"{Veri.KesimTarihi:dd.MM.yyyy} · kalan {Bicim.Tl(Veri.Kalan)} ₺";
+}
+/// <summary>Ödeme formunun ekstre seçeneği: <paramref name="Ekstre"/> null ise "En eski açık ekstreler" (sunucu ödemeyi en eski açık
+/// ekstrelerden başlayarak dağıtır; ekstre kimliği gönderilmez).</summary>
+public sealed record OdemeEkstreSecenegi(EkstreSatiri? Ekstre)
+{
+    public const string EnEskiAdi = "En eski açık ekstreler (önerilen)";
+    public string Ad => Ekstre?.Ad ?? EnEskiAdi;
 }
 public record HarcamaSatiri(KartHarcamaDto Veri)
 {

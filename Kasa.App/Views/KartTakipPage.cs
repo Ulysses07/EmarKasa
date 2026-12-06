@@ -322,18 +322,25 @@ public sealed class KartTakipPage : TakipSayfasi<KartTakipViewModel>, IQueryAttr
         return Form("Kart ödemesi kaydet", hataKutusu,
             Alan("Tarih", Tarih(nameof(vm.OdemeTarihi)), h, nameof(vm.OdemeTarihi)),
             Alan("Tutar", Girdi(nameof(vm.OdemeTutari), true), h, nameof(vm.OdemeTutari)),
-            Alan("Ekstre", Secim(nameof(vm.Ekstreler), nameof(vm.OdemeEkstresi))),
-            Tikla("En eski açık ekstrelere dağıt", () =>
-            {
-                vm.OdemeEkstresi = null;
-                return Task.CompletedTask;
-            }),
+            KalanBorcSatiri(vm),
+            Alan("Ekstre", Secim(nameof(vm.OdemeEkstreSecenekleri), nameof(vm.OdemeSecimi))),
             Alan("Not", Girdi(nameof(vm.OdemeNotu)), h, nameof(vm.OdemeNotu)),
             Dugme("Ödemeyi kontrol et", nameof(vm.OdemeOnizleCommand)), onayBlogu,
             Benzerlik(nameof(vm.OdemeBenzerlik), nameof(vm.OdemeyiAyriKaydetCommand)));
     }
 
-    private static View Harcama(KartTakipViewModel vm) => Form("Bağımsız kart hareketi",
+    /// <summary>Tutar alanının altında "Kalan borç 700,00 ₺ · doldur": seçilen ekstrenin (ya da en eski açık ekstrelerin) kalan borcu;
+    /// "doldur" tutarı o borca eşitler (D8). Açık ekstre yokken satır görünmez.</summary>
+    private static View KalanBorcSatiri(KartTakipViewModel vm)
+    {
+        var doldur = new Button { Text = "doldur", HorizontalOptions = LayoutOptions.Start, Style = (Style)Application.Current!.Resources["BtnLink"] };
+        doldur.SetBinding(Button.CommandProperty, nameof(vm.OdemeKalaniDoldurCommand));
+        SemanticProperties.SetDescription(doldur, "Tutarı kalan borca doldur");
+        var satir = new HorizontalStackLayout { Spacing = 4, VerticalOptions = LayoutOptions.Center, Children = { BagliMetin(nameof(vm.OdemeKalanMetni)), Metin("·"), doldur } };
+        return Goster(satir, nameof(vm.OdemeKalanVar));
+    }
+
+    private static View Harcama(KartTakipViewModel vm) => Form("Harcama ekle",
         Metin(HarcamaNotu),
         Alan("Tarih", Tarih(nameof(vm.HarcamaTarihi))), Alan("Açıklama", Girdi(nameof(vm.HarcamaAciklama))),
         Alan("Tutar", Girdi(nameof(vm.HarcamaTutari), true)), Alan("Taksit sayısı", Girdi(nameof(vm.TaksitSayisi), sayi: true)),
@@ -344,10 +351,10 @@ public sealed class KartTakipPage : TakipSayfasi<KartTakipViewModel>, IQueryAttr
             Spacing = 10,
             Children = { Metin(HarcamaPayNotu), Paylar(vm.HarcamaPaylari, () => vm.PayEkle(vm.HarcamaPaylari)) }
         }, nameof(vm.HarcamaGirisi)),
-        Birincil(Dugme("Kart hareketini kaydet", nameof(vm.HarcamaKaydetCommand))),
+        Birincil(Dugme("Harcamayı kaydet", nameof(vm.HarcamaKaydetCommand))),
         Benzerlik(nameof(vm.HarcamaBenzerlik), nameof(vm.HarcamayiAyriKaydetCommand)));
 
-    private static View Masraf(KartTakipViewModel vm) => Form("Faiz / masrafı kalan borca dağıt",
+    private static View Masraf(KartTakipViewModel vm) => Form("Faiz ve masrafı kalan borca dağıt",
         Yardim(MasrafNotu),
         Alan("Kesilmiş açık ekstre", Secim(nameof(vm.MasrafEkstreleri), nameof(vm.MasrafEkstresi))),
         Alan("Tarih", Tarih(nameof(vm.MasrafTarihi))), Alan("Faiz ve masraf tutarı", Girdi(nameof(vm.MasrafTutari), true)),
@@ -392,14 +399,14 @@ public sealed class KartTakipPage : TakipSayfasi<KartTakipViewModel>, IQueryAttr
         {
             vm.EkstreSecCommand.Execute(s);
             return Task.CompletedTask;
-        }, "Tarih / asgari ödeme", _ => vm.EditorMu && vm.YeniTakip);
+        }, "Ekstreyi düzenle", _ => vm.EditorMu && vm.YeniTakip, olumsuz: s => s.Gecikti);
         // Eski borç devri iptal edilmez ("Eski borç devri" bölümünden düzeltilir); kilitli avans dağıtımı da ayrıca iptal edilmez.
         var harcamalar = Liste<HarcamaSatiri>(nameof(vm.Harcamalar), s => HarcamayiAcAsync(vm, s), "Hareketi iptal et",
             s => vm.EditorMu && vm.YeniTakip && !vm.DevirSatiri(s) && (!s.Veri.Iptal || s.Veri.EkstreKayitId is not null),
-            s => s.Veri.EkstreKayitId is not null ? "Kaynak PDF / iptal" : "Hareketi iptal et");
+            s => s.Veri.EkstreKayitId is not null ? "Kaynak PDF" : "Hareketi iptal et");
         var odemeler = Liste<KartOdemeSatiri>(nameof(vm.Odemeler), s => OdemeyiAcAsync(vm, s), "Ödemeyi iptal et",
             s => vm.EditorMu && vm.YeniTakip && !s.AvansDagitimi && (!s.Veri.Iptal || s.Veri.EkstreKayitId is not null),
-            s => s.Veri.EkstreKayitId is not null ? "Kaynak PDF / iptal" : "Ödemeyi iptal et");
+            s => s.Veri.EkstreKayitId is not null ? "Kaynak PDF" : "Ödemeyi iptal et");
         return new VerticalStackLayout
         {
             Spacing = 12,

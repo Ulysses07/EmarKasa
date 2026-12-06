@@ -43,8 +43,8 @@ public class KartTakipSatiriTests
     public void Borc_ve_limit_metni_tl_bicimindedir()
     {
         var satir = Satir(Kart(borc: 12500, limit: 40000));
-        Assert.Equal("12.500,00 ₺", satir.BorcMetni);
-        Assert.Equal("Limit 40.000,00 ₺", satir.LimitMetni);
+        Assert.Equal("12.500,00\u00A0₺", satir.BorcMetni);
+        Assert.Equal("Limit 40.000,00\u00A0₺", satir.LimitMetni);
     }
 
     [Fact]
@@ -121,9 +121,9 @@ public class KartTakipSatiriTests
     [Fact]
     public void Erisilebilir_ozet_kutudaki_bilgileri_sirayla_verir()
     {
-        Assert.Equal("Kart borcu 12.500,00 ₺, Limit 40.000,00 ₺", Satir(Kart(borc: 12500, limit: 40000)).ErisilebilirOzet);
+        Assert.Equal("Kart borcu 12.500,00\u00A0₺, Limit 40.000,00\u00A0₺", Satir(Kart(borc: 12500, limit: 40000)).ErisilebilirOzet);
         var satir = Satir(Kart(borc: 12500, limit: 40000, yeniTakip: false, ekstreler: [Ekstre(new(2026, 9, 20), 100)]));
-        Assert.Equal("Kart borcu 12.500,00 ₺, Limit 40.000,00 ₺, Son ödeme 20.09.2026, Son ödeme geçti, Eski takip", satir.ErisilebilirOzet);
-        Assert.Equal("Kart borcu 12.500,00 ₺, Limit 40.000,00 ₺, Pasif", Satir(Kart(borc: 12500, limit: 40000, aktif: false)).ErisilebilirOzet);
+        Assert.Equal("Kart borcu 12.500,00\u00A0₺, Limit 40.000,00\u00A0₺, Son ödeme 20.09.2026, Son ödeme geçti, Eski takip", satir.ErisilebilirOzet);
+        Assert.Equal("Kart borcu 12.500,00\u00A0₺, Limit 40.000,00\u00A0₺, Pasif", Satir(Kart(borc: 12500, limit: 40000, aktif: false)).ErisilebilirOzet);
     }
 }

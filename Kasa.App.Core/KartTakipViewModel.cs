@@ -57,6 +57,11 @@ public partial class KartTakipViewModel(IFinansTakipApi api, IKasaApi finans, Au
     [ObservableProperty] private DateTime _odemeTarihi = DateTime.Today;
     [ObservableProperty] private decimal _odemeTutari;
     [ObservableProperty] private EkstreSatiri? _odemeEkstresi;
+    private static readonly OdemeEkstreSecenegi EnEskiSecenek = new((EkstreSatiri?)null);
+    /// <summary>Ödeme formunun ekstre seçenekleri: ilki "En eski açık ekstreler (önerilen)" (varsayılan), ardından ekstreler.</summary>
+    public ObservableCollection<OdemeEkstreSecenegi> OdemeEkstreSecenekleri { get; } = new() { EnEskiSecenek };
+    /// <summary>Seçicinin seçili seçeneği; <see cref="OdemeEkstresi"/> ile eşgüdümlüdür (ilk seçenek = null).</summary>
+    [ObservableProperty] private OdemeEkstreSecenegi? _odemeSecimi = EnEskiSecenek;
     [ObservableProperty] private string _odemeNotu = "";
     [ObservableProperty] private string? _odemeOnizleme;
     /// <summary>Gösterilen ödeme önizlemesi güncel girdiye ait: "Onayla ve kaydet" yalnız bu doğruyken görünür ve çalışır.</summary>
@@ -269,6 +274,7 @@ public partial class KartTakipViewModel(IFinansTakipApi api, IKasaApi finans, Au
         HarcamaPaylari.Clear();
         GecisPaylari.Clear();
         Ekstreler.Clear();
+        OdemeSecenekleriniKur();
         MasrafEkstreleri.Clear();
         Harcamalar.Clear();
         IadeKaynaklari.Clear();
@@ -303,9 +309,15 @@ public partial class KartTakipViewModel(IFinansTakipApi api, IKasaApi finans, Au
         OncedenSayilan = 0;
         DevirTemizle();
     }
+    /// <summary>Ekstre listesi sırası (KR-03): kalan borcu olan açık ekstreler son ödeme tarihine göre artan (gecikmiş en üstte), kalansız
+    /// kapalı ekstreler altında en yeni kesim önce.</summary>
+    internal static IEnumerable<KartEkstreDto> EkstreSirasi(IEnumerable<KartEkstreDto> ekstreler)
+        => ekstreler.Where(e => e.Kalan > 0).OrderBy(e => e.SonOdemeTarihi).ThenBy(e => e.KesimTarihi)
+            .Concat(ekstreler.Where(e => e.Kalan <= 0).OrderByDescending(e => e.KesimTarihi));
     private void DetaylariYansit()
     {
-        TakipMetni.Doldur(Ekstreler, (Secili?.Ekstreler ?? Array.Empty<KartEkstreDto>()).OrderByDescending(e => e.KesimTarihi).Select(e => new EkstreSatiri(e)));
+        TakipMetni.Doldur(Ekstreler, EkstreSirasi(Secili?.Ekstreler ?? Array.Empty<KartEkstreDto>()).Select(e => new EkstreSatiri(e, _zaman)));
+        OdemeSecenekleriniKur();
         TakipMetni.Doldur(MasrafEkstreleri, Ekstreler.Where(e => e.Veri.Kalan > 0 && e.Veri.KesimTarihi <= DateOnly.FromDateTime(DateTime.Today)));
         TakipMetni.Doldur(Harcamalar, (Secili?.Harcamalar ?? Array.Empty<KartHarcamaDto>()).OrderByDescending(e => e.Tarih).Select(e => new HarcamaSatiri(e)));
         TakipMetni.Doldur(IadeKaynaklari, Harcamalar.Where(h => !h.Veri.Iptal && h.Veri.Tutar > 0));
@@ -399,7 +411,44 @@ public partial class KartTakipViewModel(IFinansTakipApi api, IKasaApi finans, Au
 
     partial void OnOdemeTutariChanged(decimal value) => OdemeOnizlemesiniKaldir();
     partial void OnOdemeTarihiChanged(DateTime value) => OdemeOnizlemesiniKaldir();
-    partial void OnOdemeEkstresiChanged(EkstreSatiri? value) => OdemeOnizlemesiniKaldir();
+    partial void OnOdemeEkstresiChanged(EkstreSatiri? value)
+    {
+        OdemeOnizlemesiniKaldir();
+        if (OdemeEkstreSecenekleri.FirstOrDefault(s => s.Ekstre == value) is { } secenek)
+            OdemeSecimi = secenek;
+        OdemeKalaniYansit();
+    }
+    partial void OnOdemeSecimiChanged(OdemeEkstreSecenegi? value)
+    {
+        if (value is not null)
+            OdemeEkstresi = value.Ekstre;
+    }
+
+    /// <summary>Seçimin kalan borcu: "En eski açık ekstreler" seçiliyken açık ekstrelerin kalanlarının toplamı, bir ekstre
+    /// seçiliyken onun kalanı. Ödeme formunda tutarın altında "Kalan borç X ₺ · doldur" olarak görünür.</summary>
+    public decimal OdemeKalanBorc => OdemeEkstresi is { } e ? Math.Max(0, e.Veri.Kalan) : Ekstreler.Where(x => x.Veri.Kalan > 0).Sum(x => x.Veri.Kalan);
+    public bool OdemeKalanVar => OdemeKalanBorc > 0;
+    public string OdemeKalanMetni => $"Kalan borç {Bicim.TlSimgeli(OdemeKalanBorc)}";
+    /// <summary>"doldur": tutar alanını seçimin kalan borcuna eşitler (önizleme eskir, yeniden kontrol gerekir).</summary>
+    [RelayCommand(CanExecute = nameof(OdemeKalanVar))]
+    private void OdemeKalaniDoldur() => OdemeTutari = OdemeKalanBorc;
+    private void OdemeKalaniYansit()
+    {
+        OnPropertyChanged(nameof(OdemeKalanBorc));
+        OnPropertyChanged(nameof(OdemeKalanVar));
+        OnPropertyChanged(nameof(OdemeKalanMetni));
+        OdemeKalaniDoldurCommand.NotifyCanExecuteChanged();
+    }
+    /// <summary>Ekstre listesi değişince seçenekler yeniden kurulur; seçili ekstre yeni listedeki karşılığına bağlanır (kimlikle),
+    /// listede yoksa "En eski açık ekstreler"e döner.</summary>
+    private void OdemeSecenekleriniKur()
+    {
+        TakipMetni.Doldur(OdemeEkstreSecenekleri, Ekstreler.Select(e => new OdemeEkstreSecenegi(e)).Prepend(EnEskiSecenek));
+        OdemeEkstresi = OdemeEkstresi is { } secili ? Ekstreler.FirstOrDefault(e => e.Veri.Id == secili.Veri.Id) : null;
+        OdemeSecimi = OdemeEkstreSecenekleri.FirstOrDefault(s => s.Ekstre == OdemeEkstresi) ?? EnEskiSecenek;
+        OnPropertyChanged(nameof(OdemeSecimi));   // seçenekler yenilenince seçici seçimini bırakır: bağı yeniden it
+        OdemeKalaniYansit();
+    }
     partial void OnOdemeNotuChanged(string value) => OdemeOnizlemesiniKaldir();
 
     /// <summary>Ödeme formunun ön doğrulaması: kontrol ve kayıt aynı kuralı uygular.</summary>

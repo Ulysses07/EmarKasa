@@ -315,9 +315,11 @@ internal static class TakipUi
     /// tasarım 2026-10-02 §2; İşlemler ve Alışlar'daki EsitIse deseni).</param>
     /// <param name="bosMetinGizleYolu">Verilirse bu yoldaki değer doğruyken boş liste metni gizlenir (Çekler: gösterilen sorgu
     /// yüklenmedi, liste "boş" değil bilinmiyor).</param>
+    /// <param name="olumsuz">Verilirse true dönen satırın başlığı (ve tutarı) palet <c>Neg</c> renginde yazılır (gecikmiş ekstre gibi
+    /// olumsuz durum); renk yalnız metindedir, ayrıca durum yazısı satırın kendi metninde bulunmalıdır.</param>
     public static View Liste<T>(string yol, Func<T, Task>? ac = null, string action = "Aç", Func<T, bool>? gorunur = null,
         Func<T, string>? actionText = null, bool bosMetin = true, Func<T, string>? aciklama = null, (object Kaynak, string Yol)? vurgu = null,
-        string? bosMetinGizleYolu = null)
+        string? bosMetinGizleYolu = null, Func<T, bool>? olumsuz = null)
     {
         var l = new VerticalStackLayout { Spacing = 0 };
         l.SetBinding(BindableLayout.ItemsSourceProperty, yol);
@@ -356,10 +358,18 @@ internal static class TakipUi
                 });
             var baslik = Bagli("Baslik");
             baslik.FontAttributes = FontAttributes.Bold;
+            if (olumsuz is not null)
+                baslik.BindingContextChanged += (_, _) => OlumsuzRenk(baslik, baslik.BindingContext is T t && olumsuz(t));
             var metin = new VerticalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center, Children = { baslik, BagliMetin("Ozet") } };
             satir.Add(metin);
             Controls.UyumluIzgara.SetDarSatir(metin, 0);
             var tutar = SatirTutari();
+            if (olumsuz is not null)
+                tutar.BindingContextChanged += (_, _) =>
+                {
+                    if (tutar.BindingContext is T t && olumsuz(t))
+                        OlumsuzRenk(tutar, true);
+                };
             satir.Add(tutar, 1);
             Controls.UyumluIzgara.SetDarSatir(tutar, 0);
             Controls.UyumluIzgara.SetDarSutun(tutar, 1);
@@ -374,6 +384,16 @@ internal static class TakipUi
             return new VerticalStackLayout { Spacing = 0, Children = { satir, new BoxView { Style = (Style)Application.Current!.Resources["TakipAyirici"] } } };
         }));
         return l;
+    }
+
+    /// <summary>Olumsuz satırın metni Neg renginde; değilse yerel renk kalkar (stilin rengi). Satır yeniden kullanılırken (sanallaştırma)
+    /// önceki satırın rengi kalmasın diye her bağlamda çağrılır.</summary>
+    private static void OlumsuzRenk(Label etiket, bool olumsuz)
+    {
+        if (olumsuz)
+            etiket.TextColor = (Color)Application.Current!.Resources["Neg"];
+        else
+            etiket.ClearValue(Label.TextColorProperty);
     }
 
     /// <summary>Liste satırının dar düzene geçtiği genişlik: telefonda kart içi yaklaşık 330 px, masaüstü penceresi bunun çok üstünde.</summary>

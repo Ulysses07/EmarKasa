@@ -159,12 +159,13 @@ public class KartKutusu : Border
         }
     }
 
-    /// <summary>Durum etiketi (StatusChip): tehlike NegSoft/Neg, uyarı UyariZemin/UyariMetin, nötr ChipBg/Ink (kontrast testli).</summary>
+    /// <summary>Durum etiketi (StatusChip): tehlike dolu Neg zemin ve beyaz (Colors.White) yazı (banka kırmızısı kutuda soluk kırmızı etiket
+    /// seçilmezdi, KR-06), uyarı UyariZemin/UyariMetin, nötr ChipBg/Ink (kontrast testli).</summary>
     private static Border Etiket(KartEtiketi etiket)
     {
         var (zemin, yazi) = etiket.Tur switch
         {
-            KartEtiketTuru.Tehlike => ((Color)Application.Current!.Resources["NegSoft"], (Color)Application.Current!.Resources["Neg"]),
+            KartEtiketTuru.Tehlike => ((Color)Application.Current!.Resources["Neg"], Colors.White),
             KartEtiketTuru.Uyari => ((Color)Application.Current!.Resources["UyariZemin"], (Color)Application.Current!.Resources["UyariMetin"]),
             _ => ((Color)Application.Current!.Resources["ChipBg"], (Color)Application.Current!.Resources["Ink"]),
         };

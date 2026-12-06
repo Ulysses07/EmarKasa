@@ -41,30 +41,44 @@ public sealed class KrediTakipPage : TakipSayfasi<KrediTakipViewModel>, IQueryAt
         base.OnDisappearing();
     }
 
-    /// <summary>Bekleyen kredi seçimi; yükleme ya da kaydırma hatası günlüğe yazılır, sayfa yine açılır (OnAppearing async void'dir,
+    /// <summary>Bekleyen kredi seçimi; yükleme hatası günlüğe yazılır, sayfa yine açılır (OnAppearing async void'dir,
     /// yakalanmayan istisna WinUI sürecini çökertir).</summary>
     private async Task SecimiUygulaAsync()
     {
         try
         {
             if (await _secim.UygulaAsync(Vm.YukleAsync, () => Vm.VeriHazir && Vm.Hata is null, Vm.IdIleSec))
-                await Kaydirici.ScrollToAsync(_ozet, ScrollToPosition.Start, true);
+                Gorunur.Yap(_ozet, KaydirmaHesabi.FormKaydirmasi);
         }
         catch (Exception ex) { Debug.WriteLine($"Kredi bildirimi seçimi başarısız: {ex}"); }
+    }
+
+    /// <summary>"İşlenen N taksit" satırı (KD-01): işlenmiş taksitleri katlar; tıklama ya da Enter listeyi açıp kapatır. İşlenen taksit
+    /// yoksa görünmez. Açık/kapalı durum metinde ("· göster" / "· gizle") ve ekran okuyucu adında yazılıdır.</summary>
+    private static View IslenenSatiri(KrediTakipViewModel vm)
+    {
+        var dugme = new Button { HorizontalOptions = LayoutOptions.Start, Style = (Style)Application.Current!.Resources["BtnLink"] };
+        dugme.SetBinding(Button.TextProperty, nameof(vm.IslenenDugmeMetni));
+        dugme.SetBinding(Button.CommandProperty, nameof(vm.IslenenleriGosterCommand));
+        dugme.SetBinding(SemanticProperties.DescriptionProperty, nameof(vm.IslenenDugmeMetni));
+        return Goster(dugme, nameof(vm.IslenenVar));
     }
 
     public KrediTakipPage(KrediTakipViewModel vm) : base(vm, "Krediler", vm.YukleAsync)
     {
         var ozet = Kart("Kredi ayrıntısı", BagliBuyuk(nameof(vm.KrediOzeti)));
         _ozet = ozet;
+        // Kart başlığı seçili kredinin adıdır (KD-02); kart yalnız kredi seçiliyken görünür.
+        ((Label)((VerticalStackLayout)ozet.Content!).Children[0]).SetBinding(Label.TextProperty, nameof(vm.KrediAyrintiBasligi));
         Govde.Add(Kart("Krediler",
             Liste<KrediTakipSatiri>(nameof(vm.Krediler), async s =>
             {
                 await vm.SecCommand.ExecuteAsync(s);
-                // "Forma dön" ile seçim değişmediyse kaydırma yapılmaz (görev 14-19 incelemesi).
+                // "Forma dön" ile seçim değişmediyse kaydırma yapılmaz (görev 14-19 incelemesi). Ayrıntı kartı kredi seçilince
+                // belirir: ortak GorunurYapici yerleşimi bekler, kart zaten görünüyorsa kaydırmaz (İZ-03).
                 if (vm.Secili?.Id == s.Veri.Id)
-                    await Kaydirici.ScrollToAsync(ozet, ScrollToPosition.Start, true);
-            }),
+                    Gorunur.Yap(ozet, KaydirmaHesabi.FormKaydirmasi);
+            }, "Ayrıntı"),
             Editor(Dugme("Kredi ekle", nameof(vm.YeniCommand)))));
         // Ayrıntı kartı yalnız kredi seçiliyken görünür (form kapalıyken boş "yeni kredi" kartı kalmaz).
         Govde.Add(Goster(ozet, nameof(vm.KrediSecili)));
@@ -97,7 +111,9 @@ public sealed class KrediTakipPage : TakipSayfasi<KrediTakipViewModel>, IQueryAt
             Birincil(Dugme("Yeni takibi aç", nameof(vm.GecisiOnaylaCommand)))),
             nameof(vm.EskiTakip)));
         Govde.Add(Goster(Kart("Taksit planı", Yardim("Kalan planlı ödeme kalan anapara değildir: bankadan anapara ve faiz ayrımı girilmediği için anapara tahmin edilmez."),
-            Liste<TaksitSatiri>(nameof(vm.Taksitler), s => { vm.TaksitSecCommand.Execute(s); return Task.CompletedTask; }, "Düzenle", _ => vm.EditorMu && vm.YeniTakip)),
+            IslenenSatiri(vm),
+            Liste<TaksitSatiri>(nameof(vm.GorunenTaksitler), s => { vm.TaksitSecCommand.Execute(s); return Task.CompletedTask; }, "Düzenle", _ => vm.EditorMu && vm.YeniTakip,
+                vurgu: (vm, nameof(vm.SiradakiTaksitId)))),
             nameof(vm.KrediSecili)));
         var tarihTutar = new VerticalStackLayout
         {
