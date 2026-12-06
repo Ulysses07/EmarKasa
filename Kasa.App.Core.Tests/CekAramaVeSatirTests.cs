@@ -87,3 +87,44 @@ public class CekAramaVeSatirTests
         Assert.Equal("Çek Ziraat · 12345 · portföyde · Teminat", yalnizIsaret.Ozet);
     }
 }
+
+/// <summary>Yavaş arama isteği sürerken kutu boşaltılırsa eski sonuç boş kutunun altında kalmaz.</summary>
+public class CekAramaYarisiTests
+{
+    private sealed class YavasApi : ICekApi
+    {
+        private readonly CekTakipViewModelTests.Sahte _temel = new() { Liste = [CekTakipViewModelTests.Cek(1), CekTakipViewModelTests.Cek(2)] };
+        public TaskCompletionSource<IReadOnlyList<CekDto>>? AbcKapisi;
+        public Task<IReadOnlyList<CekDto>> CeklerAsync(string? yon = null, string? durum = null, string? ara = null, DateOnly? vadeBas = null, DateOnly? vadeSon = null)
+            => ara == "abc" && AbcKapisi is { } k ? k.Task : _temel.CeklerAsync(yon, durum, ara, vadeBas, vadeSon);
+        public Task<CekDto> CekAsync(int id) => _temel.CekAsync(id);
+        public Task<CekOzetDto> CekOzetAsync() => _temel.CekOzetAsync();
+        public Task<CekDto> CekKaydetAsync(int? id, CekYaz g) => _temel.CekKaydetAsync(id, g);
+        public Task<CekTopluSonuc> CekTopluEkleAsync(CekTopluYaz g) => _temel.CekTopluEkleAsync(g);
+        public Task CekSilAsync(int id, CekSilYaz g) => _temel.CekSilAsync(id, g);
+        public Task<CekDto> CekHareketEkleAsync(int id, CekHareketYaz g) => _temel.CekHareketEkleAsync(id, g);
+        public Task<CekDto> CekHareketGeriAlAsync(int id, CekSilYaz g) => _temel.CekHareketGeriAlAsync(id, g);
+    }
+
+    [Fact]
+    public async Task Istek_surerken_kutu_bosaltilirsa_eski_sonuc_gosterilmez()
+    {
+        var saat = new ElleSaat(new DateTimeOffset(2026, 9, 25, 9, 0, 0, TimeSpan.Zero));
+        var api = new YavasApi();
+        var vm = new CekTakipViewModel(api, new SahteApi(), new AuthViewModel(new SahteApi()) { AktifRol = Rol.Editor }, saat);
+        await vm.SecYonCommand.ExecuteAsync(vm.YonCipleri.Single(c => c.Kod == CekYonleri.Alinan));
+        Assert.Equal(2, vm.Cekler.Count);
+
+        api.AbcKapisi = new();
+        vm.Ara = "abc";
+        saat.Ilerlet(TimeSpan.FromMilliseconds(350));     // arama başladı, tamamlanmadı
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        vm.Ara = "";
+        saat.Ilerlet(TimeSpan.FromMilliseconds(350));     // boş kutu için yeni yükleme gerekir
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        api.AbcKapisi.SetResult([CekTakipViewModelTests.Cek(1)]);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, vm.Cekler.Count);
+    }
+}
