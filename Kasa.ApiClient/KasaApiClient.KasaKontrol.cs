@@ -10,6 +10,7 @@ public sealed partial class KasaApiClient : IKasaKontrolApi, IAylikGiderApi
     public Task<KasaKontrolOnizlemeDto> KasaKontrolOnizleAsync(KasaKontrolOnizle girdi) => GonderJsonAsync<KasaKontrolOnizlemeDto>(HttpMethod.Post, "api/kasa-kontrol/onizleme", girdi);
     public Task<KasaKontrolDto> KasaKontrolKaydetAsync(KasaKontrolYaz girdi) => GonderJsonAsync<KasaKontrolDto>(HttpMethod.Post, "api/kasa-kontrol", girdi);
     public Task<KasaKontrolDto> KasaKontrolAciklaAsync(int id, KasaKontrolAciklamaYaz girdi) => GonderJsonAsync<KasaKontrolDto>(HttpMethod.Put, $"api/kasa-kontrol/{id}/aciklama", girdi);
+    public Task KasaKontrolSilAsync(int id, KasaKontrolSilYaz girdi) => GonderJsonAsync(HttpMethod.Delete, $"api/kasa-kontrol/{id}", girdi);
     public Task<KasaKontrolSonrasiDto> KasaKontrolSonrasiAsync(int id) => GetAsync<KasaKontrolSonrasiDto>($"api/kasa-kontrol/{id}/sonrasi");
     public Task<KasaHareketleriDto> KasaHareketleriAsync(DateOnly? baslangic = null, DateOnly? bitis = null, int? kanalId = null) => GetAsync<KasaHareketleriDto>(KasaHareketleriYolu(baslangic, bitis, kanalId));
 

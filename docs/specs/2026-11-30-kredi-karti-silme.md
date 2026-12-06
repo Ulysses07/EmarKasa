@@ -19,10 +19,8 @@ Silmeyi engelleyenler (409; ilk bulunan ileti döner):
      silinemez. Kartı yeni kullanıma kapatın."
    - takip başlangıcından önceki eski kart gideri (eski kuralla kasaya düşmüş; geçişli kartta İşlemler'den silinemez): "Bu kartın takip
      başlangıcından önceki eski giderleri var; geçmiş kasa etkisi korunduğundan kart silinemez. Kartı yeni kullanıma kapatın."
-   - PDF İçe Aktarma geçmişi: karta yüklenmiş ekstre belgesi ya da karta, harcamalarına, taksitlerine veya ödemelerine bağlı ekstre satırı
-     (iptal edilmiş satır da belgede bağıyla kalır; belge silme yolu yoktur): "Bu karta PDF İçe Aktarma'dan ekstre belgesi ya da satırı
-     bağlı; ekstre geçmişi korunduğundan kart silinemez. Yanlış satırları PDF İçe Aktarma bölümünden iptal edip kartı yeni kullanıma
-     kapatın."
+   - PDF İçe Aktarma geçmişi artık engel değildir; belge ve satırları kartla birlikte silinir, etkin satır önce PDF İçe Aktarma'dan
+     iptal edilir: bkz. `docs/specs/2026-12-05-kart-silme-geri-alma.md` §1.
 2. Önce kaldırılması gereken etkin kayıtlar, tek iletide ve yapılacak sırayla ("Kart silinemez; önce …; … ."):
    - iptal edilmemiş ödeme: "{n} ödemeyi Ödemeler sekmesinden gerekçeyle iptal edin" (kilitli avans dağıtımı ayrıca sayılmaz; avansı
      yatıran ödemeyle birlikte iptal olur),
@@ -58,6 +56,7 @@ devam eder.
 
 Kartlar'da seçili takipteki kartın "Kartı düzenle" formunda, "Kullanım durumu" bölümünde "Durumu değiştir"in yanında tehlikeli
 (kırmızı yazılı) "Kartı sil". Tek pencere hem uyarır hem gerekçe ister: "{kart adı}: kart, açılış borcu, ekstreleri ve iptal edilmiş
-hareketleri silinecek. Bu işlem geri alınamaz. Silme nedenini yazın." ("Sil" / "Vazgeç"). Kart pencere açılmadan yakalanır; pencere
+hareketleri silinecek. PDF İçe Aktarma'daki ekstreleri ve satırları da silinecek. Bu işlem geri alınamaz. Silme nedenini yazın."
+("Sil" / "Vazgeç"). Kart pencere açılmadan yakalanır; pencere
 açıkken seçim değişirse silinmez. Sunucunun engel iletisi formun hata satırında görünür. Silinince kart listeden kalkar, seçim ve form
 temizlenir, ileti "Kart silindi." olur.

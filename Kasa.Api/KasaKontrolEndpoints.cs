@@ -16,10 +16,15 @@ public static class KasaKontrolEndpoints
     /// <summary>Kasa hareket dökümünün en uzun aralığı (gün, iki uç dahil).</summary>
     public const int DokumEnFazlaGun = 366;
     public const string NotZorunluIletisi = "Fark varsa açıklama girin.";
+    /// <summary>Silinmiş kontrolün eski oluşturma ve açıklama istekleri tekrar gelince ilk yanıt yeniden üretilemez; 409 döner.</summary>
+    internal const string SilinmisIletisi = "Bu kasa kontrolü silinmiş.";
+    private const string SilmeTuru = "KasaKontrolSil";
 
     /// <summary>"Kontrolden beri değişenler"e girmeyen denetim olayları: kasayı değiştirmeyen oturum/güvenlik olayları, kasa
     /// kontrolünün kendisi ve açıklaması, kanal alt sınırı ve alıcı hesabı.</summary>
     private static readonly string[] SonrasiDisi = [GuvenlikOlaylari.Varlik, "KasaKontrol", "KasaEsik", "Alici"];
+    /// <summary>"Kontrolden beri değişenler"deki mali isteklerden dışlanan türler: kasa kontrolünün kendi istekleri (silme dahil).</summary>
+    private static readonly string[] SonrasiDisiIstekler = ["KasaKontrol", "KasaKontrolAciklama", "KasaKontrolSil", "AliciSil"];
 
     public static WebApplication MapKasaKontrolEndpoints(this WebApplication app)
     {
@@ -72,7 +77,7 @@ public static class KasaKontrolEndpoints
             if (Validate(dto.GercekBakiye, dto.Not) is { } error)
                 return error;
             var digest = FinansHesaplari.Ozet(dto with { IstekId = Guid.Empty });
-            if (FinansHesaplari.Tekrar(db, dto.IstekId, "KasaKontrol", digest, id => Results.Ok(ToDto(db.KasaKontrolleri.Single(x => x.Id == id)))) is { } replay)
+            if (FinansHesaplari.Tekrar(db, dto.IstekId, "KasaKontrol", digest, id => db.KasaKontrolleri.SingleOrDefault(x => x.Id == id) is { } kayit ? Results.Ok(ToDto(kayit)) : AlisEndpoints.Conflict(SilinmisIletisi)) is { } replay)
                 return replay;
             var takip = new TakipHesapBaglami(db);
             var preview = Preview(hesap.Panel(takip), takip.Bugun, dto.GercekBakiye);
@@ -111,7 +116,7 @@ public static class KasaKontrolEndpoints
                 return error;
             var aciklama = dto.Aciklama.Trim();
             var digest = FinansHesaplari.Ozet(new { id, dto.Surum, aciklama });
-            if (FinansHesaplari.Tekrar(db, dto.IstekId, "KasaKontrolAciklama", digest, sonuc => Results.Ok(ToDto(db.KasaKontrolleri.AsNoTracking().Single(x => x.Id == sonuc)))) is { } replay)
+            if (FinansHesaplari.Tekrar(db, dto.IstekId, "KasaKontrolAciklama", digest, sonuc => db.KasaKontrolleri.AsNoTracking().SingleOrDefault(x => x.Id == sonuc) is { } kayit ? Results.Ok(ToDto(kayit)) : AlisEndpoints.Conflict(SilinmisIletisi)) is { } replay)
                 return replay;
             var row = db.KasaKontrolleri.SingleOrDefault(x => x.Id == id);
             if (row is null)
@@ -125,6 +130,31 @@ public static class KasaKontrolEndpoints
             FinansHesaplari.IstekKaydet(db, dto.IstekId, "KasaKontrolAciklama", digest, row.Id);
             db.SaveChanges();
             return Results.Ok(ToDto(row));
+        })).RequireAuthorization("Editor");
+        // Silme (docs/specs/2026-12-05-kart-silme-geri-alma.md bölüm 2): kontrol saklanmış bir sayım anlık görüntüsüdür, hiçbir rakam ondan
+        // türemez; yanlış girilen kontrol gerekçeyle silinir. Kayıt ay kilidi kapsamında değildir: kapalı ayda da silinir.
+        app.MapDelete("/api/kasa-kontrol/{id:int}", (int id, [Microsoft.AspNetCore.Mvc.FromBody] KasaKontrolSilYaz dto, KasaDbContext db) => AlisEndpoints.Mutate(db, () =>
+        {
+            var gerekce = dto.Aciklama?.Trim();
+            if (string.IsNullOrEmpty(gerekce))
+                return Results.BadRequest(new { hata = "Silme nedenini yazın." });
+            if (gerekce.Length > 2000)
+                return Results.BadRequest(new { hata = "Silme nedeni en fazla 2000 karakter olabilir." });
+            if (GirdiDogrulama.GecersizKarakterIletisi(gerekce) is { } gecersiz)
+                return Results.BadRequest(new { hata = $"Silme nedeni: {gecersiz}" });
+            using var denetim = db.Denetle(gerekce, dto.IstekId);
+            var ozet = FinansHesaplari.Ozet(new { id, dto.Surum, aciklama = gerekce });
+            if (FinansHesaplari.Tekrar(db, dto.IstekId, SilmeTuru, ozet, _ => Results.NoContent()) is { } tekrar)
+                return tekrar;
+            var row = db.KasaKontrolleri.SingleOrDefault(x => x.Id == id);
+            if (row is null)
+                return Results.NotFound(new { hata = "Kasa kontrolü bulunamadı." });
+            if (dto.Surum != row.Surum)
+                return AlisEndpoints.Conflict("Kontrol kaydı değişmiş. Yenileyin.");
+            db.KasaKontrolleri.Remove(row);
+            FinansHesaplari.IstekKaydet(db, dto.IstekId, SilmeTuru, ozet, id);
+            db.SaveChanges();
+            return Results.NoContent();
         })).RequireAuthorization("Editor");
         // "Bu kontrolden beri değişenler" (gap-denetim-izi-gozlemlenebilirlik-3): filigrandan sonraki denetim olayları ve mali istekler,
         // kontrol gününden bugüne kasaya işleyen hareketler (kendiliğinden işleyenler işaretli) ve kontrolden sonra girilip geçmişe
@@ -142,7 +172,7 @@ public static class KasaKontrolEndpoints
             olaylar = row.SonDenetimOlayId is { } sonOlay ? olaylar.Where(o => o.Id > sonOlay) : olaylar.Where(o => o.ZamanUtc > kaydedildi);
             var degisiklikler = olaylar.OrderBy(o => o.Id).Take(SonrasiSiniri + 1).ToList();
             var istekler = row.SonFinansIstekId is { } sonIstek
-                ? db.FinansIstekler.AsNoTracking().Where(f => f.Id > sonIstek && f.Tur != "KasaKontrol" && f.Tur != "KasaKontrolAciklama")
+                ? db.FinansIstekler.AsNoTracking().Where(f => f.Id > sonIstek && !SonrasiDisiIstekler.Contains(f.Tur))
                     .OrderBy(f => f.Id).Take(SonrasiSiniri + 1).ToList()
                 : [];
             var hareketler = dokum.Hareketler.Where(h => h.EtkiTarihi > gun || row.SonIslemId is { } sonIslem && KasaDokumu.IslemId(h) > sonIslem)

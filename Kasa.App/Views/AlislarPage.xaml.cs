@@ -113,6 +113,21 @@ public partial class AlislarPage : ContentPage, Controls.IYenilenebilir, IQueryA
         }
         finally { dugme.IsEnabled = true; }
     }
+    /// <summary>Alıcı hesabı silinir: tek pencere hem uyarır hem gerekçe ister. Hesap satırdan, pencere açılmadan yakalanır; boş
+    /// gerekçe modele gider ve "Silme nedenini yazın." gösterilir.</summary>
+    private async void AliciSilTiklandi(object? sender, EventArgs e)
+    {
+        if (sender is not Button { CommandParameter: AliciDto alici } dugme || _vm.Mesgul)
+            return;
+        dugme.IsEnabled = false;
+        try
+        {
+            await _vm.GerekceyleAsync(() => DisplayPromptAsync("Alıcı hesabını sil",
+                $"{alici.Ad} ({alici.Kullanici}): alıcı hesabı silinecek; açık oturumu kapanır. Bu işlem geri alınamaz. Silme nedenini yazın.",
+                "Sil", "Vazgeç", placeholder: "Gerekçe", maxLength: 2000), (gerekce, oturum) => _vm.AliciSilAsync(alici, gerekce, oturum), bosGerekceGecerli: true);
+        }
+        finally { dugme.IsEnabled = true; }
+    }
     private async void KartAcTiklandi(object? sender, EventArgs e)
     {
         if (_vm.EditorMu && sender is Button { CommandParameter: AlisOdemeSatiri { Veri.KrediKartiId: { } id } })

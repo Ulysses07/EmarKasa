@@ -3,6 +3,9 @@ namespace Kasa.ApiClient;
 public record AlisKanalDto(int Id, string Ad, bool Aktif);
 public record AliciDto(int Id, string Kullanici, string Ad, bool Aktif);
 public record AliciYaz(string Kullanici, string Ad, string? Sifre, bool Aktif = true);
+/// <summary>Alıcı hesabı silme: <paramref name="Kullanici"/> ve <paramref name="Aktif"/> ekranda görülen hesap durumudur,
+/// <paramref name="Aciklama"/> zorunlu gerekçe.</summary>
+public record AliciSilYaz(Guid IstekId, string Kullanici, bool Aktif, string Aciklama);
 public record AlisDagilimYaz(int KanalId, decimal Tutar);
 public record AlisKalemYaz(string Aciklama, decimal Tutar, IReadOnlyList<AlisDagilimYaz> Dagilimlar, decimal? Miktar = null, decimal? BirimFiyat = null);
 /// <param name="IstekId">Yalnız oluşturmada tekrar anahtarı: aynı kimlik ve gövde ilk taslağı döndürür. Düzenlemede gönderilmez.</param>

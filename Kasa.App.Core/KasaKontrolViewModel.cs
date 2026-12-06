@@ -13,6 +13,7 @@ public partial class KasaKontrolViewModel(IKasaKontrolApi api, AuthViewModel aut
     public const string EsikAltindaKanalYok = "Alt limitin altında kanal yok.";
     private readonly TekrarAnahtari _anahtar = new();
     private readonly TekrarAnahtari _aciklamaAnahtari = new();
+    private readonly TekrarAnahtari _silAnahtari = new();
     private KasaKontrolOnizle? _girdi;
     private KasaKontrolOnizlemeDto? _onizleme;
     public ObservableCollection<KasaKontrolSatiri> Gecmis { get; } = new();
@@ -220,6 +221,29 @@ public partial class KasaKontrolViewModel(IKasaKontrolApi api, AuthViewModel aut
         Mesaj = "Fark açıklaması kaydedildi. Kayıtlı bakiyeler ve fark değişmedi.";
     });
 
+    /// <summary>Seçili kasa kontrolünü gerekçeyle siler (docs/specs/2026-12-05-kart-silme-geri-alma.md bölüm 2): karşılaştırma kaydı
+    /// kalkar, kasa ve kanal bakiyeleri değişmez. <paramref name="satir"/> pencere açılmadan yakalanır; pencere açıkken seçim değiştiyse
+    /// silinmez. Sunucu reddederse (ör. sürüm 409) kontrol kalır; yeniden deneme aynı istek kimliğini kullanır.</summary>
+    public Task SilAsync(KasaKontrolSatiri satir, string gerekce, int onayOturumu) => YurutAsync(async n =>
+    {
+        if (!EditorMu || !Gecerli(onayOturumu))
+            return;
+        if (Secili?.Veri.Id != satir.Veri.Id)
+        { Hata = "Seçili kontrol değişti. Silmek istediğiniz kontrolü yeniden seçip tekrar deneyin."; return; }
+        if (string.IsNullOrWhiteSpace(gerekce))
+        { Hata = "Silme nedenini yazın."; return; }
+        var g = new KasaKontrolSilYaz(Guid.Empty, satir.Veri.Surum, gerekce.Trim());
+        g = g with { IstekId = _silAnahtari.Al(new { satir.Veri.Id, g }) };
+        await api.KasaKontrolSilAsync(satir.Veri.Id, g);
+        if (!Gecerli(n))
+            return;
+        _silAnahtari.Temizle();
+        if (Gecmis.FirstOrDefault(x => x.Veri.Id == satir.Veri.Id) is { } silinen)
+            Gecmis.Remove(silinen);
+        SeciliyiBirak();
+        Mesaj = "Kasa kontrolü silindi. Kasa ve kanal bakiyeleri değişmedi.";
+    });
+
     /// <summary>Kasa hareket dökümü (en çok 366 gün, bitiş en geç bugün; sunucu sınırlar).</summary>
     [RelayCommand]
     private Task DokumGetirAsync() => YurutAsync(async n =>
@@ -245,6 +269,7 @@ public partial class KasaKontrolViewModel(IKasaKontrolApi api, AuthViewModel aut
         FormuTemizle();
         FormAcik = false;
         _anahtar.Temizle();
+        _silAnahtari.Temizle();
         SeciliyiBirak();
         DokumOzeti = null;
         DokumSatirlari.Clear();

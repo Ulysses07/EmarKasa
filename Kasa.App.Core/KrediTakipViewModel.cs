@@ -37,7 +37,7 @@ public partial class KrediTakipViewModel(IFinansTakipApi api, IKasaApi finans, A
             YeniForm();
     }
 
-    private readonly TekrarAnahtari _kayit = new(), _taksit = new(), _kapat = new(), _durum = new(), _gecis = new(), _sil = new();
+    private readonly TekrarAnahtari _kayit = new(), _taksit = new(), _kapat = new(), _durum = new(), _gecis = new(), _sil = new(), _kapamaGeriAl = new();
     private readonly OnizlemeOnay<KrediGecisYaz, TakipGecisDto> _gecisOnizlemesi = new();
     public ObservableCollection<KrediTakipSatiri> Krediler { get; } = new();
     public ObservableCollection<TaksitSatiri> Taksitler { get; } = new();
@@ -67,9 +67,13 @@ public partial class KrediTakipViewModel(IFinansTakipApi api, IKasaApi finans, A
     public bool YeniKredi => Secili is null && YeniFormAcik;
     [ObservableProperty][NotifyPropertyChangedFor(nameof(YeniKredi))] private bool _yeniFormAcik;
     /// <summary>Erken kapama formu yalnız "Erken kapama" ile açılır.</summary>
-    [ObservableProperty][NotifyPropertyChangedFor(nameof(KapamaGorunur), nameof(KapamaAcilabilir))] private bool _kapamaAcik;
+    [ObservableProperty][NotifyPropertyChangedFor(nameof(KapamaGorunur), nameof(KapamaAcilabilir), nameof(KapamaDugmeleriGorunur), nameof(KapamaGeriAlinabilir))] private bool _kapamaAcik;
     public bool KapamaGorunur => YeniTakip && KapamaAcik;
     public bool KapamaAcilabilir => YeniTakip && !KapamaAcik;
+    /// <summary>Etkin (iptal edilmemiş) bir "Erken kapama: " taksidi varsa kapama geri alınabilir (docs/specs/2026-12-05-kart-silme-geri-alma.md §4).</summary>
+    public bool KapamaGeriAlinabilir => !KapamaAcik && Secili is { YeniTakip: true } k
+        && k.Taksitler.Any(t => t.Durum != TaksitDurumlari.Iptal && t.Not?.StartsWith(KrediNotlari.ErkenKapama, StringComparison.Ordinal) == true);
+    public bool KapamaDugmeleriGorunur => KapamaAcilabilir || KapamaGeriAlinabilir;
     public bool KrediSecili => Secili is not null;
     public bool YeniTakip => Secili?.YeniTakip == true;
     public bool EskiTakip => Secili is { YeniTakip: false };
@@ -79,7 +83,8 @@ public partial class KrediTakipViewModel(IFinansTakipApi api, IKasaApi finans, A
     partial void OnSeciliChanged(KrediTakipDto? value)
     {
         KapamaAcik = false;
-        foreach (var p in new[] { nameof(YeniKredi), nameof(KrediSecili), nameof(YeniTakip), nameof(EskiTakip), nameof(KrediOzeti), nameof(KapamaGorunur), nameof(KapamaAcilabilir) })
+        foreach (var p in new[] { nameof(YeniKredi), nameof(KrediSecili), nameof(YeniTakip), nameof(EskiTakip), nameof(KrediOzeti), nameof(KapamaGorunur), nameof(KapamaAcilabilir),
+            nameof(KapamaGeriAlinabilir), nameof(KapamaDugmeleriGorunur) })
             OnPropertyChanged(p);
     }
     /// <summary>Yeni kredi formunun "Vazgeç"i: form temizlenip kapanır (gizli formda kaydedilmemiş değişiklik kalmaz).</summary>
@@ -280,6 +285,39 @@ public partial class KrediTakipViewModel(IFinansTakipApi api, IKasaApi finans, A
         if (Uygula(await api.TakipKrediKapatAsync(kredi.Id, g), n))
         { _kapat.Temizle(); KapatmaOnay = false; KapamaAcik = false; Mesaj = "Erken kapama kaydedildi; ileri taksitler geçmişiyle korundu."; }
     });
+    /// <summary>Geri alma penceresinin tek pencerelik uyarısı; <paramref name="sayi"/> sunucu önizlemesinden gelir.</summary>
+    public static string KapamaGeriAlmaUyarisi(string krediAdi, int sayi)
+        => sayi == 0
+            ? $"{krediAdi}: Kapama taksiti silinir; geri gelecek iptal edilmiş taksit yok. Geri alma nedenini yazın."
+            : $"{krediAdi}: Kapama taksiti silinir ve iptal edilen {sayi} taksit geri gelir. Tarihi geçmiş olanlar kendi günlerinde kasaya işlenir. Geri alma nedenini yazın.";
+    /// <summary>Pencere açılmadan önce sunucudan kaç taksidin geri geleceğini sorar; sunucu reddederse (kapama yok) hata yazılır ve
+    /// null döner. Sonuç, kredi hâlâ seçiliyse geçerlidir.</summary>
+    public async Task<KrediKapamaGeriAlDto?> KapamaGeriAlmaOnizleAsync(KrediTakipDto kredi)
+    {
+        KrediKapamaGeriAlDto? sonuc = null;
+        await YurutAsync(async n =>
+        {
+            var o = await api.TakipKrediKapamaGeriAlOnizleAsync(kredi.Id);
+            if (Gecerli(n) && Secili?.Id == kredi.Id)
+                sonuc = o;
+        });
+        return sonuc;
+    }
+    /// <summary>Erken kapamayı geri alır: kapama taksiti silinir, iptal edilen taksitler plana döner. <paramref name="kredi"/> pencere
+    /// açılmadan yakalanır; pencere açıkken seçim değiştiyse işlem yapılmaz. Yeniden deneme aynı istek kimliğini kullanır.</summary>
+    public Task KapamaGeriAlAsync(KrediTakipDto kredi, string gerekce, int onayOturumu) => YurutAsync(async n =>
+    {
+        if (!EditorMu || !Gecerli(onayOturumu))
+            return;
+        if (Secili?.Id != kredi.Id)
+        { Hata = "Seçili kredi değişti. Geri almak istediğiniz krediyi yeniden seçip tekrar deneyin."; return; }
+        if (string.IsNullOrWhiteSpace(gerekce))
+        { Hata = "Geri alma nedenini yazın."; return; }
+        var g = new KrediKapamaGeriAlYaz(Guid.Empty, kredi.Surum, gerekce.Trim());
+        g = g with { IstekId = _kapamaGeriAl.Al(new { kredi.Id, g }) };
+        if (Uygula(await api.TakipKrediKapamaGeriAlAsync(kredi.Id, g), n))
+        { _kapamaGeriAl.Temizle(); Mesaj = "Erken kapama geri alındı; iptal edilen taksitler plana döndü."; }
+    });
     public Task DurumDegistirAsync() => YurutAsync(async n =>
     {
         if (!EditorMu || Secili is null || !GerekceVar())
@@ -346,7 +384,7 @@ public partial class KrediTakipViewModel(IFinansTakipApi api, IKasaApi finans, A
         YeniForm();
         Gerekce = GecisAciklama = TaksitNotu = "";
         KapatmaTutari = TaksitTutari = 0;
-        foreach (var key in new[] { _kayit, _taksit, _kapat, _durum, _gecis })
+        foreach (var key in new[] { _kayit, _taksit, _kapat, _durum, _gecis, _sil, _kapamaGeriAl })
             key.Temizle();
     }
 }

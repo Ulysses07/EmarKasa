@@ -605,5 +605,16 @@ public class AlislarViewModelTests
         public Task<IReadOnlyList<AliciDto>> AlicilarAsync() { HesapOkuma++; return Task.FromResult(AliciListe); }
         public Task<AliciDto> AliciOlusturAsync(AliciYaz g) { SonAlici = g; return Task.FromResult(new AliciDto(4, g.Kullanici, g.Ad, g.Aktif)); }
         public Task<AliciDto> AliciGuncelleAsync(int id, AliciYaz g) { SonAlici = g; return Task.FromResult(new AliciDto(id, g.Kullanici, g.Ad, g.Aktif)); }
+        /// <summary>Alıcı silme istekleri (sırayla) ve ayarlanırsa isteğin bitirileceği hata (ör. 409). Başarıda hesap listeden çıkar.</summary>
+        public List<(int Id, AliciSilYaz Govde)> AliciSilmeleri = new();
+        public Exception? AliciSilmeHatasi = null;
+        public Task AliciSilAsync(int id, AliciSilYaz g)
+        {
+            AliciSilmeleri.Add((id, g));
+            if (AliciSilmeHatasi is { } hata)
+                return Task.FromException(hata);
+            AliciListe = AliciListe.Where(a => a.Id != id).ToList();
+            return Task.CompletedTask;
+        }
     }
 }

@@ -24,4 +24,6 @@ public interface IAlisApi
     Task<IReadOnlyList<AliciDto>> AlicilarAsync();
     Task<AliciDto> AliciOlusturAsync(AliciYaz g);
     Task<AliciDto> AliciGuncelleAsync(int id, AliciYaz g);
+    /// <summary>Alıcı hesabını siler (yanıt 204). Alışı olan ya da ekrandan sonra değişmiş hesap 409 alır; açık oturumu sonraki istekte kapanır.</summary>
+    Task AliciSilAsync(int id, AliciSilYaz g);
 }

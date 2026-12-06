@@ -8,6 +8,20 @@ namespace Kasa.Sozlesme.Tests;
 public class AlisSozlesmeTests : SozlesmeTemeli
 {
     [Fact]
+    [SozlesmeKapsami(nameof(IAlisApi.AliciOlusturAsync), nameof(IAlisApi.AliciSilAsync), nameof(IAlisApi.AlicilarAsync))]
+    public async Task Alici_silme_istemci_turlerine_birebir_uyar()
+    {
+        var editor = await Editor();
+        var hesap = await editor.Alis.AliciOlusturAsync(new AliciYaz("silinecek-alici", "Silinecek Alıcı", "alici-sifre-1"));
+        Assert.Equal(hesap.Id, Assert.Single(await editor.Alis.AlicilarAsync()).Id);
+        await editor.Alis.AliciSilAsync(hesap.Id, new AliciSilYaz(Guid.NewGuid(), hesap.Kullanici, hesap.Aktif, "Yanlış hesap"));
+        Assert.Equal(HttpStatusCode.NoContent, editor.SonYanit.Durum);
+        Assert.Empty(await editor.Alis.AlicilarAsync());
+        var red = await Assert.ThrowsAsync<KasaApiException>(() => editor.Alis.AliciSilAsync(hesap.Id, new AliciSilYaz(Guid.NewGuid(), hesap.Kullanici, hesap.Aktif, "Yanlış hesap")));
+        Assert.Equal(HttpStatusCode.NotFound, red.DurumKodu);
+    }
+
+    [Fact]
     [SozlesmeKapsami(nameof(IAlisApi.AliciOlusturAsync), nameof(IAlisApi.AliciGuncelleAsync), nameof(IAlisApi.AlicilarAsync), nameof(IAlisApi.AlisKanallariAsync),
         nameof(IAlisApi.AlisOlusturAsync), nameof(IAlisApi.AlisGuncelleAsync), nameof(IAlisApi.AlisGonderAsync), nameof(IAlisApi.AlislarAsync),
         nameof(IAlisApi.AlisIadeAsync), nameof(IAlisApi.AlisOnaylaAsync), nameof(IAlisApi.AlisOdemeKaydetAsync), nameof(IAlisApi.AlisSilAsync),

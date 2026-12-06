@@ -264,8 +264,9 @@ public sealed class KartTakipPage : TakipSayfasi<KartTakipViewModel>, IQueryAttr
             try
             {
                 await vm.GerekceyleAsync(() => DisplayPromptAsync("Kartı sil",
-                    $"{kart.Ad}: kart, açılış borcu, ekstreleri ve iptal edilmiş hareketleri silinecek. Bu işlem geri alınamaz. Silme nedenini yazın.",
-                    "Sil", "Vazgeç", maxLength: 1000), (gerekce, oturum) => vm.SilAsync(kart, gerekce, oturum));
+                    $"{kart.Ad}: kart, açılış borcu, ekstreleri ve iptal edilmiş hareketleri silinecek. " +
+                    "PDF İçe Aktarma'daki ekstreleri ve satırları da silinecek. Bu işlem geri alınamaz. Silme nedenini yazın.",
+                    "Sil", "Vazgeç", maxLength: 2000), (gerekce, oturum) => vm.SilAsync(kart, gerekce, oturum));
             }
             finally { sil.IsEnabled = true; }
         };

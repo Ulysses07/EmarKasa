@@ -28,6 +28,8 @@ public record KasaKontrolDto(int Id, DateTimeOffset Kaydedildi, decimal SistemBa
     DateTimeOffset? FarkAciklamaZamani = null, decimal? GuncelSistemBakiye = null, decimal? GuncelFark = null, bool SonradanDegisti = false);
 /// <summary>Farkın sonradan açıklanması: tutarlar değişmez; <paramref name="Surum"/> listedeki sürüm (uyuşmazsa 409).</summary>
 public record KasaKontrolAciklamaYaz(Guid IstekId, int Surum, string Aciklama);
+/// <summary>Kasa kontrolü silme (DELETE gövdesi): <paramref name="Surum"/> listedeki sürüm (uyuşmazsa 409), <paramref name="Aciklama"/> silme gerekçesi.</summary>
+public record KasaKontrolSilYaz(Guid IstekId, int Surum, string Aciklama);
 /// <summary>Kontrolden sonra kaydedilen mali istek (istek türü ve sonucunun kimliği).</summary>
 public record KasaKontrolIstekDto(Guid IstekId, string Tur, int SonucId);
 /// <summary>

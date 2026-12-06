@@ -108,7 +108,7 @@ public class AylikGiderVeKontrolSozlesmeTests : SozlesmeTemeli
     [Fact]
     [SozlesmeKapsami(nameof(IKasaKontrolApi.KasaKontrolOnizleAsync), nameof(IKasaKontrolApi.KasaKontrolKaydetAsync), nameof(IKasaKontrolApi.KasaKontrolAciklaAsync),
         nameof(IKasaKontrolApi.KasaKontrolleriAsync), nameof(IKasaKontrolApi.KasaKontrolSonrasiAsync), nameof(IKasaKontrolApi.KasaHareketleriAsync),
-        nameof(IKasaApi.IslemOlusturAsync))]
+        nameof(IKasaKontrolApi.KasaKontrolSilAsync), nameof(IKasaApi.IslemOlusturAsync))]
     public async Task Kasa_kontrolu_filigrani_aciklamasi_sonrasi_ve_hareket_dokumu_istemci_turlerine_birebir_uyar()
     {
         var o = await Editor();
@@ -142,5 +142,9 @@ public class AylikGiderVeKontrolSozlesmeTests : SozlesmeTemeli
         Assert.Equal((1000m, 935m, Bugun), (dokum.AcilisBakiyesi, dokum.KapanisBakiyesi, dokum.Bitis));
         var mezat = await o.Kontrol.KasaHareketleriAsync(Baslangic, Bugun, 1);
         Assert.Equal(("MEZAT", -40m), (mezat.Kanal, mezat.Hareketler.Sum(h => h.KanalEtkisi)));
+
+        // Silme: gerekçeyle kalkar, liste o kimliği içermez.
+        await o.Kontrol.KasaKontrolSilAsync(kontrol.Id, new KasaKontrolSilYaz(Yeni(), kontrol.Surum, "Yanlış sayım"));
+        Assert.DoesNotContain(await o.Kontrol.KasaKontrolleriAsync(), k => k.Id == kontrol.Id);
     }
 }

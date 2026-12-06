@@ -196,4 +196,28 @@ public class KrediSilmeTests
         Assert.Equal(HttpStatusCode.Forbidden, (await Sil(izleyici, kredi.Id, new KrediSilYaz(Guid.NewGuid(), kredi.Surum, "Deneme"))).Durum);
         Assert.Single((await c.GetFromJsonAsync<List<KrediTakipDto>>(Yol, TestContext.Current.CancellationToken))!);
     }
+
+    [Fact]
+    public async Task Silinmis_kredinin_eski_istegi_tekrar_gelince_409_alir()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var acilis = new KrediTakipYaz(Guid.NewGuid(), "Yanlış kredi", 10_000m, Today.AddMonths(-2), Today.AddMonths(-1), 6, 1_800m, [1, 2]);
+        var kredi = await Post<KrediTakipDto>(c, Yol, acilis);
+        var arsiv = new TakipDurumYaz(Guid.NewGuid(), kredi.Surum, false, "Arşivlendi");
+        kredi = await Post<KrediTakipDto>(c, $"{Yol}/{kredi.Id}/durum", arsiv);
+        var (durum, govde) = await Sil(c, kredi.Id, new KrediSilYaz(Guid.NewGuid(), kredi.Surum, "Yanlış girildi"));
+        Assert.True(durum == HttpStatusCode.NoContent, $"{durum}: {govde}");
+
+        using var acilisTekrari = await c.PostAsJsonAsync(Yol, acilis, ct);
+        var acilisGovdesi = await acilisTekrari.Content.ReadAsStringAsync(ct);
+        Assert.True(acilisTekrari.StatusCode == HttpStatusCode.Conflict, $"{acilisTekrari.StatusCode}: {acilisGovdesi}");
+        Assert.Equal("Bu kayıt silinmiş.", Hata(acilisGovdesi));
+
+        using var arsivTekrari = await c.PostAsJsonAsync($"{Yol}/{kredi.Id}/durum", arsiv, ct);
+        var arsivGovdesi = await arsivTekrari.Content.ReadAsStringAsync(ct);
+        Assert.True(arsivTekrari.StatusCode == HttpStatusCode.Conflict, $"{arsivTekrari.StatusCode}: {arsivGovdesi}");
+        Assert.Equal("Bu kayıt silinmiş.", Hata(arsivGovdesi));
+    }
 }

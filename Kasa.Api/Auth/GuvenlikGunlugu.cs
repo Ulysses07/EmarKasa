@@ -46,6 +46,8 @@ public sealed class GuvenlikGunlugu
     public const string AliciOlusturuldu = "AliciOlusturuldu";
     /// <summary>Ayrıntı: oncekiKullanici, oncekiAktif, aktif, sifreDegisti.</summary>
     public const string AliciGuncellendi = "AliciGuncellendi";
+    /// <summary>Ayrıntı: aktif (silinmeden önceki durum).</summary>
+    public const string AliciSilindi = "AliciSilindi";
     public const string PushAboneligiKaldirildi = "PushAboneligiKaldirildi";
     /// <summary>Ayrıntı: onceki, yeni (kilitli son tarih, ISO; açıkta boş), aciklama (ilk 200 karakter).</summary>
     public const string AyKilidiKapatildi = "AyKilidiKapatildi";

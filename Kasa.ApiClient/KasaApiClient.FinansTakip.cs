@@ -21,6 +21,8 @@ public sealed partial class KasaApiClient : IFinansTakipApi
     public Task<KrediTakipDto> TakipKrediDurumAsync(int id, TakipDurumYaz g) => GonderJsonAsync<KrediTakipDto>(HttpMethod.Post, $"api/takip/krediler/{id}/durum", g);
     public Task<KrediTakipDto> TakipTaksitKaydetAsync(int id, int taksitId, KrediTaksitYaz g) => GonderJsonAsync<KrediTakipDto>(HttpMethod.Put, $"api/takip/krediler/{id}/taksitler/{taksitId}", g);
     public Task<KrediTakipDto> TakipKrediKapatAsync(int id, KrediKapatYaz g) => GonderJsonAsync<KrediTakipDto>(HttpMethod.Post, $"api/takip/krediler/{id}/erken-kapat", g);
+    public Task<KrediKapamaGeriAlDto> TakipKrediKapamaGeriAlOnizleAsync(int id) => GetAsync<KrediKapamaGeriAlDto>($"api/takip/krediler/{id}/erken-kapama-geri-al");
+    public Task<KrediTakipDto> TakipKrediKapamaGeriAlAsync(int id, KrediKapamaGeriAlYaz g) => GonderJsonAsync<KrediTakipDto>(HttpMethod.Post, $"api/takip/krediler/{id}/erken-kapama-geri-al", g);
     public Task TakipKrediSilAsync(int id, KrediSilYaz g) => GonderJsonAsync(HttpMethod.Delete, $"api/takip/krediler/{id}", g);
     public Task<TakipGecisDto> TakipKrediGecisOnizlemeAsync(int id, KrediGecisYaz g) => GonderJsonAsync<TakipGecisDto>(HttpMethod.Post, $"api/takip/krediler/{id}/gecis-onizleme", g);
     public Task<KrediTakipDto> TakipKrediGecisAsync(int id, KrediGecisYaz g) => GonderJsonAsync<KrediTakipDto>(HttpMethod.Post, $"api/takip/krediler/{id}/gecis", g);

@@ -134,6 +134,48 @@ public class GuvenlikGunluguTutarlilikTests
         finally { Temizle(yol); }
     }
 
+    [Fact]
+    public async Task Alici_silme_gunluge_AliciSilindi_yazar_yazilamazsa_hesap_silinmez()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var yol = GeciciGunluk();
+        try
+        {
+            using var temel = new KasaWebFactory();
+            using var host = Ac(temel, yol);
+            using var editor = await Editor(host);
+            var birinci = await AliciAc(editor, "alici1");
+            var ikinci = await AliciAc(editor, "alici2");
+
+            using var silinen = await AliciSil(editor, birinci);
+            Assert.Equal(HttpStatusCode.NoContent, silinen.StatusCode);
+            var olaylar = host.Services.GetRequiredService<GuvenlikGunlugu>().Oku()!.Olaylar;
+            Assert.Contains(olaylar, o => o.Tur == "AliciSilindi" && o.HedefId == birinci.Id && o.Kullanici == "alici1" && o.Mantiksal("aktif") == true);
+
+            var gunluk = YazmayiBoz(yol);
+            try
+            {
+                using var reddedilen = await AliciSil(editor, ikinci);
+                Assert.Equal(HttpStatusCode.InternalServerError, reddedilen.StatusCode);
+                using var scope = host.Services.CreateScope();
+                Assert.True(scope.ServiceProvider.GetRequiredService<KasaDbContext>().Alicilar.AsNoTracking().Any(a => a.Id == ikinci.Id));
+            }
+            finally { Onar(yol, gunluk); }
+        }
+        finally { Temizle(yol); }
+    }
+
+    private static async Task<AliciDto> AliciAc(HttpClient editor, string kullanici)
+    {
+        using var yanit = await editor.PostAsJsonAsync("/api/alicilar", new AliciYaz(kullanici, "Alıcı " + kullanici, "alici-sifresi-123"), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Created, yanit.StatusCode);
+        return (await yanit.Content.ReadFromJsonAsync<AliciDto>(TestContext.Current.CancellationToken))!;
+    }
+
+    private static Task<HttpResponseMessage> AliciSil(HttpClient editor, AliciDto hesap) =>
+        editor.SendAsync(new HttpRequestMessage(HttpMethod.Delete, $"/api/alicilar/{hesap.Id}")
+        { Content = JsonContent.Create(new AliciSilYaz(Guid.NewGuid(), hesap.Kullanici, hesap.Aktif, "Yanlış hesap")) }, TestContext.Current.CancellationToken);
+
     private static string? DurumSifirlamaIzi(WebApplicationFactory<Program> host)
     {
         using var scope = host.Services.CreateScope();

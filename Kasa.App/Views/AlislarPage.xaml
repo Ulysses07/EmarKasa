@@ -420,7 +420,7 @@
                                 </ctl:UyumluSatir>
                                 <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Alicilar}">
                                     <BindableLayout.ItemTemplate><DataTemplate x:DataType="api:AliciDto">
-                                        <ctl:UyumluIzgara ColumnDefinitions="*,Auto" ColumnSpacing="10" Padding="0,7" RowSpacing="8">
+                                        <ctl:UyumluIzgara ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Padding="0,7" RowSpacing="8">
                                             <VerticalStackLayout Spacing="3">
                                                 <Label Text="{Binding Ad}" FontAttributes="Bold" />
                                                 <Label Text="{Binding Kullanici}" Style="{StaticResource LblPageSub}" />
@@ -429,6 +429,9 @@
                                             <Button Grid.Column="1" Text="Düzenle" Style="{StaticResource BtnSecondary}"
                                                     Command="{Binding BindingContext.AliciDuzenleCommand, Source={x:Reference Sayfa}}"
                                                     CommandParameter="{Binding .}" />
+                                            <Button Grid.Column="2" Text="Sil" Clicked="AliciSilTiklandi"
+                                                    CommandParameter="{Binding .}"
+                                                    Style="{StaticResource BtnDanger}" />
                                         </ctl:UyumluIzgara>
                                     </DataTemplate></BindableLayout.ItemTemplate>
                                 </VerticalStackLayout>

@@ -5,6 +5,9 @@ namespace Kasa.Api;
 public record AlisKanalDto(int Id, string Ad, bool Aktif);
 public record AliciDto(int Id, string Kullanici, string Ad, bool Aktif);
 public record AliciYaz(string Kullanici, string Ad, string? Sifre, bool Aktif = true);
+/// <summary>Alıcı hesabı silme: alıcı kaydında sürüm alanı yoktur; <paramref name="Kullanici"/> ve <paramref name="Aktif"/> istemcinin
+/// gördüğü hesap durumudur (sonradan değiştiyse 409), <paramref name="Aciklama"/> zorunlu gerekçedir.</summary>
+public record AliciSilYaz(Guid IstekId, string Kullanici, bool Aktif, string Aciklama);
 public record AlisDagilimYaz(int KanalId, decimal Tutar);
 public record AlisKalemYaz(string Aciklama, decimal Tutar, IReadOnlyList<AlisDagilimYaz> Dagilimlar, decimal? Miktar = null, decimal? BirimFiyat = null);
 /// <param name="IstekId">Yalnız oluşturmada (POST) tekrar anahtarı: aynı kimlik ve aynı içerik ilk alışı döndürür. Eski istemci

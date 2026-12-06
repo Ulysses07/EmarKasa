@@ -144,4 +144,24 @@ public class KasaKontrolGorunumTests
         Assert.Contains(Metinler(sayfa), m => m?.EndsWith("· 0 hareket", StringComparison.Ordinal) == true);
         Assert.DoesNotContain("Gösterilecek kayıt yok.", Metinler(sayfa));
     }
+
+    [Fact]
+    public async Task Degisenler_kartinda_editore_kirmizi_Kontrolu_sil_gorunur()
+    {
+        var (sayfa, vm, _) = await Kur();
+        Assert.DoesNotContain("Kontrolü sil", Dugmeler(sayfa));
+
+        ((IButtonController)sayfa.GetVisualTreeDescendants().OfType<Button>().Single(b => b.Text == "Değişenleri göster")).SendClicked();
+        await Bekle(() => vm.Secili is not null);
+
+        var sil = sayfa.GetVisualTreeDescendants().OfType<Button>().Single(b => b.Text == "Kontrolü sil");
+        Assert.True(DugmeVeRenkKurallariTests.Gorunur(sil));
+        Assert.Same((Style)Application.Current!.Resources["BtnDanger"], sil.Style);
+
+        var kod = GorunumOrtami.Oku("Views/KasaKontrolPage.cs");
+        Assert.True(kod.IndexOf("vm.Secili is not { } satir", StringComparison.Ordinal) is var yakala && yakala >= 0
+            && yakala < kod.IndexOf("DisplayPromptAsync(", StringComparison.Ordinal));
+        Assert.Contains("Bu işlem geri alınamaz. Silme nedenini yazın.", kod);
+        Assert.Contains("vm.SilAsync(satir, gerekce, oturum)", kod);
+    }
 }

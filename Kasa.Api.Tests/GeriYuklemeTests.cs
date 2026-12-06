@@ -223,6 +223,14 @@ public class GeriYuklemeTests
     private static async Task<int> AliciAc(HttpClient editor, string kullanici) =>
         (await AlisIsAkisiTests.Read<AliciDto>(await editor.PostAsJsonAsync("/api/alicilar", new AliciYaz(kullanici, kullanici, AliciSifresi)))).Id;
 
+    private static async Task AliciSil(HttpClient editor, int id, string kullanici, bool aktif)
+    {
+        using var istek = new HttpRequestMessage(HttpMethod.Delete, $"/api/alicilar/{id}")
+        { Content = JsonContent.Create(new AliciSilYaz(Guid.NewGuid(), kullanici, aktif, "Yanlış hesap")) };
+        using var yanit = await editor.SendAsync(istek, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NoContent, yanit.StatusCode);
+    }
+
     /// <summary>Raporlara giren veri: takip başlangıcı Haziran, iki gelir ve iki gider.</summary>
     private static async Task RaporVerisi(HttpClient c)
     {
@@ -832,6 +840,132 @@ public class GeriYuklemeTests
                 Assert.Equal(HttpStatusCode.OK, yeniSifreyleAc.StatusCode);
                 Assert.Equal(HttpStatusCode.Unauthorized, await GirisDurumu(fB, "alici1", AliciSifresi));
                 Assert.Equal(HttpStatusCode.OK, await GirisDurumu(fB, "alici1", "geri-yukleme-yeni-sifresi"));
+            }
+            finally { fB.Dispose(); }
+        }
+        finally { Temizle([canli, geri], dizin); }
+    }
+
+    [Fact]
+    public async Task Yedekten_sonra_silinen_alici_geri_yuklemede_pasif_ve_sifresi_kilitli_kalir()
+    {
+        var dizin = GeciciYol("");
+        var canli = GeciciYol(".db");
+        var geri = GeciciYol(".db");
+        var saat = new SabitSaat(KasaWebFactory.VarsayilanBugun);
+        try
+        {
+            string zip;
+            int aliciId;
+            var fA = new Fabrika(canli, dizin, saat, gunluk: true);
+            try
+            {
+                using var editor = Oturumlu(fA, (await GirisYap(fA, "editor", "kasa123")).Jwt);
+                aliciId = await AliciAc(editor, "alici1");
+                saat.Ilerlet(TimeSpan.FromMinutes(1));
+                zip = await YedekAl(fA);
+                saat.Ilerlet(TimeSpan.FromMinutes(1));
+                await AliciSil(editor, aliciId, "alici1", aktif: true);
+            }
+            finally { fA.Dispose(); }
+
+            KasaDbCikar(zip, geri);
+            var fB = new Fabrika(geri, dizin, saat, gunluk: true);
+            try
+            {
+                using (var scope = fB.Services.CreateScope())
+                {
+                    var db = scope.ServiceProvider.GetRequiredService<KasaDbContext>();
+                    var alici = db.Alicilar.AsNoTracking().Single();
+                    Assert.False(alici.Aktif);
+                    Assert.Equal(GeriYuklemeIsleyici.AliciSifreKilidi, alici.SifreHash);
+                    var rapor = GeriYuklemeIsleyici.RaporuOku(db.SistemDurumu.AsNoTracking().Single().GeriYuklemeRaporu)!;
+                    Assert.Contains(rapor, m => m.Contains("'alici1' alıcı hesabı yedekten sonra silinmişti", StringComparison.Ordinal));
+                }
+                Assert.Equal(HttpStatusCode.Unauthorized, await GirisDurumu(fB, "alici1", AliciSifresi));
+                var olay = GeriYuklemeOlayi(fB);
+                Assert.Contains(olay.GetProperty("pasifAlicilar").EnumerateArray(), e => e.GetInt32() == aliciId);
+            }
+            finally { fB.Dispose(); }
+        }
+        finally { Temizle([canli, geri], dizin); }
+    }
+
+    [Fact]
+    public async Task Yedekten_sonra_adi_degistirilip_silinen_alici_de_kilitlenir()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var dizin = GeciciYol("");
+        var canli = GeciciYol(".db");
+        var geri = GeciciYol(".db");
+        var saat = new SabitSaat(KasaWebFactory.VarsayilanBugun);
+        try
+        {
+            string zip;
+            var fA = new Fabrika(canli, dizin, saat, gunluk: true);
+            try
+            {
+                using var editor = Oturumlu(fA, (await GirisYap(fA, "editor", "kasa123")).Jwt);
+                var aliciId = await AliciAc(editor, "alici1");
+                saat.Ilerlet(TimeSpan.FromMinutes(1));
+                zip = await YedekAl(fA);
+                saat.Ilerlet(TimeSpan.FromMinutes(1));
+                (await editor.PutAsJsonAsync($"/api/alicilar/{aliciId}",
+                    new AliciYaz("alici1b", "alici1b", null, Aktif: true), cancellationToken: ct)).EnsureSuccessStatusCode();
+                await AliciSil(editor, aliciId, "alici1b", aktif: true);
+            }
+            finally { fA.Dispose(); }
+
+            KasaDbCikar(zip, geri);
+            var fB = new Fabrika(geri, dizin, saat, gunluk: true);
+            try
+            {
+                using var scope = fB.Services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<KasaDbContext>();
+                var alici = db.Alicilar.AsNoTracking().Single();
+                Assert.Equal("alici1", alici.Kullanici);
+                Assert.False(alici.Aktif);
+                Assert.Equal(GeriYuklemeIsleyici.AliciSifreKilidi, alici.SifreHash);
+                var rapor = GeriYuklemeIsleyici.RaporuOku(db.SistemDurumu.AsNoTracking().Single().GeriYuklemeRaporu)!;
+                Assert.Single(rapor, m => m.Contains("'alici1' alıcı hesabı yedekten sonra silinmişti", StringComparison.Ordinal));
+                Assert.DoesNotContain(rapor, m => m.Contains("kullanıcı adı değiştirilmişti", StringComparison.Ordinal));
+            }
+            finally { fB.Dispose(); }
+        }
+        finally { Temizle([canli, geri], dizin); }
+    }
+
+    [Fact]
+    public async Task Yedekten_sonra_acilip_silinen_alici_kayboldu_diye_raporlanmaz()
+    {
+        var dizin = GeciciYol("");
+        var canli = GeciciYol(".db");
+        var geri = GeciciYol(".db");
+        var saat = new SabitSaat(KasaWebFactory.VarsayilanBugun);
+        try
+        {
+            string zip;
+            var fA = new Fabrika(canli, dizin, saat, gunluk: true);
+            try
+            {
+                using var editor = Oturumlu(fA, (await GirisYap(fA, "editor", "kasa123")).Jwt);
+                await AliciAc(editor, "alici1");
+                saat.Ilerlet(TimeSpan.FromMinutes(1));
+                zip = await YedekAl(fA);
+                saat.Ilerlet(TimeSpan.FromMinutes(1));
+                var sonra = await AliciAc(editor, "alici2");
+                await AliciSil(editor, sonra, "alici2", aktif: true);
+            }
+            finally { fA.Dispose(); }
+
+            KasaDbCikar(zip, geri);
+            var fB = new Fabrika(geri, dizin, saat, gunluk: true);
+            try
+            {
+                using var scope = fB.Services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<KasaDbContext>();
+                var rapor = GeriYuklemeIsleyici.RaporuOku(db.SistemDurumu.AsNoTracking().Single().GeriYuklemeRaporu) ?? [];
+                Assert.DoesNotContain(rapor, m => m.Contains("'alici2' alıcı hesabı yedekten sonra açılmıştı", StringComparison.Ordinal));
             }
             finally { fB.Dispose(); }
         }

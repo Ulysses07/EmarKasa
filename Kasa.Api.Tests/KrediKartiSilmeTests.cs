@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Kasa.Api.Data;
 using Kasa.Api.Servisler;
+using Kasa.Api.YapayZeka;
 using Kasa.Core;
 using Kasa.Core.Kodlar;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,8 +15,11 @@ namespace Kasa.Api.Tests;
 /// <summary>
 /// Kredi kartı silme (docs/specs/2026-11-30-kredi-karti-silme.md): yanlış girilen takipteki kart gerekçeyle silinir; kart, takip
 /// kaydı, açılış borcu, ekstreler ve iptal edilmiş hareketler (taksit, iade hesabı, avans dağıtımı dahil) kalkar, denetim kaydında
-/// iz kalır, karta ait bildirimler iptal olur. Etkin kayıt (ödeme, kart hareketi, kartla gider, kartla alış ödemesi) varsa 409 ve
-/// önce ne yapılacağını söyleyen ileti; eski sürüm ve ekstre aktarım geçmişi (kullanıcının kaldıramadığı bağlar) silmeyi engeller.
+/// iz kalır, karta ait bildirimler iptal olur. Etkin kayıt (ödeme, PDF İçe Aktarma satırı, kart hareketi, kartla gider, kartla alış
+/// ödemesi) varsa 409 ve önce ne yapılacağını söyleyen ileti; eski sürüm kayıtları (kullanıcının kaldıramadığı bağlar) silmeyi engeller.
+/// PDF ekstre geçmişi (docs/specs/2026-12-05-kart-silme-geri-alma.md bölüm 1) engel değildir: kartın kendi ekstre belgeleri satırları,
+/// yok sayılanları ve yapay zekâ önerileriyle silinir, yapay zekâ çağrısı harcama kaydı olarak kalır; başka belgedeki iptal edilmiş
+/// satırın karta bağı boşalır, yalnız eşleşmeyle bağlı satıra dokunulmaz. Kapalı aya düşen PDF satırı silmeyi o ayın adıyla engeller.
 /// Kilitli aya düşen kart silinemez; sürüm ve istek kimliği korunur; izleyici silemez.
 /// Bugün 25 Eylül 2026, takip başlangıcı 1 Haziran 2026, açılış kasası 1.000.
 /// </summary>
@@ -71,6 +75,44 @@ public class KrediKartiSilmeTests
         var kilit = (await c.GetFromJsonAsync<AyKilidiDto>("/api/ay-kilidi", TestContext.Current.CancellationToken))!;
         return await Post<AyKilidiDto>(c, ac ? "/api/ay-kilidi/ac" : "/api/ay-kilidi/kapat", new AyKilidiYaz(Guid.NewGuid(), kilit.Surum, ay.Year, ay.Month, ac ? "Düzeltme" : "Ay tamamlandı"));
     }
+
+    /// <summary>PDF İçe Aktarma belgesi (veritabanına doğrudan yazılır): kart verilirse kartın ekstresi, verilmezse "Vadesiz" banka
+    /// hesabının ekstresi. Satır numaraları sırayla 1'den başlar; okunan öneri satırın işlem türüdür.</summary>
+    private static async Task<EkstreBelgeDto> Belge(KasaWebFactory f, HttpClient c, int? kartId, params (DateOnly Tarih, string Aciklama, decimal Tutar, string Islem)[] satirlar)
+    {
+        int id;
+        using (var kapsam = f.Services.CreateScope())
+        {
+            var db = kapsam.ServiceProvider.GetRequiredService<KasaDbContext>();
+            var belge = new EkstreBelgeEntity
+            {
+                Kaynak = kartId is null ? "Banka" : "Kart",
+                Banka = "Akbank",
+                HesapAdi = kartId is null ? "Vadesiz" : "",
+                KartId = kartId,
+                DosyaAdi = "ekstre.pdf",
+                DosyaOzeti = Guid.NewGuid().ToString(),
+                Yuklendi = f.Saat!.GetUtcNow().ToUnixTimeMilliseconds(),
+                SatirlarJson = JsonSerializer.Serialize(satirlar.Select((s, i) =>
+                    new EkstreOkunanSatir(i + 1, 1, "Kaynak " + (i + 1), s.Tarih, s.Aciklama, s.Tutar, "Cikis", s.Islem, "Hareket", "TRY", [])))
+            };
+            db.EkstreBelgeler.Add(belge);
+            db.SaveChanges();
+            id = belge.Id;
+        }
+        return (await c.GetFromJsonAsync<EkstreBelgeDto>($"/api/ekstre-aktar/{id}", TestContext.Current.CancellationToken))!;
+    }
+
+    /// <summary>Satırları önizleyip kaydeder (benzer kayıt uyarıları ayrıca onaylanır).</summary>
+    private static async Task<EkstreBelgeDto> Kaydet(HttpClient c, EkstreBelgeDto belge, params EkstreSatirYaz[] satirlar)
+    {
+        var istek = new EkstreKaydetYaz(Guid.NewGuid(), belge.Surum, satirlar);
+        var onizleme = await Post<EkstreOnizlemeDto>(c, $"/api/ekstre-aktar/{belge.Id}/onizleme", istek);
+        return await Post<EkstreBelgeDto>(c, $"/api/ekstre-aktar/{belge.Id}/kaydet", istek with { OnizlemeOzeti = onizleme.OnizlemeOzeti, TekrarOnay = true });
+    }
+
+    private static Task<EkstreBelgeDto> SatirIptal(HttpClient c, EkstreBelgeDto belge, int kayitId) =>
+        Post<EkstreBelgeDto>(c, $"/api/ekstre-aktar/{belge.Id}/kayitlar/{kayitId}/iptal", new EkstreIptalYaz(Guid.NewGuid(), "Yanlış satır"));
 
     [Fact]
     public async Task Iptal_edilmis_hareketleriyle_kart_silinir_kasa_ve_kanallar_degismez_denetimde_iz_kalir()
@@ -197,48 +239,213 @@ public class KrediKartiSilmeTests
         KanallarAyni(once, await Panel(c));
     }
 
-    /// <summary>Sahibi kararı bekleyen bağ: PDF İçe Aktarma belgesi ve satırları karta bağlı kalır (iptal edilse de); belge geçmişi
-    /// korunur, kart silinmez.</summary>
+    /// <summary>Kartın kendi PDF ekstresi engel değildir: iptal edilmiş satırı, eşleştirme satırı (eşleştiği elle girilmiş harcama
+    /// sonradan iptal edildi) ve yok sayılan satırıyla belge ve yapay zekâ önerisi kartla birlikte silinir. Yapay zekâ çağrısı aylık
+    /// harcama sınırının kaydıdır: belgesiz kalır, ayın harcaması değişmez. Kart harcaması kasayı etkilemez: kasa ve kanallar değişmez.</summary>
     [Fact]
-    public async Task Ekstre_aktarim_gecmisi_olan_kart_satir_iptal_edilse_de_silinmez()
+    public async Task Pdf_ekstresi_olan_kart_belge_satirlar_ve_yapay_zeka_onerileriyle_silinir_kasa_degismez()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var once = await Panel(c);
+        var kart = await Harcama(c, await Kart(c), 60m);
+        var elle = Assert.Single(kart.Harcamalar);
+        var belge = await Belge(f, c, kart.Id, (Today, "Market", 100m, "KartHarcama"), (Today, "Kırtasiye", 60m, "KartHarcama"), (Today, "Aidat", 25m, "KartHarcama"));
+        belge = await Kaydet(c, belge,
+            new(1, Today, "Market", 100m, EkstreIslemTurleri.KartHarcama, DagilimBicimleri.Ozel, [new(1, 100m)]),
+            new(2, Today, "Kırtasiye", 60m, EkstreIslemTurleri.Eslestir, DagilimBicimleri.Eslesme, [], EslesenKayitTuru: EslesmeTurleri.KartHarcama, EslesenKayitId: elle.Id));
+        belge = await SatirIptal(c, belge, belge.Kayitlar.Single(k => k.SatirNo == 1).Id);
+        await HarcamaIptal(c, await Guncel(c, kart.Id), elle.Id);
+        belge = await Post<EkstreBelgeDto>(c, $"/api/ekstre-aktar/{belge.Id}/yok-say", new EkstreYokSayYaz(Guid.NewGuid(), belge.Surum, [3], true));
+        int cagriId;
+        decimal ayHarcamasi;
+        using (var kapsam = f.Services.CreateScope())
+        {
+            var db = kapsam.ServiceProvider.GetRequiredService<KasaDbContext>();
+            var cagri = new YapayZekaCagriEntity
+            {
+                IstekId = Guid.NewGuid(),
+                Tur = YapayZekaCagriTurleri.Satir,
+                BelgeId = belge.Id,
+                Ay = $"{Today:yyyy-MM}",
+                Zaman = f.Saat!.GetUtcNow().ToUnixTimeMilliseconds(),
+                Model = "deneme-modeli",
+                SatirSayisi = 3,
+                MaliyetUsd = 0.02m,
+                Durum = YapayZekaCagriDurumlari.Tamam
+            };
+            db.YapayZekaCagrilar.Add(cagri);
+            db.SaveChanges();
+            db.YapayZekaOneriler.Add(new YapayZekaOneriEntity
+            {
+                BelgeId = belge.Id,
+                SatirNo = 1,
+                CagriId = cagri.Id,
+                IslemTuru = EkstreIslemTurleri.KartHarcama,
+                Kategori = "Market",
+                Guven = YapayZekaGuvenleri.Yuksek
+            });
+            db.SaveChanges();
+            (cagriId, ayHarcamasi) = (cagri.Id, YapayZekaServisi.AyHarcamasi(db, cagri.Ay));
+        }
+
+        var (durum, govde) = await Sil(c, await Guncel(c, kart.Id));
+        Assert.True(durum == HttpStatusCode.NoContent, $"{durum}: {govde}");
+
+        KanallarAyni(once, await Panel(c));
+        using var son = f.Services.CreateScope();
+        var veri = son.ServiceProvider.GetRequiredService<KasaDbContext>();
+        Assert.False(veri.EkstreBelgeler.Any(b => b.Id == belge.Id));
+        Assert.False(veri.EkstreKayitlar.Any(k => k.BelgeId == belge.Id));
+        Assert.False(veri.EkstreYokSayilanlar.Any(y => y.BelgeId == belge.Id));
+        Assert.False(veri.YapayZekaOneriler.Any(o => o.BelgeId == belge.Id));
+        var kalanCagri = veri.YapayZekaCagrilar.Single(x => x.Id == cagriId);
+        Assert.Null(kalanCagri.BelgeId);
+        Assert.Equal(ayHarcamasi, YapayZekaServisi.AyHarcamasi(veri, kalanCagri.Ay));
+        var iz = veri.DenetimOlaylari.Where(o => o.Tur == "Sil" && o.Varlik == "EkstreBelge" && o.VarlikId == belge.Id.ToString()).ToList();
+        Assert.Equal("Yanlış kart açıldı", Assert.Single(iz).Gerekce);
+    }
+
+    /// <summary>Ekstreden gelen etkin harcama ve ödeme Harcamalar ve Ödemeler sekmelerinden iptal edilemez: ileti onları ödeme ya da
+    /// kart hareketi olarak saymaz, PDF İçe Aktarma bölümüne yönlendirir. Satırlar oradan iptal edilince kart silinir.</summary>
+    [Fact]
+    public async Task Pdf_ekstresinden_gelen_etkin_harcama_ve_odeme_once_PDF_ice_aktarmadan_iptal_ettirilir()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var once = await Panel(c);
+        var kart = await Kart(c);
+        var belge = await Belge(f, c, kart.Id, (Today, "Market", 100m, "KartHarcama"), (Today, "Ödeme", 40m, "KartOdemesi"));
+        belge = await Kaydet(c, belge,
+            new(1, Today, "Market", 100m, EkstreIslemTurleri.KartHarcama, DagilimBicimleri.Ozel, [new(1, 100m)]),
+            new(2, Today, "Ödeme", 40m, EkstreIslemTurleri.KartOdemesi, DagilimBicimleri.Otomatik, []));
+
+        var (durum, govde) = await Sil(c, await Guncel(c, kart.Id));
+        Assert.Equal(HttpStatusCode.Conflict, durum);
+        Assert.Equal("Kart silinemez; önce 2 ekstre satırını PDF İçe Aktarma bölümünden gerekçeyle iptal edin.", Hata(govde));
+
+        belge = await SatirIptal(c, belge, belge.Kayitlar.Single(k => k.IslemTuru == EkstreIslemTurleri.KartOdemesi).Id);
+        await SatirIptal(c, belge, belge.Kayitlar.Single(k => k.IslemTuru == EkstreIslemTurleri.KartHarcama).Id);
+        (durum, govde) = await Sil(c, await Guncel(c, kart.Id));
+        Assert.True(durum == HttpStatusCode.NoContent, $"{durum}: {govde}");
+        KanallarAyni(once, await Panel(c));
+    }
+
+    /// <summary>Banka ekstresinden kaydedilen kart ödemesi karta yabancı anahtarla bağlıdır: etkinken önce PDF İçe Aktarma'dan iptal
+    /// ettirilir (ödeme olarak ayrıca sayılmaz). Kart silinince iptal edilmiş satır banka belgesinde kalır ve karta bağı boşalır;
+    /// belgenin öteki satırı değişmez, belge açılır, kasa değişmez.</summary>
+    [Fact]
+    public async Task Banka_ekstresindeki_kart_odemesi_once_iptal_ettirilir_sonra_bagi_bosalir_belge_acilir()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var f = Fabrika();
         using var c = await Editor(f);
-        var kart = await Kart(c);
-        int belgeId;
-        using (var kapsam = f.Services.CreateScope())
-        {
-            var db = kapsam.ServiceProvider.GetRequiredService<KasaDbContext>();
-            var belge = new EkstreBelgeEntity
-            {
-                Kaynak = "Kart",
-                Banka = "Akbank",
-                KartId = kart.Id,
-                DosyaAdi = "ekstre.pdf",
-                DosyaOzeti = Guid.NewGuid().ToString(),
-                Yuklendi = f.Saat!.GetUtcNow().ToUnixTimeMilliseconds(),
-                SatirlarJson = JsonSerializer.Serialize(new[] { new EkstreOkunanSatir(1, 1, "Kaynak 1", Today, "Market", 100m, "Cikis", "KartHarcama", "Hareket", "TRY", []) })
-            };
-            db.EkstreBelgeler.Add(belge);
-            db.SaveChanges();
-            belgeId = belge.Id;
-        }
-        var doc = (await c.GetFromJsonAsync<EkstreBelgeDto>($"/api/ekstre-aktar/{belgeId}", ct))!;
-        var istek = new EkstreKaydetYaz(Guid.NewGuid(), doc.Surum, [new(1, Today, "Market", 100m, "KartHarcama", "Ozel", [new(1, 100m)])]);
-        var onizleme = await Post<EkstreOnizlemeDto>(c, $"/api/ekstre-aktar/{doc.Id}/onizleme", istek);
-        doc = await Post<EkstreBelgeDto>(c, $"/api/ekstre-aktar/{doc.Id}/kaydet", istek with { OnizlemeOzeti = onizleme.OnizlemeOzeti, TekrarOnay = true });
-        const string ileti = "Bu karta PDF İçe Aktarma'dan ekstre belgesi ya da satırı bağlı; ekstre geçmişi korunduğundan kart silinemez. Yanlış satırları PDF İçe Aktarma bölümünden iptal edip kartı yeni kullanıma kapatın.";
+        var kart = await Harcama(c, await Kart(c), 100m);
+        var banka = await Belge(f, c, null, (Today, "Kart ödemesi", 50m, "KartOdemesi"), (Today, "Kira", 30m, "Gider"));
+        banka = await Kaydet(c, banka,
+            new(1, Today, "Kart ödemesi", 50m, EkstreIslemTurleri.KartOdemesi, DagilimBicimleri.Otomatik, [], KrediKartiId: kart.Id),
+            new(2, Today, "Kira", 30m, EkstreIslemTurleri.Gider, DagilimBicimleri.Ozel, [new(1, 30m)]));
 
         var (durum, govde) = await Sil(c, await Guncel(c, kart.Id));
         Assert.Equal(HttpStatusCode.Conflict, durum);
-        Assert.Equal(ileti, Hata(govde));
+        Assert.Equal("Kart silinemez; önce 1 ekstre satırını PDF İçe Aktarma bölümünden gerekçeyle iptal edin; 1 kart hareketini Harcamalar sekmesinden gerekçeyle iptal edin.", Hata(govde));
 
-        await Post<EkstreBelgeDto>(c, $"/api/ekstre-aktar/{doc.Id}/kayitlar/{Assert.Single(doc.Kayitlar).Id}/iptal", new EkstreIptalYaz(Guid.NewGuid(), "Yanlış kart"));
+        var odemeSatiri = banka.Kayitlar.Single(k => k.SatirNo == 1);
+        var giderSatiri = banka.Kayitlar.Single(k => k.SatirNo == 2);
+        await SatirIptal(c, banka, odemeSatiri.Id);
+        await HarcamaIptal(c, await Guncel(c, kart.Id), Assert.Single(kart.Harcamalar).Id);
+        var silmedenOnce = await Panel(c);
         (durum, govde) = await Sil(c, await Guncel(c, kart.Id));
+        Assert.True(durum == HttpStatusCode.NoContent, $"{durum}: {govde}");
+
+        using var yanit = await c.GetAsync($"/api/ekstre-aktar/{banka.Id}", ct);
+        Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+        var guncel = (await yanit.Content.ReadFromJsonAsync<EkstreBelgeDto>(ct))!;
+        var odeme = guncel.Kayitlar.Single(k => k.Id == odemeSatiri.Id);
+        Assert.True(odeme.Iptal);
+        Assert.Null(odeme.KrediKartiId);
+        Assert.Null(odeme.KartOdemeId);
+        var gider = guncel.Kayitlar.Single(k => k.Id == giderSatiri.Id);
+        Assert.NotNull(gider.IslemId);
+        Assert.Equal((giderSatiri.IslemId, false), (gider.IslemId, gider.Iptal));
+        KanallarAyni(silmedenOnce, await Panel(c));
+    }
+
+    /// <summary>Yalnız eşleşmeyle (yabancı anahtarsız) karta bağlı banka satırı engel değildir ve kart silinince değişmez: eşleştiği
+    /// ödeme kalmadığından "kayıt yok" görünür.</summary>
+    [Fact]
+    public async Task Yalniz_eslesmeyle_bagli_banka_satirina_dokunulmaz_kayit_yok_gorunur()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var kart = await Odeme(c, await Kart(c), 50m);
+        var odeme = Assert.Single(kart.Odemeler);
+        var banka = await Belge(f, c, null, (Today, "Kart ödemesi", 50m, "KartOdemesi"));
+        banka = await Kaydet(c, banka, new EkstreSatirYaz(1, Today, "Kart ödemesi", 50m, EkstreIslemTurleri.Eslestir, DagilimBicimleri.Eslesme, [],
+            EslesenKayitTuru: EslesmeTurleri.KartOdeme, EslesenKayitId: odeme.Id));
+        await OdemeIptal(c, await Guncel(c, kart.Id), odeme.Id);
+
+        var (durum, govde) = await Sil(c, await Guncel(c, kart.Id));
+        Assert.True(durum == HttpStatusCode.NoContent, $"{durum}: {govde}");
+
+        var satir = Assert.Single((await c.GetFromJsonAsync<EkstreBelgeDto>($"/api/ekstre-aktar/{banka.Id}", TestContext.Current.CancellationToken))!.Kayitlar);
+        Assert.False(satir.Iptal);
+        Assert.Equal((EslesmeTurleri.KartOdeme, (int?)odeme.Id, EslesmeDurumlari.KayitYok), (satir.EslesmeTuru, satir.EslesmeId, satir.EslesmeDurumu));
+    }
+
+    /// <summary>Silinecek PDF satırı kapalı aydaysa kart silinmez; ileti kapalı aya düşen en eski satırın ayını adlandırır (satırlar
+    /// Temmuz ve Ağustos'ta, kilit 31 Ağustos'ta). O ay açılınca kart silinir.</summary>
+    [Fact]
+    public async Task Kapali_aydaki_pdf_satiri_silmeyi_en_eski_kapali_ay_adiyla_engeller()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var temmuz = Month.AddMonths(-2);
+        var kart = await Kart(c, acilis: temmuz);
+        var belge = await Belge(f, c, kart.Id, (temmuz.AddDays(9), "Market", 100m, "KartHarcama"), (Old.AddDays(9), "Kırtasiye", 60m, "KartHarcama"));
+        belge = await Kaydet(c, belge,
+            new(1, temmuz.AddDays(9), "Market", 100m, EkstreIslemTurleri.KartHarcama, DagilimBicimleri.Ozel, [new(1, 100m)]),
+            new(2, Old.AddDays(9), "Kırtasiye", 60m, EkstreIslemTurleri.KartHarcama, DagilimBicimleri.Ozel, [new(1, 60m)]));
+        foreach (var satir in belge.Kayitlar)
+            await SatirIptal(c, belge, satir.Id);
+        await AyiKapat(c, Old);
+        var kasa = await Panel(c);
+
+        var (durum, govde) = await Sil(c, await Guncel(c, kart.Id));
         Assert.Equal(HttpStatusCode.Conflict, durum);
-        Assert.Equal(ileti, Hata(govde));
+        Assert.Equal("Kart silinemez: PDF İçe Aktarma'daki ekstre satırları kapalı aylarda. Kart Temmuz 2026 ayında açıldığı için önce Temmuz 2026 ayını gerekçeyle açın.", Hata(govde));
         Assert.Contains(kart.Id, await KartKimlikleri(c));
+        KanallarAyni(kasa, await Panel(c));
+
+        await AyiKapat(c, temmuz, ac: true);
+        (durum, govde) = await Sil(c, await Guncel(c, kart.Id));
+        Assert.True(durum == HttpStatusCode.NoContent, $"{durum}: {govde}");
+    }
+
+    /// <summary>Kart ilk PDF satırından önceki ayda açıldıysa ileti açılış ayını adlandırır: yalnız satırın ayını açmak yetmez, kartın
+    /// takip kaydı da kapalı ayda olduğundan silinemez.</summary>
+    [Fact]
+    public async Task Kapali_aydaki_pdf_satiri_kart_daha_once_acildiysa_baslangic_ayini_soyler()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var haziran = Month.AddMonths(-3);
+        var temmuz = Month.AddMonths(-2);
+        var kart = await Kart(c, acilis: haziran);
+        var belge = await Belge(f, c, kart.Id, (temmuz.AddDays(9), "Market", 100m, "KartHarcama"));
+        belge = await Kaydet(c, belge, new EkstreSatirYaz(1, temmuz.AddDays(9), "Market", 100m, EkstreIslemTurleri.KartHarcama, DagilimBicimleri.Ozel, [new(1, 100m)]));
+        foreach (var satir in belge.Kayitlar)
+            await SatirIptal(c, belge, satir.Id);
+        await AyiKapat(c, Old);
+
+        var (durum, govde) = await Sil(c, await Guncel(c, kart.Id));
+        Assert.Equal(HttpStatusCode.Conflict, durum);
+        Assert.Equal("Kart silinemez: PDF İçe Aktarma'daki ekstre satırları kapalı aylarda. Kart Haziran 2026 ayında açıldığı için önce Haziran 2026 ayını gerekçeyle açın.", Hata(govde));
+        Assert.Contains(kart.Id, await KartKimlikleri(c));
+
+        await AyiKapat(c, haziran, ac: true);
+        (durum, govde) = await Sil(c, await Guncel(c, kart.Id));
+        Assert.True(durum == HttpStatusCode.NoContent, $"{durum}: {govde}");
     }
 
     /// <summary>Eski karttan geçen kart: takip başlangıcından önceki eski giderler ve eski kart ödemeleri kullanıcıca silinemez
@@ -435,5 +642,30 @@ public class KrediKartiSilmeTests
         (await izleyici.PostAsJsonAsync("/api/auth/login", new { kullanici = "", sifre = "izleyici-kart-sifresi" }, ct)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Forbidden, (await Sil(izleyici, kart)).Durum);
         Assert.Equal([kart.Id], await KartKimlikleri(c));
+    }
+
+    [Fact]
+    public async Task Silinmis_kartin_eski_istegi_tekrar_gelince_409_alir()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var acilis = new KartTakipYaz(Guid.NewGuid(), 0, "Yanlış kart", 10_000m, 5, 15, Month.AddMonths(-2), 0m, []);
+        var kart = await Post<KartTakipDto>(c, Yol, acilis);
+        var harcamaIstegi = new KartHarcamaYaz(Guid.NewGuid(), kart.Surum, Today, "Malzeme", 100m, 1, null, [new(1, 100m)]);
+        kart = await Post<KartTakipDto>(c, $"{Yol}/{kart.Id}/harcamalar", harcamaIstegi);
+        kart = await HarcamaIptal(c, kart, Assert.Single(kart.Harcamalar).Id);
+        var (durum, govde) = await Sil(c, kart);
+        Assert.True(durum == HttpStatusCode.NoContent, $"{durum}: {govde}");
+
+        using var acilisTekrari = await c.PostAsJsonAsync(Yol, acilis, ct);
+        var acilisGovdesi = await acilisTekrari.Content.ReadAsStringAsync(ct);
+        Assert.True(acilisTekrari.StatusCode == HttpStatusCode.Conflict, $"{acilisTekrari.StatusCode}: {acilisGovdesi}");
+        Assert.Equal("Bu kayıt silinmiş.", Hata(acilisGovdesi));
+
+        using var harcamaTekrari = await c.PostAsJsonAsync($"{Yol}/{kart.Id}/harcamalar", harcamaIstegi, ct);
+        var harcamaGovdesi = await harcamaTekrari.Content.ReadAsStringAsync(ct);
+        Assert.True(harcamaTekrari.StatusCode == HttpStatusCode.Conflict, $"{harcamaTekrari.StatusCode}: {harcamaGovdesi}");
+        Assert.Equal("Bu kayıt silinmiş.", Hata(harcamaGovdesi));
     }
 }

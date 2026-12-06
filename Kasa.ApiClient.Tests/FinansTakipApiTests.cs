@@ -51,6 +51,29 @@ public class FinansTakipApiTests
         Assert.Equal((HttpMethod.Delete, "/api/takip/krediler/7"), (h.SonIstek!.Method, h.SonIstek.RequestUri!.AbsolutePath));
         Assert.Equal(g, JsonSerializer.Deserialize<KrediSilYaz>(h.SonGovde!, Json));
     }
+    /// <summary>Erken kapamayı geri alma (docs/specs/2026-12-05-kart-silme-geri-alma.md bölüm 4): önizleme aynı yola gövdesiz GET,
+    /// geri alma istek kimliği, sürüm ve gerekçeyle POST; yanıt güncel kredidir.</summary>
+    [Fact]
+    public async Task Erken_kapama_geri_alma_onizlemesi_GET_geri_alma_POST_gonderir()
+    {
+        var h = new SahteHandler()
+            .Kuyrukla(HttpStatusCode.OK, """{"kapamaTaksitId":31,"tarih":"2026-09-26","tutar":700.00,"geriGelenSayisi":4}""")
+            .Kuyrukla(HttpStatusCode.OK, """{"id":7,"surum":5,"ad":"Kredi","yeniTakip":true,"aktif":true,"takipBaslangic":"2026-09-23","cekilenTutar":800,"cekimTarihi":"2026-08-01","kalanPlanliOdeme":800,"kanalPaylari":[],"taksitler":[]}""");
+        var c = Client(h);
+
+        var onizleme = await c.TakipKrediKapamaGeriAlOnizleAsync(7);
+
+        Assert.Equal((HttpMethod.Get, "/api/takip/krediler/7/erken-kapama-geri-al"), (h.SonIstek!.Method, h.SonIstek.RequestUri!.AbsolutePath));
+        Assert.Null(h.SonGovde);
+        Assert.Equal(new KrediKapamaGeriAlDto(31, new(2026, 9, 26), 700m, 4), onizleme);
+
+        var g = new KrediKapamaGeriAlYaz(Guid.NewGuid(), 4, "Yanlış kapama");
+        var kredi = await c.TakipKrediKapamaGeriAlAsync(7, g);
+
+        Assert.Equal((HttpMethod.Post, "/api/takip/krediler/7/erken-kapama-geri-al"), (h.SonIstek!.Method, h.SonIstek.RequestUri!.AbsolutePath));
+        Assert.Equal(g, JsonSerializer.Deserialize<KrediKapamaGeriAlYaz>(h.SonGovde!, Json));
+        Assert.Equal((7, 5, 800m), (kredi.Id, kredi.Surum, kredi.KalanPlanliOdeme));
+    }
     [Fact]
     public async Task Mevcut_kredi_istegi_cift_girisi_engelleyen_bayragi_ve_kanallari_gonderir()
     {
