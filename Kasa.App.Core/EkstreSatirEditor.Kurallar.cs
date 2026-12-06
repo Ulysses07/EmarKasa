@@ -46,8 +46,8 @@ public partial class EkstreSatirEditor
             else
             {
                 var tur = IslemTurleri.FirstOrDefault(t => t.Kod == o.IslemTuru);
-                var dagilim = DagilimTurleri.FirstOrDefault(t => t.Kod == o.DagilimTuru);
-                if (tur is null || dagilim is null)
+                var dagilim = DagilimBul(o.DagilimTuru);
+                if (tur is null || dagilim is null || dagilim.Kod == DagilimBicimleri.WebPosOrani && !WebPosSecilebilir(tur.Kod))
                     return false;
                 IslemTuru = tur;
                 DagilimTuru = dagilim;

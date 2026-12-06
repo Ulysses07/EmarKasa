@@ -954,7 +954,11 @@ EKRANLAR.donem = async (ekran, guncelMi = () => true) => {
   }
   if (!w) return h('div', { class: 'ekran' }, h('div', { class: 'bos' }, 'Dönem bulunamadı.'));
   const ayrintiKutusu = h('div', { class: 'ayrinti-kutusu' });
+  // Başlık: ayrıntı yüklenene kadar haftalık satırın dönemi, sonra sunucunun haftası (tek kaynak; haftalık satır ileri tarihli kayıtla
+  // uzayabilir, sunucunun dönemi pazartesi–pazar). Ayrıntı alınamazsa satırın dönemi kalır.
+  const baslikYazisi = h('div', { style: { fontSize: '22px', fontWeight: 700 } }, donemAdi(w.donem));
   haftaAyrintisiYukle(ayrintiKutusu, w.donem.start, guncelMi, false, a => {
+    baslikYazisi.replaceChildren(donemAdi({ start: a.baslangic, end: a.bitis }));
     if (a.durum === 'Gelecek') ozetKutusu.replaceChildren();
     else if (a.ozet)
       ozetKutusu.replaceChildren(
@@ -975,7 +979,7 @@ EKRANLAR.donem = async (ekran, guncelMi = () => true) => {
     h(
       'div',
       { style: { display: 'flex', flexDirection: 'column', gap: '2px', padding: '0 2px' } },
-      h('div', { style: { fontSize: '22px', fontWeight: 700 } }, donemAdi(w.donem)),
+      baslikYazisi,
       h(
         'div',
         { class: 'alt-yazi', style: { fontSize: '13px' } },

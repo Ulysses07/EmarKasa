@@ -97,11 +97,15 @@ export function webPosInput(text, total) {
   if (value > Math.max(Math.round(Number(total) * 100), 0)) throw new Error('Web POS kısmı dönem gelirini aşamaz.');
   return value / 100;
 }
-// Ekstre satırının tarihinin ayı (yyyy-MM-dd); web POS dayanağı o ayın haftalık gelirlerinden alınır.
+// Ekstre satırının tarihinin ayı (yyyy-MM-dd); web POS dayanağı o ayın haftalık gelirlerinden alınır. Yalnız tam ve gerçek bir tarih
+// (yıl yazılırken 0002-10-02 ya da 2026-02-31 gibi yarım girdiler) ve sunucunun kabul ettiği 2000-2100 yılları ay sayılır; aksi 400 olurdu.
 export function webPosMonth(date) {
-  const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(String(date ?? '').trim());
-  const month = match ? Number(match[2]) : 0;
-  return month >= 1 && month <= 12 ? { yil: Number(match[1]), ay: month } : null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date ?? '').trim());
+  if (!match) return null;
+  const [yil, ay, gun] = match.slice(1).map(Number);
+  const real = new Date(Date.UTC(yil, ay - 1, gun));
+  const valid = real.getUTCFullYear() === yil && real.getUTCMonth() === ay - 1 && real.getUTCDate() === gun;
+  return valid && yil >= 2000 && yil <= 2100 ? { yil, ay } : null;
 }
 const webPosMoney = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // Yüzde en çok bir ondalık, sondaki sıfır yazılmaz; yarıya en yakın çifte yuvarlanır (masaüstündeki Math.Round ile aynı).

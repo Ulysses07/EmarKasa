@@ -23,8 +23,22 @@ public partial class EkstreSatirEditor : ObservableObject
     public string Uyarilar => string.Join("\n", Kaynak.Uyarilar.Concat(Kayitli ? [EslesmeDurumu is { } durum ? $"{durum}. Bağı kaldırmak için kaydını iptal edin." : "Bu satır zaten kaydedildi. Yeniden kaydetmek için önce kaydını iptal edin."] : []).Concat(!TlMi && !Kapali ? ["Yalnız TL hareketleri kaydedilebilir."] : []));
     public string Ozet => $"#{Kaynak.No} · {TarihYazisi} · {Aciklama} · {TutarYazisi}" + (EslesmeDurumu is { } durum ? $" · {durum}" : "");
     public IReadOnlyList<EkstreSecenek> IslemTurleri { get; }
-    /// <summary>Banka belgesinde "Web POS oranına göre" da vardır (yalnız Gelir/Gider satırında kaydedilir); kart ve ERP12 belgesinde yoktur.</summary>
-    public IReadOnlyList<EkstreSecenek> DagilimTurleri { get; }
+    /// <summary>Banka belgesinin Gelir/Gider satırında "Web POS oranına göre" da vardır; kart ve ERP12 belgesinde, banka kart ödemesi ve
+    /// eşleştirmede yoktur (sunucu kart ödemesinde Otomatik dağılımı zorlar). İşlem türü değişince seçenek eklenir ya da kalkar.</summary>
+    public ObservableCollection<EkstreSecenek> DagilimTurleri { get; }
+    private readonly bool _bankaBelgesi;
+    private readonly EkstreSecenek _webPosSecenegi = new(DagilimBicimleri.WebPosOrani, "Web POS oranına göre");
+    private bool WebPosSecilebilir(string? islemTuru) => _bankaBelgesi && islemTuru is EkstreIslemTurleri.Gelir or EkstreIslemTurleri.Gider;
+    /// <summary>Kodun seçeneği; web POS oranı işlem türü henüz Gelir/Gider değilken de bulunur (toplu uygulama türü ve dağılımı birlikte yazar).</summary>
+    private EkstreSecenek? DagilimBul(string? kod) => kod == DagilimBicimleri.WebPosOrani ? (_bankaBelgesi ? _webPosSecenegi : null) : DagilimTurleri.FirstOrDefault(d => d.Kod == kod);
+    private void WebPosSeceneginiGuncelle(string? islemTuru)
+    {
+        var olmali = WebPosSecilebilir(islemTuru);
+        if (olmali && !DagilimTurleri.Contains(_webPosSecenegi))
+            DagilimTurleri.Insert(DagilimTurleri.Count - 1, _webPosSecenegi);
+        else if (!olmali)
+            DagilimTurleri.Remove(_webPosSecenegi);
+    }
     public IReadOnlyList<KartTakipDto> Kartlar { get; }
     public IReadOnlyList<KanalDto> Kanallar { get; }
     public ObservableCollection<TakipPayEditor> Paylar { get; } = new();
@@ -62,8 +76,9 @@ public partial class EkstreSatirEditor : ObservableObject
         Kanallar = kanallar;
         Kartlar = kartlar;
         KartSecimiGorunur = belge.Kaynak == EkstreKaynaklari.Banka;
+        _bankaBelgesi = belge.Kaynak == EkstreKaynaklari.Banka;
         DagilimTurleri = [new(DagilimBicimleri.Genel, "Yalnız genel kasa"), new(DagilimBicimleri.Esit, "Seçilen kanallara eşit"), new(DagilimBicimleri.Ozel, "Özel kanal tutarları"),
-            .. KartSecimiGorunur ? (EkstreSecenek[])[new(DagilimBicimleri.WebPosOrani, "Web POS oranına göre")] : [], new(DagilimBicimleri.Otomatik, "Kartın kayıtlı dağılımı")];
+            new(DagilimBicimleri.Otomatik, "Kartın kayıtlı dağılımı")];
         _erpBelgesi = belge.Kaynak == EkstreKaynaklari.Erp;
         IslemTurleri = _erpBelgesi ? [new(EkstreIslemTurleri.Gelir, "Gelir"), new(EkstreIslemTurleri.Gider, "Gider"), new(EkstreIslemTurleri.Eslestir, "Mevcut kayıtla eşleştir")]
             : belge.Kaynak == EkstreKaynaklari.Kart
@@ -84,6 +99,7 @@ public partial class EkstreSatirEditor : ObservableObject
     partial void OnIslemTuruChanged(EkstreSecenek? value)
     {
         DagilimTuru = value?.Kod is EkstreIslemTurleri.KartOdemesi or EkstreIslemTurleri.KartIade ? DagilimTurleri.Single(x => x.Kod == DagilimBicimleri.Otomatik) : value?.Kod == EkstreIslemTurleri.KartHarcama ? DagilimTurleri.Single(x => x.Kod == DagilimBicimleri.Esit) : null;
+        WebPosSeceneginiGuncelle(value?.Kod);
         KaynakHarcama = null;
         OnPropertyChanged(nameof(IadeMi));
         OnPropertyChanged(nameof(EslesmeMi));

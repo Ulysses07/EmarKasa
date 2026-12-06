@@ -158,6 +158,43 @@ public class WebPosTests
         Assert.DoesNotContain(Editor("Erp").DagilimTurleri, d => d.Kod == DagilimBicimleri.WebPosOrani);
     }
 
+    [Fact]
+    public void Web_pos_orani_yalniz_banka_gelir_gider_satirinda_sunulur()
+    {
+        var s = Editor();
+        bool Var() => s.DagilimTurleri.Any(d => d.Kod == DagilimBicimleri.WebPosOrani);
+        Assert.True(Var());
+
+        s.IslemTuru = s.IslemTurleri.Single(t => t.Kod == EkstreIslemTurleri.Gelir);
+        Assert.True(Var());
+
+        // Kart ödemesinde sunucu Otomatik dağılımı zorlar: seçenek sunulmaz.
+        s.DagilimTuru = s.DagilimTurleri.Single(d => d.Kod == DagilimBicimleri.WebPosOrani);
+        s.IslemTuru = s.IslemTurleri.Single(t => t.Kod == EkstreIslemTurleri.KartOdemesi);
+        Assert.False(Var());
+        Assert.Equal(DagilimBicimleri.Otomatik, s.DagilimTuru?.Kod);
+
+        s.IslemTuru = s.IslemTurleri.Single(t => t.Kod == EkstreIslemTurleri.Eslestir);
+        Assert.False(Var());
+
+        s.IslemTuru = s.IslemTurleri.Single(t => t.Kod == EkstreIslemTurleri.Gider);
+        Assert.True(Var());
+        Assert.Equal(DagilimBicimleri.Otomatik, s.DagilimTurleri[^1].Kod);
+    }
+
+    [Fact]
+    public void Toplu_uygulama_turu_henuz_secilmemis_banka_satirina_web_pos_oranini_yazar()
+    {
+        var s = new EkstreSatirEditor(AralikSatiri(1, islem: "Atla"), BankaBelgesi("Banka", AralikSatiri(1, islem: "Atla")),
+            [new(1, "TOPTAN", true, 0, 0)], [], () => { });
+        Assert.Null(s.IslemTuru);
+        s.Secili = true;
+
+        Assert.True(s.TopluUygula(EkstreIslemTurleri.Gider, DagilimBicimleri.WebPosOrani, []));
+        Assert.Equal((EkstreIslemTurleri.Gider, DagilimBicimleri.WebPosOrani), (s.IslemTuru?.Kod, s.DagilimTuru?.Kod));
+        Assert.Contains(s.DagilimTuru, s.DagilimTurleri);
+    }
+
     [Theory]
     [InlineData("Gider")]
     [InlineData("Gelir")]
@@ -202,6 +239,23 @@ public class WebPosTests
         // Başka aya geçen satırda eski ayın dayanağı gösterilmez.
         s.TarihMetni = "2026-11-30";
         Assert.Null(s.WebPosDayanagi);
+    }
+
+    [Fact]
+    public void Alinamadi_uyarisi_satirin_tarihi_baska_aya_gecince_kalkar()
+    {
+        var s = Editor();
+        s.DagilimTuru = s.DagilimTurleri.Single(d => d.Kod == DagilimBicimleri.WebPosOrani);
+        s.WebPosAyiAlinamadiYaz(2026, 12, true);
+        Assert.Equal("Web POS dayanağı alınamadı; kayıtta sunucu oranı hesaplar.", s.WebPosDayanagi);
+
+        // Kasım için yanıt henüz gelmedi: Aralık'ın "alınamadı" uyarısı Kasım satırında görünmez.
+        s.TarihMetni = "2026-11-30";
+        Assert.False(s.WebPosAyiAlinamadi);
+        Assert.Null(s.WebPosDayanagi);
+
+        s.TarihMetni = "2026-12-01";
+        Assert.True(s.WebPosAyiAlinamadi);
     }
 
     [Fact]
@@ -296,7 +350,7 @@ public partial class EkstreAktarmaTests
     [Theory]
     [InlineData(typeof(TimeoutException))]
     [InlineData(typeof(System.Text.Json.JsonException))]
-    public async Task Web_pos_ayi_beklenmeyen_hatayla_alinamazsa_dayanak_bunu_soyler_sonraki_cagri_yeniden_dener(Type hata)
+    public async Task Web_pos_ayi_beklenmeyen_hatayla_alinamazsa_dayanak_bunu_soyler_belge_yenilenince_yeniden_denenir(Type hata)
     {
         var (vm, finans, _) = await WebPosVm(BankaBelgesi("Banka", AralikSatiri(1)), Ay((1, "TOPTAN", 1m)));
         finans.YuklemeHatasi = (Exception)Activator.CreateInstance(hata)!;
@@ -304,12 +358,58 @@ public partial class EkstreAktarmaTests
         await vm.WebPosAyiniYukleAsync(vm.Satirlar[0]);
         Assert.Equal("Web POS dayanağı alınamadı; kayıtta sunucu oranı hesaplar.", vm.Satirlar[0].WebPosDayanagi);
 
+        // Sunucu düzelse de aynı belgede (her tuş vuruşunda değil) yeniden istenmez; belge yenilenince tekrar denenir.
         var once = finans.WebPosIstekleri.Count;
         finans.YuklemeHatasi = null;
         await vm.WebPosAyiniYukleAsync(vm.Satirlar[0]);
+        Assert.Equal(once, finans.WebPosIstekleri.Count);
+        Assert.Equal("Web POS dayanağı alınamadı; kayıtta sunucu oranı hesaplar.", vm.Satirlar[0].WebPosDayanagi);
 
-        Assert.StartsWith("Aralık 2026 web POS", vm.Satirlar[0].WebPosDayanagi);
+        await vm.YukleAsync();
+        await vm.WebPosAyiniYukleAsync(vm.Satirlar[0]);
+
         Assert.Equal(once + 1, finans.WebPosIstekleri.Count);
+        Assert.StartsWith("Aralık 2026 web POS", vm.Satirlar[0].WebPosDayanagi);
+    }
+
+    [Fact]
+    public async Task Sunucu_kapaliyken_kayitli_alan_her_duzenlendiginde_web_pos_ayi_yeniden_istenmez()
+    {
+        var (vm, finans, _) = await WebPosVm(BankaBelgesi("Banka", AralikSatiri(1)));
+        finans.YuklemeHatasi = new HttpRequestException();
+        var s = vm.Satirlar[0];
+        WebPosSec(s);
+        await vm.WebPosAyiniYukleAsync(s);
+        var once = finans.WebPosIstekleri.Count;
+
+        // Kullanıcı açıklamayı ve tutarı yazarken satır her değişimde bildirilir; başarısız ay yeniden istenmez.
+        foreach (var harf in "abcde")
+        {
+            s.Aciklama += harf;
+            s.TutarMetni = "10" + harf;
+        }
+        await Task.Yield();
+
+        Assert.Equal(once, finans.WebPosIstekleri.Count);
+        Assert.Equal("Web POS dayanağı alınamadı; kayıtta sunucu oranı hesaplar.", s.WebPosDayanagi);
+    }
+
+    [Fact]
+    public async Task Gecersiz_ya_da_eksik_tarihte_web_pos_ayi_istenmez()
+    {
+        var (vm, finans, _) = await WebPosVm(BankaBelgesi("Banka", AralikSatiri(1)), Ay((1, "TOPTAN", 1m)));
+        var s = vm.Satirlar[0];
+        WebPosSec(s);
+        await vm.WebPosAyiniYukleAsync(s);
+        var once = finans.WebPosIstekleri.Count;
+
+        foreach (var yazim in new[] { "2", "2026", "2026-1", "2026-13-01", "2026-12", "2026-12-0", "0002-12-05", "1999-12-05", "2101-01-01" })
+        {
+            s.TarihMetni = yazim;
+            await vm.WebPosAyiniYukleAsync(s);
+        }
+
+        Assert.Equal(once, finans.WebPosIstekleri.Count);
     }
 
     [Fact]

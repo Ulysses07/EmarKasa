@@ -600,7 +600,7 @@ public static partial class EkstreAktarmaEndpoints
     {
         Require(doc.Kaynak == EkstreKaynaklari.Banka && row.IslemTuru is EkstreIslemTurleri.Gelir or EkstreIslemTurleri.Gider, "Web POS oranı yalnız banka gelir/giderinde kullanılır.");
         Require(row.Dagilimlar.Count == 0, "Web POS oranında kanal ve tutar sunucuda hesaplanır.");
-        var ay = WebPosOranlari.Ay(db, row.Tarih.Year, row.Tarih.Month);
+        var ay = WebPosOranlari.AyOnbellekli(db, row.Tarih.Year, row.Tarih.Month);
         var ayAdi = WebPosOranlari.AyAdi(row.Tarih.Year, row.Tarih.Month);
         Require(ay.Toplam > 0, $"{ayAdi} için web POS tutarı girilmemiş. Önce o ayın haftalık kanal gelirlerine web POS tutarını girin.");
         Require(row.Tutar <= ay.Toplam, $"Tutar, {ayAdi} web POS toplamından ({ay.Toplam.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} ₺) büyük; web POS tutarlarını kontrol edin.");

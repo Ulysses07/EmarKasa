@@ -1351,6 +1351,22 @@ test('mobil dönem özeti ayrıntıdaki bugüne kadarki özetten çizilir ve not
   assert.doesNotMatch(k3.textContent, /Bugüne kadar girilmiş/);
 });
 
+test('mobil dönem başlığı ayrıntı yüklenince sunucunun dönemini gösterir (haftalık satır ileri tarihli kayıtla kısalmış ya da uzamış olabilir)', async () => {
+  const yol = '/api/rapor/hafta?tarih=2026-12-01';
+  const { donem } = await haftaEkranlari(haftaApi({ [yol]: haftaYanit() }));
+  const kok = await donem({ bas: '2026-12-01' }, () => true);
+  // Yüklenene kadar haftalık satırın dönemi (1–3 Aralık), sonra sunucunun haftası (1–6 Aralık); iki dönem aynı anda görünmez.
+  assert.match(kok.textContent, /2026-12-01\.\.2026-12-03/);
+  await bekle();
+  assert.match(kok.textContent, /2026-12-01\.\.2026-12-06/);
+  assert.doesNotMatch(kok.textContent, /2026-12-01\.\.2026-12-03/);
+  // Ayrıntı alınamazsa satırın dönemi kalır.
+  const { donem: d2 } = await haftaEkranlari(haftaApi({ [yol]: new Error('kesildi') }));
+  const k2 = await d2({ bas: '2026-12-01' }, () => true);
+  await bekle();
+  assert.match(k2.textContent, /2026-12-01\.\.2026-12-03/);
+});
+
 test('mobil raporda satırı olan gelecek haftada ayrıntı yüklenince satır rakamları özet olarak kalmaz', async () => {
   const liste = [
     ...haftaListe(),

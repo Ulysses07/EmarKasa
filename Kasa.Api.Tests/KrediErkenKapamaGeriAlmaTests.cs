@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Kasa.Api.Data;
 using Kasa.Api.Servisler;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using static Kasa.Api.Tests.AylikGiderTests;
 
@@ -93,6 +94,54 @@ public class KrediErkenKapamaGeriAlmaTests
         Assert.Equal(kapama.Id, saklanan.KapamaTaksitId);
         Assert.Equal(new[] { 3, 4, 5 }.Select(no => kredi.Taksitler.Single(t => t.No == no).Id).Order().ToList(), saklanan.IptalEdilenler);
     }
+    [Fact]
+    public async Task Erken_kapama_iptal_ettigi_taksitlerin_iptal_bayragini_koyar_ayni_istek_tekrari_istek_kaydini_degistirmez()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var kredi = await Kredi(c, Today.AddMonths(1), 6, 200m);
+        var ucuncu = kredi.Taksitler.Single(t => t.No == 3);
+        var istek = Guid.NewGuid();
+
+        var kapali = await Kapat(c, kredi, ucuncu.Tarih, 500m, istek);
+
+        // 3.–6. taksit kapamaya girdi: iptal bayrağı (Durum "Iptal") ve veritabanındaki Iptal alanı; 1. ve 2. etkin kalır.
+        Assert.Equal(["Bekliyor", "Bekliyor", "Iptal", "Iptal", "Iptal", "Iptal"], kapali.Taksitler.Where(t => !KapamaMi(t)).OrderBy(t => t.No).Select(t => t.Durum));
+        using var kapsam = f.Services.CreateScope();
+        var db = kapsam.ServiceProvider.GetRequiredService<KasaDbContext>();
+        var kayit = db.FinansIstekler.AsNoTracking().Single(x => x.IstekId == istek);
+        var iptalIds = JsonSerializer.Deserialize<KrediKapamaKaydi>(kayit.OncekiJson!)!.IptalEdilenler;
+        Assert.All(iptalIds, id => Assert.True(db.TakipKrediTaksitler.AsNoTracking().Single(t => t.Id == id).Iptal));
+        var oncekiJson = kayit.OncekiJson;
+
+        // Aynı istek yeniden gönderilir (yanıt kaybı): taksit planı ve saklanan iptal listesi değişmez.
+        var tekrar = await Kapat(c, kredi, ucuncu.Tarih, 500m, istek);
+
+        Assert.Equal(Plan(kapali), Plan(tekrar));
+        using var kapsam2 = f.Services.CreateScope();
+        var db2 = kapsam2.ServiceProvider.GetRequiredService<KasaDbContext>();
+        Assert.Equal(oncekiJson, db2.FinansIstekler.AsNoTracking().Single(x => x.IstekId == istek).OncekiJson);
+        Assert.Equal(1, db2.FinansIstekler.Count(x => x.IstekId == istek));
+    }
+
+    [Fact]
+    public async Task Olmayan_kredinin_erken_kapamasi_geri_alinamaz_404_iletisiyle()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+
+        var onizleme = await Onizle(c, 9999);
+        Assert.Equal(HttpStatusCode.NotFound, onizleme.Durum);
+        var iletiOnizleme = Hata(onizleme.Govde);
+
+        using var yanit = await c.PostAsJsonAsync($"{Yol}/9999/erken-kapama-geri-al", new KrediKapamaGeriAlYaz(Guid.NewGuid(), 1, "Yanlış kapama"), Ct);
+        var govde = await yanit.Content.ReadAsStringAsync(Ct);
+        Assert.True(yanit.StatusCode == HttpStatusCode.NotFound, $"{yanit.StatusCode}: {govde}");
+        // Önizleme kredi adını söyler; geri alma isteği ortak değişiklik yolundan geçtiği için genel "Kayıt bulunamadı." der.
+        Assert.Equal("Kredi bulunamadı.", iletiOnizleme);
+        Assert.Equal("Kayıt bulunamadı.", Hata(govde));
+    }
+
     /// <summary>30 Eylül'den başlayan 4 × 200 kredi 26 Eylül'de 700'e kapatılır; 5 Kasım'da kapama ödemesi kasadan düşmüştür. Geri
     /// alma kapama taksidini siler: eylül ve ekim taksitleri kendi günlerinde kasaya işlenir, kasım ve aralık taksitleri yeniden
     /// olaylarda ve haftanın ödeneceklerinde görünür.</summary>

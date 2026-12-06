@@ -371,6 +371,72 @@ public class KrediKartiSilmeTests
         KanallarAyni(silmedenOnce, await Panel(c));
     }
 
+    /// <summary>Kartın kendi belgesinde değil, banka ekstresinde karta bağlı (iptal edilmiş) satır kapalı aydaysa kart silinmez: satırın
+    /// karta bağı boşalacağı için kapalı aya yazılmış olurdu. İleti satırın ayını adlandırır; ay açılınca kart silinir, satır belgesinde kalır.</summary>
+    [Fact]
+    public async Task Kapali_aydaki_banka_satiri_karta_bagliysa_silmeyi_lock_iletisiyle_engeller()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var kart = await Kart(c, acilisBorc: 500m, acilis: Old);
+        var gun = Old.AddDays(9);
+        var banka = await Belge(f, c, null, (gun, "Kart ödemesi", 50m, "KartOdemesi"));
+        banka = await Kaydet(c, banka, new EkstreSatirYaz(1, gun, "Kart ödemesi", 50m, EkstreIslemTurleri.KartOdemesi, DagilimBicimleri.Otomatik, [], KrediKartiId: kart.Id));
+        var satir = Assert.Single(banka.Kayitlar);
+        await SatirIptal(c, banka, satir.Id);
+        await AyiKapat(c, Old);
+        var kasa = await Panel(c);
+
+        var (durum, govde) = await Sil(c, await Guncel(c, kart.Id));
+
+        Assert.Equal(HttpStatusCode.Conflict, durum);
+        Assert.Equal("Kart silinemez: PDF İçe Aktarma'daki ekstre satırları kapalı aylarda. Kart Ağustos 2026 ayında açıldığı için önce Ağustos 2026 ayını gerekçeyle açın.", Hata(govde));
+        Assert.Contains(kart.Id, await KartKimlikleri(c));
+        KanallarAyni(kasa, await Panel(c));
+        var kalan = Assert.Single((await c.GetFromJsonAsync<EkstreBelgeDto>($"/api/ekstre-aktar/{banka.Id}", TestContext.Current.CancellationToken))!.Kayitlar);
+        Assert.Equal(kart.Id, kalan.KrediKartiId);
+
+        await AyiKapat(c, Old, ac: true);
+        (durum, govde) = await Sil(c, await Guncel(c, kart.Id));
+        Assert.True(durum == HttpStatusCode.NoContent, $"{durum}: {govde}");
+        var sonra = Assert.Single((await c.GetFromJsonAsync<EkstreBelgeDto>($"/api/ekstre-aktar/{banka.Id}", TestContext.Current.CancellationToken))!.Kayitlar);
+        Assert.True(sonra.Iptal);
+        Assert.Null(sonra.KrediKartiId);
+    }
+
+    /// <summary>Bir banka ekstresinde iki kartın ödemesi varsa silinen kartın satırının karta bağı boşalır; öbür kartın satırı ve ödemesi
+    /// aynen kalır.</summary>
+    [Fact]
+    public async Task Iki_kartin_satirlari_olan_banka_ekstresinde_yalniz_silinen_kartin_satiri_baglanmaz()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var silinecek = await Kart(c, "Silinecek kart", acilisBorc: 500m);
+        var kalacak = await Kart(c, "Kalacak kart", acilisBorc: 500m);
+        var banka = await Belge(f, c, null, (Today, "Kart ödemesi bir", 50m, "KartOdemesi"), (Today, "Kart ödemesi iki", 70m, "KartOdemesi"));
+        banka = await Kaydet(c, banka,
+            new(1, Today, "Kart ödemesi bir", 50m, EkstreIslemTurleri.KartOdemesi, DagilimBicimleri.Otomatik, [], KrediKartiId: silinecek.Id),
+            new(2, Today, "Kart ödemesi iki", 70m, EkstreIslemTurleri.KartOdemesi, DagilimBicimleri.Otomatik, [], KrediKartiId: kalacak.Id));
+        var birinci = banka.Kayitlar.Single(k => k.SatirNo == 1);
+        var ikinci = banka.Kayitlar.Single(k => k.SatirNo == 2);
+        await SatirIptal(c, banka, birinci.Id);
+
+        var (durum, govde) = await Sil(c, await Guncel(c, silinecek.Id));
+        Assert.True(durum == HttpStatusCode.NoContent, $"{durum}: {govde}");
+
+        var guncel = (await c.GetFromJsonAsync<EkstreBelgeDto>($"/api/ekstre-aktar/{banka.Id}", TestContext.Current.CancellationToken))!;
+        var bir = guncel.Kayitlar.Single(k => k.Id == birinci.Id);
+        Assert.True(bir.Iptal);
+        Assert.Equal((null, null), (bir.KrediKartiId, bir.KartOdemeId));
+        var iki = guncel.Kayitlar.Single(k => k.Id == ikinci.Id);
+        Assert.False(iki.Iptal);
+        Assert.Equal((kalacak.Id, ikinci.KartOdemeId), (iki.KrediKartiId, iki.KartOdemeId));
+        Assert.NotNull(iki.KartOdemeId);
+        var kalan = await Guncel(c, kalacak.Id);
+        Assert.Equal(70m, Assert.Single(kalan.Odemeler, o => !o.Iptal).Tutar);
+        Assert.Equal([kalacak.Id], await KartKimlikleri(c));
+    }
+
     /// <summary>Yalnız eşleşmeyle (yabancı anahtarsız) karta bağlı banka satırı engel değildir ve kart silinince değişmez: eşleştiği
     /// ödeme kalmadığından "kayıt yok" görünür.</summary>
     [Fact]

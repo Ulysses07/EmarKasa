@@ -776,6 +776,9 @@ async function renderWeekly(generation) {
     }
     if (request !== detailRequest || generation !== renderId) return;
     detail.replaceChildren(...childValues(weekDetailSections(data)));
+    // Seçicideki ad haftalık satırın dönemidir (ileri tarihli kayıt satırı uzatabilir): seçili haftanın adı sunucunun dönemiyle aynı olsun.
+    const option = [...period.children].find(o => o.value === selectedStart);
+    if (option) option.textContent = `${dateText(data.baslangic)} – ${dateText(data.bitis)}`;
     // Haftalık satır bugünle sınırlı değildir (ileri tarihli kayıt dönemi uzatır): ayrıntıdaki özet varsa özet ondan çizilir.
     // Gelecek haftada özet yoktur (ozet null); raporda ileri tarihli kayıtla uzamış satırı varsa o rakamlar da gösterilmez.
     if (selected && data.durum === 'Gelecek') summaryHost.replaceChildren(help(FUTURE_WEEK_TEXT));

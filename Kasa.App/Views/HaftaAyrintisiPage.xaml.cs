@@ -114,7 +114,8 @@ public partial class HaftaAyrintisiPage : ContentPage, Controls.IYenilenebilir, 
             var son = i == _vm.TahminSatirlari.Count - 1;
             var r = SatirEkle(g, false);
             Ekle(g, Yazi(t.Ad, kalin: son), r, 0);
-            Ekle(g, Artili(t.Tutar, son), r, 1);
+            // Kanal dışı ödenecek toplamıdır: bakiye gibi artı yeşil değil, ödenecek kalemler gibi gider yönünde (kırmızı) gösterilir.
+            Ekle(g, t.Odenecek ? Gider(t.Tutar, son) : Artili(t.Tutar, son), r, 1);
         }
         return g;
     }

@@ -118,7 +118,7 @@ public partial class HaftaAyrintisiViewModel : RaporViewModel
         {
             foreach (var k in kanallar)
                 TahminSatirlari.Add(new HaftaTahminSatiri(k, t.Kanallar.FirstOrDefault(x => x.Kanal == k)?.Tutar ?? 0m));
-            TahminSatirlari.Add(new HaftaTahminSatiri("Kanal dışı", t.KanalDisi));
+            TahminSatirlari.Add(new HaftaTahminSatiri("Kanal dışı", t.KanalDisi, Odenecek: true));
             TahminSatirlari.Add(new HaftaTahminSatiri(KanalEtiketleri.GenelKasa, t.GenelKasa));
         }
         GezinmeDurumunuBildir();
@@ -127,10 +127,13 @@ public partial class HaftaAyrintisiViewModel : RaporViewModel
     internal static IReadOnlyList<decimal> Sirala(IReadOnlyList<string> kanallar, IReadOnlyList<HaftaKanalTutari> tutarlar)
         => kanallar.Select(k => tutarlar.FirstOrDefault(t => t.Kanal == k)?.Tutar ?? 0m).ToList();
 
-    /// <summary>"1–7 Aralık 2026"; dönem ay sonunda kesildiği için normalde tek aydır, değilse "28 Kasım – 3 Aralık 2026".</summary>
-    internal static string HaftaBasligi(DateOnly bas, DateOnly bit) => bas.Month == bit.Month && bas.Year == bit.Year
-        ? $"{bas.Day}–{bit.Day} {bit.ToString("MMMM yyyy", Tr)}"
-        : $"{bas.ToString("d MMMM", Tr)} – {bit.ToString("d MMMM yyyy", Tr)}";
+    /// <summary>"1–7 Aralık 2026"; tek günlük dönem "30 Kasım 2026" (telefondaki gibi); dönem ay sonunda kesildiği için normalde tek aydır,
+    /// değilse "28 Kasım – 3 Aralık 2026".</summary>
+    internal static string HaftaBasligi(DateOnly bas, DateOnly bit) => bas == bit
+        ? bit.ToString("d MMMM yyyy", Tr)
+        : bas.Month == bit.Month && bas.Year == bit.Year
+            ? $"{bas.Day}–{bit.Day} {bit.ToString("MMMM yyyy", Tr)}"
+            : $"{bas.ToString("d MMMM", Tr)} – {bit.ToString("d MMMM yyyy", Tr)}";
 
     /// <summary>Gösterilen haftanın ertesi günü bugünden 56 günden ileri değilse sonraki haftaya gidilebilir.</summary>
     public bool SonrakiHaftaVar => Veri is { } v && v.Bitis.AddDays(1) <= Bugun.AddDays(EnCokIleriGun);
@@ -154,8 +157,9 @@ public partial class HaftaAyrintisiViewModel : RaporViewModel
 /// <summary>Özet satırı: bir kanalın (ya da son satırda genel toplamın) haftalık gelen, giden, sonuç ve devri.</summary>
 public sealed record HaftaOzetSatiri(string Ad, decimal Gelen, decimal Giden, decimal Sonuc, decimal Devir);
 
-/// <summary>Tahmini hafta sonu satırı: kanal, "Kanal dışı" ya da "Genel kasa" ve tutarı.</summary>
-public sealed record HaftaTahminSatiri(string Ad, decimal Tutar);
+/// <summary>Tahmini hafta sonu satırı: kanal, "Kanal dışı" ya da "Genel kasa" ve tutarı. <paramref name="Odenecek"/>: tutar bakiye değil ödenecek
+/// toplamıdır (Kanal dışı); ödenen ve ödenecek kalemler gibi gider yönünde (kırmızı, eksi) gösterilir, artı yeşil bakiye gibi değil.</summary>
+public sealed record HaftaTahminSatiri(string Ad, decimal Tutar, bool Odenecek = false);
 
 /// <summary>Bölüm toplamı: kanal sütunu tutarları (ayrıntının kanal sırasıyla), kanal dışı ve toplam.</summary>
 public sealed record HaftaToplamSatiri(IReadOnlyList<decimal> KanalTutarlari, decimal KanalDisi)
