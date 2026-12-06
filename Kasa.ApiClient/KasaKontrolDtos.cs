@@ -21,6 +21,8 @@ public record KasaKontrolDto(int Id, DateTimeOffset Kaydedildi, decimal SistemBa
     DateTimeOffset? FarkAciklamaZamani = null, decimal? GuncelSistemBakiye = null, decimal? GuncelFark = null, bool SonradanDegisti = false);
 /// <summary>Farkın sonradan açıklanması; <paramref name="Surum"/> listedeki sürüm (uyuşmazsa 409).</summary>
 public record KasaKontrolAciklamaYaz(Guid IstekId, int Surum, string Aciklama);
+/// <summary>Kasa kontrolü silme (DELETE gövdesi): <paramref name="Surum"/> listedeki sürüm (uyuşmazsa 409), <paramref name="Aciklama"/> silme gerekçesi.</summary>
+public record KasaKontrolSilYaz(Guid IstekId, int Surum, string Aciklama);
 public record KasaKontrolIstekDto(Guid IstekId, string Tur, int SonucId);
 /// <summary>"Bu kontrolden beri değişenler": geriye dönük değişim = <paramref name="GuncelSistemBakiye"/> − <paramref name="SistemBakiye"/>,
 /// esas günden bugüne hareket = <paramref name="BugunkuSistemBakiye"/> − <paramref name="GuncelSistemBakiye"/>.</summary>
@@ -47,6 +49,8 @@ public interface IKasaKontrolApi
     Task<KasaKontrolDto> KasaKontrolKaydetAsync(KasaKontrolYaz girdi);
     /// <summary>Farkı sonradan açıklar (PUT api/kasa-kontrol/{id}/aciklama); tutarlar değişmez.</summary>
     Task<KasaKontrolDto> KasaKontrolAciklaAsync(int id, KasaKontrolAciklamaYaz girdi);
+    /// <summary>Kasa kontrolünü gerekçeyle siler (DELETE api/kasa-kontrol/{id}); yanıt 204. Hiçbir rakam kontrolden türemediği için kasa değişmez.</summary>
+    Task KasaKontrolSilAsync(int id, KasaKontrolSilYaz girdi);
     /// <summary>"Bu kontrolden beri değişenler" (GET api/kasa-kontrol/{id}/sonrasi; yalnız editör).</summary>
     Task<KasaKontrolSonrasiDto> KasaKontrolSonrasiAsync(int id);
     /// <summary>Kasa hareket dökümü (GET api/kasa-hareketleri); boş tarih sunucu varsayılanıdır (bitiş bugün, başlangıç ayın başı),

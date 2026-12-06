@@ -584,6 +584,17 @@ public class KasaKontrolVeAylikGiderTests
             // Sunucu gibi: tutarlar aynen, sürüm artar, güncel karşılaştırma alanları boş döner.
             return Task.FromResult(Gecmis.Single(k => k.Id == id) with { Surum = g.Surum + 1, FarkAciklamasi = g.Aciklama.Trim(), FarkAciklamaZamani = DateTimeOffset.Now, GuncelSistemBakiye = null, GuncelFark = null, SonradanDegisti = false });
         }
+        /// <summary>Kasa kontrolü silme (docs/specs/2026-12-05-kart-silme-geri-alma.md bölüm 2): başarıda kayıt geçmişten çıkar;
+        /// <see cref="KontrolSilmeHatasi"/> isteği o hatayla bitirir (ör. 409) ve kaydı bırakır.</summary>
+        public List<(int Id, KasaKontrolSilYaz Girdi)> KontrolSilmeleri = new(); public Exception? KontrolSilmeHatasi { get; set; }
+        public Task KasaKontrolSilAsync(int id, KasaKontrolSilYaz g)
+        {
+            KontrolSilmeleri.Add((id, g));
+            if (KontrolSilmeHatasi is { } hata)
+                return Task.FromException(hata);
+            Gecmis = Gecmis.Where(k => k.Id != id).ToList();
+            return Task.CompletedTask;
+        }
         public Task<KasaKontrolSonrasiDto> KasaKontrolSonrasiAsync(int id) { SonrasiIstekleri.Add(id); return Task.FromResult(Sonrasi ?? new KasaKontrolSonrasiDto(id, DateTimeOffset.Now, new DateOnly(2026, 9, 26), true, 100, 100, 100, [], [], [], false)); }
         public Task<KasaHareketleriDto> KasaHareketleriAsync(DateOnly? baslangic = null, DateOnly? bitis = null, int? kanalId = null)
         { DokumIstekleri.Add((baslangic, bitis, kanalId)); return Task.FromResult(Dokum ?? new KasaHareketleriDto(baslangic ?? new DateOnly(2026, 9, 1), bitis ?? new DateOnly(2026, 9, 26), kanalId, null, 0, 0, [])); }

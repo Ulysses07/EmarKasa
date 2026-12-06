@@ -23,6 +23,17 @@ public class KasaKontrolApiTests
         Assert.Equal("/api/takip/kartlar/2/masraflar", h.SonIstek!.RequestUri!.AbsolutePath);
         Assert.Equal("paylar", JsonSerializer.Deserialize<KartMasrafYaz>(h.SonGovde!, Json)!.DagilimOzeti);
     }
+    /// <summary>Kasa kontrolü silme (docs/specs/2026-12-05-kart-silme-geri-alma.md bölüm 2): DELETE gövdesinde istek kimliği, sürüm ve
+    /// gerekçe gider; yanıt 204.</summary>
+    [Fact]
+    public async Task Kasa_kontrolu_silme_DELETE_govdesinde_surum_ve_gerekce_gonderir()
+    {
+        var h = new SahteHandler().Kuyrukla(HttpStatusCode.NoContent);
+        var g = new KasaKontrolSilYaz(Guid.NewGuid(), 3, "Yanlış sayım");
+        await Client(h).KasaKontrolSilAsync(5, g);
+        Assert.Equal((HttpMethod.Delete, "/api/kasa-kontrol/5"), (h.SonIstek!.Method, h.SonIstek.RequestUri!.AbsolutePath));
+        Assert.Equal(g, JsonSerializer.Deserialize<KasaKontrolSilYaz>(h.SonGovde!, Json));
+    }
     // gap-denetim-izi-gozlemlenebilirlik-3 / gap-coklu-giris-cift-sayim-mutabakat-17: filigranlı liste, fark açıklaması, "kontrolden
     // beri değişenler" ve kasa hareket dökümü yolları, yöntemleri, gövdeleri ve alanları.
     [Fact]
