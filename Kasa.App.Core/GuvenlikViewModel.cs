@@ -33,6 +33,10 @@ public partial class GuvenlikViewModel(IYonetimApi api, AuthViewModel auth, stri
     [NotifyCanExecuteChangedFor(nameof(YedekIptalCommand))]
     private bool _yedekIndiriliyor;
     private CancellationTokenSource? _yedekIptal;
+    /// <summary>"Yedek ve sürüm" kartının iletisi ve hatası (sunucu yedeği indirme, sürüm ve yedek durumu okuma). "Hesap güvenliği"
+    /// kartının Hata ve Mesaj'ından ayrıdır: ayrı kartlar birbirinin iletisini göstermez (D11).</summary>
+    [ObservableProperty] private string? _yedekMesaji;
+    [ObservableProperty] private string? _yedekHatasi;
     [ObservableProperty] private bool _guncellemeGerekli;
     [ObservableProperty] private string? _indirmeAdresi;
     /// <summary>Yerel yedek bölümü yalnız servis kayıtlıysa (Windows masaüstü, editör) gösterilir.</summary>
@@ -79,6 +83,8 @@ public partial class GuvenlikViewModel(IYonetimApi api, AuthViewModel auth, stri
     }
     private Task SunucuDurumunuYukleAsync() => YurutAsync(async n =>
     {
+        YedekMesaji = null;
+        YedekHatasi = null;
         var s = await api.SurumAsync();
         if (!Gecerli(n))
             return;
@@ -100,7 +106,7 @@ public partial class GuvenlikViewModel(IYonetimApi api, AuthViewModel auth, stri
         // Sunucu disk uyarısını (asgari boş alanın altı, toplam boyut sınırı) ve bulunamayan belge uyarısını da verir.
         var uyarilar = new[] { y.Hata, y.RotasyonUyarisi, y.DiskUyarisi, y.BelgeUyarisi }.Where(u => !string.IsNullOrWhiteSpace(u)).ToList();
         YedekUyarisi = uyarilar.Count == 0 ? null : string.Join("\n", uyarilar);
-    });
+    }, hataIsle: hata => YedekHatasi = HataMesaji(hata));
     private static string Zaman(DateTimeOffset? tarih) => tarih?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "Henüz yok";
 
     /// <summary>Yedek ve veri diskinin boş alanı ve yedeklerin toplam boyutu (GB; eski sunucu göndermezse satır yok). Web (app.js)
@@ -161,7 +167,7 @@ public partial class GuvenlikViewModel(IYonetimApi api, AuthViewModel auth, stri
     /// geçersiz kılınır, sonra iptal edilir: iptal devamı Cancel() içinde ya da hemen başka iş parçacığında çalışabilir ve
     /// ekran hâlâ geçerliyse ayrılınmış ekrana 'iptal edildi' iletisi yazardı.</summary>
     public void EkrandanAyril() { BekleyenleriIptalEt(); _yedekIptal?.Cancel(); Temizle(); }
-    protected override void OturumTemizle() { _yedekIptal?.Cancel(); Temizle(); IndirmeAdresi = null; SonYayinSurumu = null; GuncellemeGerekli = false; YedekBilgisi = "Yedek durumu henüz alınmadı."; YedekUyarisi = null; SurumBilgisi = $"Uygulama {IstemciSurumu}"; }
+    protected override void OturumTemizle() { _yedekIptal?.Cancel(); Temizle(); IndirmeAdresi = null; SonYayinSurumu = null; GuncellemeGerekli = false; YedekBilgisi = "Yedek durumu henüz alınmadı."; YedekUyarisi = null; YedekMesaji = null; YedekHatasi = null; SurumBilgisi = $"Uygulama {IstemciSurumu}"; }
     /// <summary>Yedeği sunucudan belleğe almadan <paramref name="hedef"/>'e yazar. Sunucu yedeği isteğin içinde hazırladığı
     /// için büyük veritabanında dakikalar sürebilir; kullanıcı <see cref="YedekIptalCommand"/> ile vazgeçebilir.
     /// Başarıda indirme bilgisi, hata ya da iptalde null döner (hedefteki yarım içerik çağıranca silinir).</summary>
@@ -172,6 +178,8 @@ public partial class GuvenlikViewModel(IYonetimApi api, AuthViewModel auth, stri
         using var elle = yerelYedek?.ElleIndirmeBasladi();
         await YurutAsync(async n =>
         {
+            YedekMesaji = null;
+            YedekHatasi = null;
             using var iptal = new CancellationTokenSource();
             _yedekIptal = iptal;
             YedekIndiriliyor = true;
@@ -181,11 +189,11 @@ public partial class GuvenlikViewModel(IYonetimApi api, AuthViewModel auth, stri
                 if (!Gecerli(n))
                     return;
                 sonuc = bilgi;
-                Mesaj = $"Yedek indirildi ({Bicim.Boyut(bilgi.Boyut)}).";
+                YedekMesaji = $"Yedek indirildi ({Bicim.Boyut(bilgi.Boyut)}).";
             }
-            catch (OperationCanceledException) when (iptal.IsCancellationRequested) { if (Gecerli(n)) Mesaj = "Yedek indirme iptal edildi."; }
+            catch (OperationCanceledException) when (iptal.IsCancellationRequested) { if (Gecerli(n)) YedekMesaji = "Yedek indirme iptal edildi."; }
             finally { _yedekIptal = null; YedekIndiriliyor = false; }
-        });
+        }, hataIsle: hata => YedekHatasi = HataMesaji(hata));
         return sonuc;
     }
     [RelayCommand(CanExecute = nameof(YedekIndiriliyor))] private void YedekIptal() => _yedekIptal?.Cancel();

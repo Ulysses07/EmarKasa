@@ -128,6 +128,7 @@ public class UxSayfalariKaynakTests
     [Theory]
     [InlineData("AlislarPage.xaml")]
     [InlineData("AyarlarPage.xaml")]
+    [InlineData("AliciHesaplariAlani.xaml")]
     [InlineData("IslemlerPage.xaml")]
     public void Anahtar_ve_onay_kutulari_adlidir(string sayfa)
     {

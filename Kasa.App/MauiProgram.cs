@@ -120,6 +120,7 @@ public static class MauiProgram
         builder.Services.AddTransient<IslemlerViewModel>();
         builder.Services.AddTransient<AyarlarViewModel>();
         builder.Services.AddTransient<AlislarViewModel>();
+        builder.Services.AddTransient<AliciHesaplariViewModel>();
         builder.Services.AddTransient<GuvenlikViewModel>(sp => new GuvenlikViewModel(
             sp.GetRequiredService<IYonetimApi>(), sp.GetRequiredService<AuthViewModel>(), istemciPlatformu,
             sp.GetService<YerelYedekServisi>()));

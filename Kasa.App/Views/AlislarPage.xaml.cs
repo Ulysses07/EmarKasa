@@ -58,14 +58,17 @@ public partial class AlislarPage : ContentPage, Controls.IYenilenebilir, IQueryA
             _istenenAlisId = null;
         }
     }
+    /// <summary>Alıcı hesapları Ayarlar > Kullanıcılar'dadır (D11): kabuk gezinmesiyle oraya gider, sayfa bölüme kaydırır.</summary>
     private async void HesaplarTiklandi(object? sender, EventArgs e)
     {
-        _vm.HesaplariAcKapatCommand.Execute(null);
-        if (_vm.HesaplarAcik)
+        try
         {
-            AlisBolmeleri.IkinciyiAc();
-            await Task.Yield();
-            await DetayKaydirici.ScrollToAsync(AliciHesapAlani, ScrollToPosition.Start, true);
+            await Shell.Current.GoToAsync(AyarlarBolumIstegi.Rota(AyarlarBolumu.Kullanicilar));
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Ayarlar açılamadı: {ex}");
+            await DisplayAlertAsync("İşlem tamamlanamadı", "Ayarlar açılamadı. Menüden yeniden deneyin.", "Tamam");
         }
     }
     private async void YeniAlisTiklandi(object? sender, EventArgs e) => await YeniAlisAsync();
@@ -110,21 +113,6 @@ public partial class AlislarPage : ContentPage, Controls.IYenilenebilir, IQueryA
             await _vm.GerekceyleAsync(() => DisplayPromptAsync("Alışı sil",
                 $"{alis.Tedarikci} ({alis.Tarih:dd.MM.yyyy}): alış, kalemleri ve belgeleri silinecek. Bu işlem geri alınamaz. Silme nedenini yazın.",
                 "Sil", "Vazgeç", placeholder: "Gerekçe", maxLength: 2000), (gerekce, oturum) => _vm.SilAsync(alis, gerekce, oturum), bosGerekceGecerli: true);
-        }
-        finally { dugme.IsEnabled = true; }
-    }
-    /// <summary>Alıcı hesabı silinir: tek pencere hem uyarır hem gerekçe ister. Hesap satırdan, pencere açılmadan yakalanır; boş
-    /// gerekçe modele gider ve "Silme nedenini yazın." gösterilir.</summary>
-    private async void AliciSilTiklandi(object? sender, EventArgs e)
-    {
-        if (sender is not Button { CommandParameter: AliciDto alici } dugme || _vm.Mesgul)
-            return;
-        dugme.IsEnabled = false;
-        try
-        {
-            await _vm.GerekceyleAsync(() => DisplayPromptAsync("Alıcı hesabını sil",
-                $"{alici.Ad} ({alici.Kullanici}): alıcı hesabı silinecek; açık oturumu kapanır. Bu işlem geri alınamaz. Silme nedenini yazın.",
-                "Sil", "Vazgeç", placeholder: "Gerekçe", maxLength: 2000), (gerekce, oturum) => _vm.AliciSilAsync(alici, gerekce, oturum), bosGerekceGecerli: true);
         }
         finally { dugme.IsEnabled = true; }
     }
