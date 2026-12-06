@@ -73,6 +73,27 @@ public class KasaKontrolApiTests
         await c.KasaHareketleriAsync(bitis: new DateOnly(2026, 1, 31));
         Assert.Equal("?bitis=2026-01-31", h.SonIstek!.RequestUri!.Query);
     }
+    /// <summary>Değişiklik geçmişi (GET api/denetim): yalnız dolu süzgeçler sorguya girer, tarihler yyyy-MM-dd, kayıt türü kaçışlıdır;
+    /// sayfalama oncekiId ve adet ile; yanıt DenetimOlayDto listesidir.</summary>
+    [Fact]
+    public async Task Degisiklik_gecmisi_yalniz_dolu_suzgecleri_tarih_ve_sayfalamayla_sorgular()
+    {
+        const string olay = """[{"id":42,"zaman":"2026-12-01T09:00:00+00:00","aktorRol":"editor","aktorId":1,"istemciIp":null,"tur":"Degistir","varlik":"Islem","varlikId":"7","oncekiJson":"{\"Tutar\":1}","yeniJson":"{\"Tutar\":2}","gerekce":null,"istekId":null,"traceId":null,"kilitAcmaOlayiId":null}]""";
+        var h = new SahteHandler().Kuyrukla(HttpStatusCode.OK, olay).Kuyrukla(HttpStatusCode.OK, "[]").Kuyrukla(HttpStatusCode.OK, "[]").Kuyrukla(HttpStatusCode.OK, "[]");
+        var c = Client(h);
+        var liste = await c.DegisiklikGecmisiAsync(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 6), "Islem", 90, 50);
+        Assert.Equal((HttpMethod.Get, "/api/denetim", "?varlik=Islem&baslangic=2026-12-01&bitis=2026-12-06&oncekiId=90&adet=50"),
+            (h.SonIstek!.Method, h.SonIstek.RequestUri!.AbsolutePath, h.SonIstek.RequestUri.Query));
+        var satir = Assert.Single(liste);
+        Assert.Equal((42, "Degistir", "Islem", "7", "editor"), (satir.Id, satir.Tur, satir.Varlik, satir.VarlikId, satir.AktorRol));
+        Assert.Equal(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero), satir.Zaman);
+        await c.DegisiklikGecmisiAsync();
+        Assert.Equal("", h.SonIstek!.RequestUri!.Query);
+        await c.DegisiklikGecmisiAsync(bitis: new DateOnly(2026, 1, 31), varlik: "  ", adet: 20);
+        Assert.Equal("?bitis=2026-01-31&adet=20", h.SonIstek!.RequestUri!.Query);
+        await c.DegisiklikGecmisiAsync(varlik: "Aylık Gider&Ödeme");
+        Assert.Equal("?varlik=Ayl%C4%B1k%20Gider%26%C3%96deme", h.SonIstek!.RequestUri!.Query, ignoreCase: true);
+    }
     [Fact]
     public async Task Eski_sunucunun_kontrol_yanitlari_yeni_alanlari_varsayilanla_okunur()
     {

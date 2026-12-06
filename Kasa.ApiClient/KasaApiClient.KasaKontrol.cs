@@ -26,6 +26,26 @@ public sealed partial class KasaApiClient : IKasaKontrolApi, IAylikGiderApi
             q.Add("kanalId=" + k.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return q.Count == 0 ? "api/kasa-hareketleri" : "api/kasa-hareketleri?" + string.Join("&", q);
     }
+    public Task<IReadOnlyList<DenetimOlayDto>> DegisiklikGecmisiAsync(DateOnly? baslangic = null, DateOnly? bitis = null, string? varlik = null, int? oncekiId = null, int? adet = null)
+        => GetAsync<IReadOnlyList<DenetimOlayDto>>(DegisiklikGecmisiYolu(baslangic, bitis, varlik, oncekiId, adet));
+
+    /// <summary>Geçmiş sorgusu: yalnız dolu süzgeçler, tarihler yyyy-MM-dd, kayıt türü kaçışlı.</summary>
+    internal static string DegisiklikGecmisiYolu(DateOnly? baslangic, DateOnly? bitis, string? varlik, int? oncekiId, int? adet)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var q = new List<string>();
+        if (varlik is { Length: > 0 } v && !string.IsNullOrWhiteSpace(v))
+            q.Add("varlik=" + Uri.EscapeDataString(v.Trim()));
+        if (baslangic is { } b)
+            q.Add("baslangic=" + b.ToString("yyyy-MM-dd", inv));
+        if (bitis is { } s)
+            q.Add("bitis=" + s.ToString("yyyy-MM-dd", inv));
+        if (oncekiId is { } o)
+            q.Add("oncekiId=" + o.ToString(inv));
+        if (adet is { } a)
+            q.Add("adet=" + a.ToString(inv));
+        return q.Count == 0 ? "api/denetim" : "api/denetim?" + string.Join("&", q);
+    }
     public Task<IReadOnlyList<AylikGiderSablonDto>> AylikGiderSablonlariAsync() => GetAsync<IReadOnlyList<AylikGiderSablonDto>>("api/aylik-giderler/sablonlar");
     public Task<AylikGiderSablonDto> AylikGiderSablonKaydetAsync(int? id, AylikGiderSablonYaz girdi) => GonderJsonAsync<AylikGiderSablonDto>(id is null ? HttpMethod.Post : HttpMethod.Put, id is null ? "api/aylik-giderler/sablonlar" : $"api/aylik-giderler/sablonlar/{id}", girdi);
     public Task AylikGiderSablonSilAsync(int id, AylikGiderSablonSilYaz girdi) => GonderJsonAsync(HttpMethod.Delete, $"api/aylik-giderler/sablonlar/{id}", girdi);

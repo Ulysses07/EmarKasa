@@ -31,8 +31,17 @@ public sealed class BildirimPage : TakipSayfasi<BildirimViewModel>
             TakipUi.Alan("Saat", TakipUi.Girdi(nameof(vm.Saat), sayi: true)),
             TakipUi.Alan("Dakika", TakipUi.Girdi(nameof(vm.Dakika), sayi: true)),
             TakipUi.Birincil(TakipUi.Dugme("Ayarları kaydet", nameof(vm.KaydetCommand)))));
-        Govde.Add(TakipUi.Kart("Hatırlatmalar", TakipUi.Liste<BildirimSatiri>(nameof(vm.Bildirimler), vm.OkunduAsync, "Okundu işaretle", x => !x.Veri.Okundu),
-            TakipUi.DugmeSatiri(TakipUi.Tikla("Kartları aç", () => Shell.Current.GoToAsync("//kartlar")), TakipUi.Tikla("Kredileri aç", () => Shell.Current.GoToAsync("//krediler")))));
+        // Satır eylemi Windows bildirimine tıklamayla aynı yoldur (BildirimHedefi): ilgili kart, kredi ya da çek açılır ve bildirim
+        // okundu işaretlenir (BL-01). Kayıt yoksa eylem yalnız okundu işaretler.
+        var tumunuOkundu = TakipUi.Dugme("Tümünü okundu işaretle", nameof(vm.TumunuOkunduCommand));
+        tumunuOkundu.SetBinding(IsVisibleProperty, nameof(vm.OkunmamisVar));
+        Govde.Add(TakipUi.Kart("Hatırlatmalar",
+            TakipUi.Liste<BildirimSatiri>(nameof(vm.Bildirimler), async satir =>
+            {
+                if (await vm.AcAsync(satir) is { } rota)
+                    await Shell.Current.GoToAsync(rota);
+            }, "Okundu işaretle", x => x.EylemGorunur, x => x.EylemMetni, aciklama: x => $"{x.EylemMetni}: {x.Veri.Baslik}"),
+            tumunuOkundu));
         Govde.Add(TakipUi.Kart("İzin verilmiş cihazlar",
 #if WINDOWS
             TakipUi.Metin("Tarayıcı da kayıtlıysa bildirim iki kez gelir; tarayıcı kaydını buradan kapatın."),

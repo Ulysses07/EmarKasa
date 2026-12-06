@@ -45,8 +45,16 @@ internal static class KasaKontrolAlanlari
                         await vm.DegistirAsync(kapat, yil, ay, gerekce, oturum, surum.Value);
                 });
         }
+        // AY-02: yalnız kilit durumuna ve seçili aya göre uygulanabilir düğme görünür; kilidi açmak yıkıcı olduğundan tehlike biçimindedir.
+        rapor.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(rapor.Yil) or nameof(rapor.Ay))
+                vm.SeciliAy(rapor.Yil, rapor.Ay);
+        };
+        vm.SeciliAy(rapor.Yil, rapor.Ay);
         var body = Kart("Ay kilidi", Bagli(nameof(vm.DurumMetni)), Yardim("Üstte seçili ay kullanılır. Ayı kapatmak o ayın sonuna kadar geçmişi korur; açmak seçilen ayı ve sonrasını açar."),
-            Editor(Tikla("Seçili ayı kapat", () => Degistir(true))), Editor(Tikla("Seçili ayı ve sonrasını aç", () => Degistir(false))), Liste<AyKilidiSatiri>(nameof(vm.Gecmis)));
+            Editor(Tikla("Seçili ayı kapat", () => Degistir(true)), nameof(vm.KapatGorunur)),
+            Editor(Tehlikeli(Tikla("Seçili ayı ve sonrasını aç", () => Degistir(false))), nameof(vm.AcGorunur)), Liste<AyKilidiSatiri>(nameof(vm.Gecmis)));
         return Durum(vm, body);
     }
 }

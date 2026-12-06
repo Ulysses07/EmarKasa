@@ -43,7 +43,7 @@
 
                     <Label Text="Şifre" Style="{StaticResource LblField}" Margin="0,14,0,6" />
                     <Border Style="{StaticResource FieldBorder}">
-                        <Entry Text="{Binding Sifre}" IsPassword="True" Placeholder="••••••••"
+                        <Entry x:Name="SifreGirdisi" Text="{Binding Sifre}" IsPassword="True" Placeholder="••••••••"
                                SemanticProperties.Description="Şifre" />
                     </Border>
 
@@ -105,9 +105,13 @@
                 </VerticalStackLayout>
             </Border>
 
-            <Label Text="İzleyici girişi için kullanıcı adını boş bırakın."
+            <!-- GR-02: izleyici girişi boş kullanıcı adıdır; bağlantı kullanıcı adını boşaltır ve şifre alanına odaklanır. -->
+            <Button Text="İzleyici olarak gir" Clicked="IzleyiciTiklandi" Style="{StaticResource BtnLink}"
+                    HorizontalOptions="Center" Margin="0,12,0,0" MinimumHeightRequest="44"
+                    SemanticProperties.Description="İzleyici olarak gir: kullanıcı adını boşaltır, izleyici şifresini yazın" />
+            <Label Text="Kullanıcı adı boş kalır; yalnız izleyici şifresi yazılır."
                    Style="{StaticResource LblRowSecondary}" FontSize="12"
-                   HorizontalTextAlignment="Center" Margin="0,16,0,0" />
+                   HorizontalTextAlignment="Center" Margin="0,0,0,0" />
             <Button Text="Uygulama güncellemeleri" Clicked="GuncellemelerTiklandi" Style="{StaticResource BtnSecondary}"
                     Margin="0,12,0,0" MinimumHeightRequest="44" />
         </VerticalStackLayout>

@@ -5,7 +5,7 @@ namespace Kasa.App.Views;
 
 /// <summary>Kasa kontrolü (docs/specs/2026-11-26-slop-temizligi.md §8; Kasalar'dan ayrıldı): kanal alt limit uyarıları, karşılaştırma
 /// geçmişi, istenince açılan gerçek bakiye karşılaştırması, seçilen kontrolden beri değişenler ve kasa hareket dökümü. Alt limitler
-/// Ayarlar'da düzenlenir. Karşılaştırma ve açıklama yalnız editörde görünür; geçmiş, uyarılar ve döküm izleyiciye de açıktır.</summary>
+/// Ayarlar'da düzenlenir. Karşılaştırma, açıklama ve değişiklik geçmişi yalnız editörde görünür; geçmiş, uyarılar ve döküm izleyiciye de açıktır.</summary>
 public sealed class KasaKontrolPage : TakipSayfasi<KasaKontrolViewModel>, Controls.IKisayolHedefi
 {
     /// <summary>Ctrl+N "Yeni karşılaştırma" (yalnız editör), Ctrl+S yalnız karşılaştırma formu açıkken kaydeder.</summary>
@@ -75,6 +75,18 @@ public sealed class KasaKontrolPage : TakipSayfasi<KasaKontrolViewModel>, Contro
         aralik.Add(Alan("Kasa", Secim(nameof(vm.DokumKasalari), nameof(vm.DokumKasa))), 2);
         Govde.Add(Kart("Kasa hareket dökümü", aralik, Dugme("Dökümü göster", nameof(vm.DokumGetirCommand)),
             Goster(Bagli(nameof(vm.DokumOzeti)), nameof(vm.DokumOzeti), true), Liste<KasaHareketiSatiri>(nameof(vm.DokumSatirlari), bosMetin: false)));
+
+        // Değişiklik geçmişi (KS-04; yalnız editör, sunucu ucu da yalnız editöre açık): istenince okunur, sayfa açılışı yavaşlamaz.
+        // Satırlar "bu kontrolden beri değişenler" ile aynıdır; geçmişte başlığın sonunda değişikliği yapan da yazılır.
+        var gecmisAralik = new Controls.UyumluIzgara { ColumnSpacing = 12, RowSpacing = 12, ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star), new(GridLength.Star) } };
+        gecmisAralik.Add(Alan("Başlangıç", Tarih(nameof(vm.GecmisBaslangic))));
+        gecmisAralik.Add(Alan("Bitiş", Tarih(nameof(vm.GecmisBitis))), 1);
+        gecmisAralik.Add(Alan("Kayıt türü", Secim(nameof(vm.GecmisTurleri), nameof(vm.GecmisTur))), 2);
+        Govde.Add(Editor(Kart("Değişiklik geçmişi",
+            Yardim("Kasayı ve kayıtları kimin, ne zaman değiştirdiği. Yeniden eskiye; varsayılan son 7 gün."),
+            gecmisAralik, Dugme("Geçmişi göster", nameof(vm.GecmisiGosterCommand)),
+            Goster(Bagli(nameof(vm.GecmisOzeti)), nameof(vm.GecmisOzeti), true), Liste<KasaKontrolDegisiklikSatiri>(nameof(vm.DegisiklikGecmisi), bosMetin: false),
+            Goster(Dugme("Daha fazla", nameof(vm.GecmisDahaFazlaCommand)), nameof(vm.GecmisDahaFazlaVar)))));
 
         // Açılan form, kayıt hatası ve başarı iletisi görünür yere kaydırılır (hata ve ileti sayfa başlığındadır).
         vm.PropertyChanged += (_, e) =>

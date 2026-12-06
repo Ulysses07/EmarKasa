@@ -2,8 +2,8 @@ using Kasa.ApiClient;
 
 namespace Kasa.Sozlesme.Tests;
 
-/// <summary>İptal gerekçesi ve iptal anı (denetim izinden) istemci türlerine taşınır. Değişiklik geçmişinin kendisi (GET api/denetim)
-/// masaüstünde okunmaz; web ve sunucu testleri (DenetimIziTests) kapsar.</summary>
+/// <summary>İptal gerekçesi ve iptal anı (denetim izinden) istemci türlerine taşınır; değişiklik geçmişi (GET api/denetim) tarih, kayıt
+/// türü ve sayfa süzgeçleriyle istemci türüne birebir okunur. Sunucu davranışını DenetimIziTests ayrıca kapsar.</summary>
 public class DenetimSozlesmeTests : SozlesmeTemeli
 {
     /// <summary>İptal edilen aylık gider ödemesi ay listesinin ayrı iptal listesinde, iptal edilen ekstre satırı belgenin kayıt
@@ -37,5 +37,28 @@ public class DenetimSozlesmeTests : SozlesmeTemeli
         var satir = Assert.Single((await o.Ekstre.EkstreBelgeAsync(belge.Id)).Kayitlar);
         Assert.Equal((true, "Yanlış satır"), (satir.Iptal, satir.IptalAciklamasi));
         Assert.NotNull(satir.IptalZamani);
+    }
+
+    /// <summary>Gerçek sunucuda editörün değişiklik geçmişi: kayıt türü ve tarih süzgeci, iki sayfalık okuma ve izleyiciye kapalılık.</summary>
+    [Fact]
+    [SozlesmeKapsami(nameof(IKasaKontrolApi.DegisiklikGecmisiAsync), nameof(IKasaApi.IslemOlusturAsync), nameof(IKasaApi.IslemGuncelleAsync))]
+    public async Task Degisiklik_gecmisi_tarih_ve_kayit_turu_suzgeciyle_sayfa_sayfa_istemci_turune_okunur()
+    {
+        var o = await Editor();
+        await o.Kasa.AyarGuncelleAsync(new AyarYaz(Baslangic, 1000m));
+        var gider = await o.Kasa.IslemOlusturAsync(new IslemYaz(Bugun, "Geçmiş", 10m, "MEZAT", GiderTipi.Cari, null));
+        await o.Kasa.IslemGuncelleAsync(gider.Id, new IslemYaz(Bugun, "Geçmiş", 20m, "MEZAT", GiderTipi.Cari, null));
+
+        var tumu = await o.Kontrol.DegisiklikGecmisiAsync(Bugun, Bugun, "Islem");
+        Assert.Equal(["Degistir", "Ekle"], tumu.Select(x => x.Tur));
+        Assert.All(tumu, x => Assert.Equal((gider.Id.ToString(), "editor"), (x.VarlikId, x.AktorRol)));
+        Assert.Contains("Tutar", tumu[0].YeniJson);
+        var ilk = await o.Kontrol.DegisiklikGecmisiAsync(Bugun, Bugun, "Islem", adet: 1);
+        var ikinci = await o.Kontrol.DegisiklikGecmisiAsync(Bugun, Bugun, "Islem", oncekiId: ilk[^1].Id, adet: 1);
+        Assert.Equal(tumu.Select(x => x.Id), ilk.Concat(ikinci).Select(x => x.Id));
+        Assert.Empty(await o.Kontrol.DegisiklikGecmisiAsync(Bugun.AddDays(1), varlik: "Islem"));
+        Assert.Empty(await o.Kontrol.DegisiklikGecmisiAsync(bitis: Bugun.AddDays(-1), varlik: "Islem"));
+        var hata = await Assert.ThrowsAsync<KasaApiException>(() => o.Kontrol.DegisiklikGecmisiAsync(Bugun, Bugun.AddDays(-1)));
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, hata.DurumKodu);
     }
 }

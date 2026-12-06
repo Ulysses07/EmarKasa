@@ -222,6 +222,9 @@ public partial class CekTakipViewModel(ICekApi api, IKasaApi finans, AuthViewMod
     /// <summary>Ekranda gösterilen listenin sorgusu (süzgeçler ve arama); hiç liste yokken ya da başka sorgunun hatasından sonra null.</summary>
     private readonly record struct CekSorgusu(string? Yon, string? Durum, string? Ara, DateOnly? Bas, DateOnly? Son);
     private CekSorgusu? _gosterilenSorgu;
+    /// <summary>En son İSTENEN sorgu (süren istek dahil; SonIstekHatti son isteği kazandırır). Arama gecikmesi bununla karşılaştırır: kutu
+    /// boşaltılırsa süren eski isteğin yerine yenisi istenir.</summary>
+    private CekSorgusu? _istenenSorgu;
 
     /// <summary>Liste, özet ve kasa seçenekleri; süzgeç istek anında yakalanır. Son istek kazanır: süren yükleme yeni süzgeci
     /// engellemez, yalnız en son isteğin sonucu uygulanır. Son veri yalnız aynı sorgu içindir (tasarım 2026-10-02 §3): aynı sorgunun
@@ -230,6 +233,7 @@ public partial class CekTakipViewModel(ICekApi api, IKasaApi finans, AuthViewMod
     {
         SonVeriyiGoster();
         var sorgu = CiplerinSorgusu();
+        _istenenSorgu = sorgu;
         return ListeHatti.YukleAsync(async _ =>
         {
             var kanallar = await finans.KanallarAsync();
@@ -243,7 +247,7 @@ public partial class CekTakipViewModel(ICekApi api, IKasaApi finans, AuthViewMod
     private void Uygula(CekSorgusu sorgu, IReadOnlyList<KanalDto> kanallar, IReadOnlyList<CekDto> cekler, CekOzetDto ozet)
     {
         Yansit(kanallar, cekler, ozet);
-        _gosterilenSorgu = sorgu;
+        _gosterilenSorgu = _istenenSorgu = sorgu;
         Tamamlandi(sorgu.ToString(), (kanallar, cekler, ozet));
     }
 
@@ -302,7 +306,7 @@ public partial class CekTakipViewModel(ICekApi api, IKasaApi finans, AuthViewMod
         }, v =>
         {
             SuzgecleriYaz(v.Yon, CekSuzgecleri.Hepsi, null, null);
-            Ara = "";
+            AramayiYaz("");
             Uygula(new(v.Yon, CekSuzgecleri.Hepsi, null, null, null), v.kanallar, v.cekler, v.ozet);
         }, hata => SorguHatasi(ekrandaki, hata));
     }
@@ -411,7 +415,7 @@ public partial class CekTakipViewModel(ICekApi api, IKasaApi finans, AuthViewMod
             default:
                 throw new ArgumentOutOfRangeException(nameof(suzgec), suzgec, null);
         }
-        Ara = "";
+        AramayiYaz("");
         return YukleAsync();
     }
 
@@ -430,6 +434,51 @@ public partial class CekTakipViewModel(ICekApi api, IKasaApi finans, AuthViewMod
     }
 
     [RelayCommand] private Task AraAsync() => YukleAsync();
+
+    /// <summary>Arama kutusuna yazılırken son tuştan bu kadar sonra kendiliğinden aranır (Enter hemen arar; ÇK-05).</summary>
+    internal static readonly TimeSpan AramaBekleme = TimeSpan.FromMilliseconds(300);
+    private CancellationTokenSource? _araBekleyen;
+    private bool _araKodlaYazildi;
+
+    partial void OnAraChanged(string value)
+    {
+        _araBekleyen?.Cancel();
+        _araBekleyen = null;
+        if (_araKodlaYazildi)
+            return;
+        var iptal = _araBekleyen = new CancellationTokenSource();
+        _ = GecikmeliAraAsync(iptal.Token);
+    }
+
+    /// <summary>Aramayı kod yazdığında (süzgeç değişimi, oturum sonu) bekleyen arama başlatılmaz; ilgili yükleme zaten yapılır.</summary>
+    private void AramayiYaz(string deger)
+    {
+        _araKodlaYazildi = true;
+        try
+        {
+            Ara = deger;
+        }
+        finally
+        {
+            _araKodlaYazildi = false;
+        }
+    }
+
+    /// <summary>Bekleme dolunca, ekrandaki liste bu sorgunun değilse yükler (Enter ya da süzgeç yüklemesi aynı sorguyu zaten
+    /// getirdiyse yeniden istenmez). Devam eden istek yeni yazıyla iptal edilir.</summary>
+    private async Task GecikmeliAraAsync(CancellationToken iptal)
+    {
+        try
+        {
+            await Task.Delay(AramaBekleme, _zaman, iptal);
+            if (CiplerinSorgusu() != _istenenSorgu)
+                await YukleAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            // Yeni harf yazıldı: bekleme yeniden başlar.
+        }
+    }
 
     [RelayCommand]
     private Task VadeSuzgeciniKaldirAsync()
@@ -743,7 +792,8 @@ public partial class CekTakipViewModel(ICekApi api, IKasaApi finans, AuthViewMod
         TopluKapatOnaysiz();
         _sonKanal = null;
         SuzgecleriYaz(CekYonleri.Verilen, CekSuzgecleri.Portfoyde, null, null);
-        Ara = "";
+        _araBekleyen?.Cancel();
+        AramayiYaz("");
         _listeHatti?.Birak();
         _kayit.Temizle();
         _topluKayit.Temizle();

@@ -7,8 +7,13 @@ using Kasa.Core.Kodlar;
 namespace Kasa.App.Core;
 
 public record GiderSecimi(string Kod, string Ad);
-public partial class AylikGiderViewModel(IAylikGiderApi api, IKasaApi finans, AuthViewModel auth) : OturumluViewModel(auth), IKaydedilmemisForm
+public partial class AylikGiderViewModel(IAylikGiderApi api, IKasaApi finans, AuthViewModel auth, TimeProvider? zaman = null) : OturumluViewModel(auth), IKaydedilmemisForm
 {
+    private readonly TimeProvider _zaman = zaman ?? TimeProvider.System;
+    private DateOnly Bugun => DateOnly.FromDateTime(_zaman.GetLocalNow().DateTime);
+    /// <summary>Planlanan tarihi geçmiş, ödenmemiş satırlar (AG-04).</summary>
+    public int GecikenSayisi => Kayitlar.Count(x => x.Gecikti);
+    public string GecikmeMetni => GecikenSayisi is var n and > 0 ? $"{n} ödeme gecikti." : "";
     /// <summary>Şablon formunun hataları (tasarım 2026-10-02 §1). Sunucu aylık gider hatalarını alan adı olmadan ({ hata }) döndürür:
     /// sunucu iletisi genel hataya gider.</summary>
     public AlanHatalari SablonHatalari { get; } = new();
@@ -149,7 +154,9 @@ public partial class AylikGiderViewModel(IAylikGiderApi api, IKasaApi finans, Au
     private void AyiYansit(AylikGiderAyDto a)
     {
         _ayVerisi = a;
-        TakipMetni.Doldur(Kayitlar, a.Kayitlar.Select(x => new AylikGiderSatiri(x)));
+        TakipMetni.Doldur(Kayitlar, a.Kayitlar.Select(x => new AylikGiderSatiri(x, Bugun)));
+        OnPropertyChanged(nameof(GecikenSayisi));
+        OnPropertyChanged(nameof(GecikmeMetni));
         TakipMetni.Doldur(Iptaller, (a.Iptaller ?? []).Select(x => new AylikGiderIptalSatiri(x)));
         OnPropertyChanged(nameof(IptalVar));
         // Ay adı gezginde yazar (AyBasligi); özet yalnız toplamlar.
@@ -391,12 +398,15 @@ public partial class AylikGiderViewModel(IAylikGiderApi api, IKasaApi finans, Au
     });
     protected override void OturumTemizle() { _ayVerisi = null; Kayitlar.Clear(); Iptaller.Clear(); OnPropertyChanged(nameof(IptalVar)); Sablonlar.Clear(); Kanallar.Clear(); KanalSecimleri.Clear(); SeciliOdeme = null; AyOzeti = OdemeNotu = ""; YeniForm(); OdemeHatalari.Temizle(); foreach (var k in new[] { _sablonKey, _odemeKey, _iptalKey, _sablonSilKey }) k.Temizle(); }
 }
-public record AylikGiderSatiri(AylikGiderSatirDto Veri) : ITutarliSatir
+/// <param name="Bugun">Gecikme denetiminin günü; verilmezse gecikme gösterilmez.</param>
+public record AylikGiderSatiri(AylikGiderSatirDto Veri, DateOnly? Bugun = null) : ITutarliSatir
 {
+    /// <summary>Ödenmemiş plan satırının planlanan tarihi geçmiş (iptal edilmiş satır gecikmiş sayılmaz).</summary>
+    public bool Gecikti => Veri.Durum == AylikGiderDurumlari.Planlandi && Bugun is { } b && Veri.PlanlananTarih < b;
     /// <summary>Ayın ödemesi kaydedilmiş (sunucu durumu "Odendi"); ödenmemiş plan ödeme bekler.</summary>
     public bool OdendiMi => Veri.Durum == AylikGiderDurumlari.Odendi;
     public decimal SatirTutari => -Veri.Tutar;
-    public string Baslik => $"{Veri.Ad} · " + (OdendiMi ? "Ödendi" : "Ödeme bekliyor");
+    public string Baslik => $"{Veri.Ad} · " + (OdendiMi ? "Ödendi" : Gecikti ? $"{Bugun!.Value.DayNumber - Veri.PlanlananTarih.DayNumber} gün gecikti" : "Ödeme bekliyor");
     public string Ozet => $"Planlanan {Veri.PlanlananTarih:dd.MM.yyyy}" + (Veri.OdemeTarihi is { } t ? $" · ödeme {t:dd.MM.yyyy}" : "") + "\n" + (Veri.DagilimTuru == DagilimBicimleri.Genel ? "Yalnız genel kasa" : TakipMetni.Paylar(Veri.Dagilimlar));
 }
 /// <summary>İptal edilmiş aylık gider ödemesi (salt okunur): ödeme tarihi, iptal anı (sürüm öncesi iptalde bilinmez) ve gerekçe.</summary>

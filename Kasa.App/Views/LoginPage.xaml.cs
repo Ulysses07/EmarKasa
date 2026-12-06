@@ -16,6 +16,11 @@ public partial class LoginPage : ContentPage
                 ((AppShell)Shell.Current).MenuyuAc();
         };
     }
+    private void IzleyiciTiklandi(object? sender, EventArgs e)
+    {
+        _vm.IzleyiciSecCommand.Execute(null);
+        SifreGirdisi.Focus();
+    }
     private async void GuncellemelerTiklandi(object? sender, EventArgs e)
     {
         if (Shell.Current is AppShell shell)
