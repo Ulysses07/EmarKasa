@@ -99,7 +99,8 @@ public class TakipSozlesmeTests : SozlesmeTemeli
     [Fact]
     [SozlesmeKapsami(nameof(IFinansTakipApi.TakipKrediKaydetAsync), nameof(IFinansTakipApi.TakipTaksitKaydetAsync), nameof(IFinansTakipApi.TakipKrediKapatAsync),
         nameof(IFinansTakipApi.TakipKrediDurumAsync), nameof(IFinansTakipApi.TakipKrediGecisOnizlemeAsync), nameof(IFinansTakipApi.TakipKrediGecisAsync),
-        nameof(IFinansTakipApi.TakipKredilerAsync), nameof(IFinansTakipApi.TakipOzetAsync), nameof(IFinansTakipApi.TakipKrediSilAsync))]
+        nameof(IFinansTakipApi.TakipKredilerAsync), nameof(IFinansTakipApi.TakipOzetAsync), nameof(IFinansTakipApi.TakipKrediSilAsync),
+        nameof(IFinansTakipApi.TakipKrediKapamaGeriAlOnizleAsync), nameof(IFinansTakipApi.TakipKrediKapamaGeriAlAsync))]
     public async Task Takip_kredisi_yasam_dongusu_istemci_turlerine_birebir_uyar()
     {
         var o = await Editor();
@@ -116,6 +117,16 @@ public class TakipSozlesmeTests : SozlesmeTemeli
         kredi = await o.Takip.TakipKrediKapatAsync(kredi.Id, new KrediKapatYaz(Yeni(), kredi.Surum, Bugun.AddDays(1), 4000m, "Erken kapama"));
         Assert.Contains(kredi.Taksitler, t => t.Tarih == Bugun.AddDays(1) && t.Tutar == 4000m && t.Durum == "Bekliyor");
         Assert.All(kredi.Taksitler.Where(t => t.Tarih > Bugun.AddDays(1)), t => Assert.Equal("Iptal", t.Durum));
+        // Erken kapamayı geri alma (docs/specs/2026-12-05-kart-silme-geri-alma.md bölüm 4): önizleme geri gelecek taksitleri sayar,
+        // geri alma kapama taksidini siler; kredi sonra yeniden kapatılabilir.
+        var geriAlma = await o.Takip.TakipKrediKapamaGeriAlOnizleAsync(kredi.Id);
+        Assert.Equal(kredi.Taksitler.Count(t => t.Durum == "Iptal"), geriAlma.GeriGelenSayisi);
+        Assert.Equal((Bugun.AddDays(1), 4000m), (geriAlma.Tarih, geriAlma.Tutar));
+        kredi = await o.Takip.TakipKrediKapamaGeriAlAsync(kredi.Id, new KrediKapamaGeriAlYaz(Yeni(), kredi.Surum, "Yanlış kapama"));
+        Assert.DoesNotContain(kredi.Taksitler, t => t.Not?.StartsWith("Erken kapama", StringComparison.Ordinal) == true);
+        Assert.DoesNotContain(kredi.Taksitler, t => t.Durum == "Iptal");
+        kredi = await o.Takip.TakipKrediKapatAsync(kredi.Id, new KrediKapatYaz(Yeni(), kredi.Surum, Bugun.AddDays(1), 4000m, "Erken kapama"));
+        Assert.Single(kredi.Taksitler, t => t.Not == "Erken kapama: Erken kapama" && t.Durum == "Bekliyor");
         kredi = await o.Takip.TakipKrediDurumAsync(kredi.Id, new TakipDurumYaz(Yeni(), kredi.Surum, false, "Kapandı"));
         Assert.False(kredi.Aktif);
 

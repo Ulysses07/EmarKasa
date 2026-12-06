@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kasa.Api.Data;
+using Kasa.Api.Denetim;
 using Kasa.Core;
 using Kasa.Core.Kodlar;
 using Microsoft.EntityFrameworkCore;
@@ -403,6 +404,27 @@ public static partial class FinansTakipEndpoints
                 return id;
             }, gerekce: dto.Aciklama, oncekiJson: () => kayit);
         }).RequireAuthorization("Editor");
+        // Erken kapamayı geri alma (docs/specs/2026-12-05-kart-silme-geri-alma.md bölüm 4). Önizleme uyarıdaki geri gelecek taksit
+        // sayısını verir: istemci bunu hesaplayamaz, çünkü elle iptal edilmiş taksit kapamanın iptalinden ayırt edilemez.
+        api.MapGet("/krediler/{id:int}/erken-kapama-geri-al", (int id, KasaDbContext db) => View(db, () =>
+        {
+            Require(db.Krediler.Any(k => k.Id == id), "Kredi bulunamadı.", 404);
+            ManagedLoan(db, id);
+            var (kapama, geriGelenler) = KapamaGeriAlmaPlani(db, id);
+            return new KrediKapamaGeriAlDto(kapama.Id, kapama.Tarih, kapama.Tutar, geriGelenler.Count);
+        })).RequireAuthorization("Editor");
+        // Geri alma her zaman yapılabilir (sahibinin kararı A): kapama ödemesi ve geri gelen taksitlerin kasa etkisi taksitlerden türer,
+        // kapalı aya dokunan değişikliği ay kilidi (AyKilidiKurallari) reddeder.
+        api.MapPost("/krediler/{id:int}/erken-kapama-geri-al", (int id, KrediKapamaGeriAlYaz dto, KasaDbContext db) => Change(db, false, id, dto.Surum, dto.IstekId, "KrediKapamaGeriAl", dto, () =>
+        {
+            ManagedLoan(db, id);
+            Text(dto.Aciklama);
+            var (kapama, geriGelenler) = KapamaGeriAlmaPlani(db, id);
+            foreach (var taksit in geriGelenler)
+                taksit.Iptal = false;
+            db.TakipKrediTaksitler.Remove(kapama);
+            return id;
+        }, gerekce: dto.Aciklama)).RequireAuthorization("Editor");
         api.MapPost("/krediler/{id:int}/gecis-onizleme", (int id, KrediGecisYaz dto, KasaDbContext db) => View(db, () => LoanPreview(db, id, dto))).RequireAuthorization("Editor");
         api.MapPost("/krediler/{id:int}/gecis", (int id, KrediGecisYaz dto, KasaDbContext db) => Change(db, false, id, dto.Surum, dto.IstekId, "KrediGecis", dto, () =>
         {
@@ -455,6 +477,34 @@ public static partial class FinansTakipEndpoints
         db.SaveChanges();
         return Results.NoContent();
     }));
+
+    /// <summary>Erken kapamayı geri alma planı (docs/specs/2026-12-05-kart-silme-geri-alma.md bölüm 4). Etkin kapama, iptal edilmemiş ve
+    /// notu <see cref="KrediNotlari.ErkenKapama"/> ile başlayan taksitlerden No'su en büyük olandır: üst üste kapamada ikincisi birincinin
+    /// kapama taksidini de iptal ettiğinden önce ikincisi, sonra birincisi geri alınır. Kapamanın iptal ettikleri kapama isteğinin
+    /// kaydından (<see cref="KrediKapamaKaydi"/>) okunur; kaydı olmayan sürüm öncesi kapamada denetim izinden
+    /// (<see cref="DenetimOkuma.AyniIstekteIptalEdilenler{TVarlik}"/>). Geri gelenler listedeki ve hâlâ iptal edilmiş taksitlerdir: sonradan
+    /// elle geri açılan taksit sayılmaz, ona dokunulmaz.</summary>
+    private static (TakipKrediTaksitEntity Kapama, List<TakipKrediTaksitEntity> GeriGelenler) KapamaGeriAlmaPlani(KasaDbContext db, int krediId)
+    {
+        var taksitler = db.TakipKrediTaksitler.Where(t => t.KrediId == krediId).ToList();
+        var kapama = taksitler.Where(t => !t.Iptal && t.Not is not null && t.Not.StartsWith(KrediNotlari.ErkenKapama, StringComparison.Ordinal)).MaxBy(t => t.No);
+        Require(kapama is not null, "Bu kredinin geri alınacak erken kapaması yok.", 409);
+        var liste = db.FinansIstekler.AsNoTracking().Where(x => x.Tur == "KrediKapat" && x.SonucId == krediId && x.OncekiJson != null)
+                .OrderByDescending(x => x.Id).Select(x => x.OncekiJson!).AsEnumerable()
+                .Select(KapamaKaydi).FirstOrDefault(k => k?.KapamaTaksitId == kapama.Id)?.IptalEdilenler
+            ?? DenetimOkuma.AyniIstekteIptalEdilenler<TakipKrediTaksitEntity>(db, kapama.Id, taksitler.Select(t => t.Id).ToList());
+        Require(liste is { Count: > 0 }, "Bu kapamanın iptal ettiği taksitler bulunamadı; taksitleri tek tek düzeltin.", 409);
+        var iptalEdilenler = liste.ToHashSet();
+        return (kapama, taksitler.Where(t => t.Iptal && iptalEdilenler.Contains(t.Id)).OrderBy(t => t.No).ToList());
+
+        // Bozuk kayıt bulunmamış sayılır (denetim izine düşülür).
+        static KrediKapamaKaydi? KapamaKaydi(string json)
+        {
+            try
+            { return JsonSerializer.Deserialize<KrediKapamaKaydi>(json); }
+            catch (JsonException) { return null; }
+        }
+    }
 
     /// <summary>Yeni kartla birlikte girilen açılış borcu harcamasının açıklaması (POST /kartlar).</summary>
     internal const string AcilisBorcuAciklamasi = "Açılış borcu";

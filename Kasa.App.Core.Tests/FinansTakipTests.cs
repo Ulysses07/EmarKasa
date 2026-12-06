@@ -720,6 +720,16 @@ public class FinansTakipTests
         public Task<KrediTakipDto> TakipKrediDurumAsync(int id, TakipDurumYaz g) => Task.FromResult(Kredi);
         public Task<KrediTakipDto> TakipTaksitKaydetAsync(int id, int tid, KrediTaksitYaz g) { Taksit = g; return Task.FromResult(Kredi); }
         public Task<KrediTakipDto> TakipKrediKapatAsync(int id, KrediKapatYaz g) { Kapatma = g; return Task.FromResult(Kredi); }
+        // Açık '= null': alanları masaüstü testleri kurar; atanmamış alan uyarısı (CS0649) çıkmaz.
+        public KrediKapamaGeriAlDto? KapamaOnizlemesi = null; public Exception? KapamaOnizlemeHatasi = null;
+        public Task<KrediKapamaGeriAlDto> TakipKrediKapamaGeriAlOnizleAsync(int id) => KapamaOnizlemeHatasi is { } hata
+            ? Task.FromException<KrediKapamaGeriAlDto>(hata) : Task.FromResult(KapamaOnizlemesi ?? new(9, Tarih, 500, 3));
+        public List<(int Id, KrediKapamaGeriAlYaz Govde)> KapamaGeriAlmalari = new(); public Exception? KapamaGeriAlmaHatasi = null;
+        public Task<KrediTakipDto> TakipKrediKapamaGeriAlAsync(int id, KrediKapamaGeriAlYaz g)
+        {
+            KapamaGeriAlmalari.Add((id, g));
+            return KapamaGeriAlmaHatasi is { } hata ? Task.FromException<KrediTakipDto>(hata) : Task.FromResult(Kredi);
+        }
         public List<(int Id, KrediSilYaz Govde)> Silmeler = new(); public Exception? SilmeHatasi; public bool KrediSilindi;
         public Task TakipKrediSilAsync(int id, KrediSilYaz g)
         {
