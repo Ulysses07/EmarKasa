@@ -49,4 +49,12 @@ public class KrediKartiSilmeGorunumTests
         Assert.Equal(KartFormu.KartBilgisi, vm.AcikForm);
         Assert.False(DugmeVeRenkKurallariTests.Gorunur(SilDugmesi(sayfa)));
     }
+
+    [Fact]
+    public void Silme_uyarisi_PDF_ekstrelerinin_de_silinecegini_soyler()
+    {
+        var kod = GorunumOrtami.Oku("Views/KartTakipPage.cs");
+        Assert.Contains("PDF İçe Aktarma'daki ekstreleri ve satırları da silinecek.", kod);
+        Assert.Contains("Bu işlem geri alınamaz. Silme nedenini yazın.", kod);
+    }
 }
