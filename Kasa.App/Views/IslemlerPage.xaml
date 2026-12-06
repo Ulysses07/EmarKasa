@@ -27,13 +27,17 @@
             <ctl:UyumluBolmeler.Ilk>
             <!-- Kaydet satırı form kaydırıcısının altında sabittir (DP-02): form gider türü, taksit ve kart alanlarıyla uzasa da 1366×768'de
                  Kaydet görünür kalır. Kaydetmeye bağlı uyarı ve hata da onunla birlikte sabit alandadır (kaydırılmış formda gözden kaçmaz). -->
-            <Grid RowDefinitions="*,Auto" RowSpacing="12">
+            <!-- İŞ-04: formun üstünde "Gider / Kanal geliri" seçimi; seçilmeyen form gizlenir (gelir formu gider formunun altında gözden kaçmaz). -->
+            <Grid RowDefinitions="Auto,*" RowSpacing="12">
+            <ctl:CipGrubu BindableLayout.ItemsSource="{Binding FormSecenekleri}" SecCommand="{Binding SecFormCommand}"
+                          SemanticProperties.Description="Form türü" />
+            <Grid RowDefinitions="*,Auto" Grid.Row="1" RowSpacing="12">
             <ScrollView x:Name="FormKaydirici" VerticalOptions="Fill">
                 <VerticalStackLayout Spacing="16">
 
                     <!-- Bölüm 1 · İşlem. Başlık ve düğmeler düzenleme modunu söyler; genel hata formun en üstünde, alan hataları
                          alanın altında (tasarım 2026-10-02 §1-2). -->
-                    <Border Style="{StaticResource CardForm}" x:Name="IslemFormu">
+                    <Border Style="{StaticResource CardForm}" x:Name="IslemFormu" IsVisible="{Binding GiderFormuGorunur}">
                         <VerticalStackLayout Spacing="12">
                             <Label Text="{Binding FormBasligi}" Style="{StaticResource LblRowPrimary}" FontAttributes="Bold"
                                    SemanticProperties.HeadingLevel="Level2" />
@@ -96,8 +100,8 @@
                         </VerticalStackLayout>
                     </Border>
 
-                    <!-- Bölüm 2 · Gelen (kanal geliri) -->
-                    <Border Style="{StaticResource Card}" Padding="0">
+                    <!-- Bölüm 2 · Gelen (kanal geliri); kaydet ve sil düğmeleri sabit alttadır -->
+                    <Border Style="{StaticResource Card}" Padding="0" IsVisible="{Binding GelirFormuGorunur}">
                         <VerticalStackLayout Spacing="0">
                             <VerticalStackLayout Padding="18" Spacing="12">
                                 <Label Text="Kanal geliri" Style="{StaticResource LblSection}" />
@@ -132,13 +136,6 @@
                                     </Border>
                                 </VerticalStackLayout>
                                 <Label Text="{Binding GelenBilgi}" Style="{StaticResource LblPageSub}" />
-                                <!-- Yanlış girilen dönem geliri gerekçeyle silinir (docs/specs/2026-11-30-kanal-geliri-silme.md). -->
-                                <FlexLayout Wrap="Wrap" AlignItems="Center">
-                                    <Button Text="Dönem toplamını kaydet" Command="{Binding GelenKaydetCommand}"
-                                            IsEnabled="{Binding GelenKaydedilebilir}" Margin="0,0,8,8" />
-                                    <Button Text="Dönem gelirini sil" Style="{StaticResource BtnDanger}" Margin="0,0,8,8"
-                                            IsVisible="{Binding GelenSilinebilir}" Clicked="GelenSilTiklandi" />
-                                </FlexLayout>
                             </VerticalStackLayout>
                         </VerticalStackLayout>
                     </Border>
@@ -151,19 +148,32 @@
                             IsVisible="{Binding Hata, Converter={StaticResource DoluIse}}">
                         <Label Text="{Binding Hata}" Style="{StaticResource LblError}" />
                     </Border>
-                    <VerticalStackLayout Spacing="8" IsVisible="{Binding GiderBenzerlik.UyariVar}">
-                        <Label Text="{Binding GiderBenzerlik.Uyari}" />
-                        <Button Text="Ayrı işlem olarak kaydet" Command="{Binding GideriAyriKaydetCommand}" IsEnabled="{Binding Mesgul, Converter={StaticResource TersIse}}" />
+                    <!-- Kanal geliri formunun kaydet ve sil düğmeleri (gider formunun Kaydet satırı gibi sabit). -->
+                    <VerticalStackLayout IsVisible="{Binding GelirFormuGorunur}">
+                        <!-- Yanlış girilen dönem geliri gerekçeyle silinir (docs/specs/2026-11-30-kanal-geliri-silme.md). -->
+                        <FlexLayout Wrap="Wrap" AlignItems="Center">
+                            <Button Text="Dönem toplamını kaydet" Command="{Binding GelenKaydetCommand}"
+                                    IsEnabled="{Binding GelenKaydedilebilir}" Margin="0,0,8,8" />
+                            <Button Text="Dönem gelirini sil" Style="{StaticResource BtnDanger}" Margin="0,0,8,8"
+                                    IsVisible="{Binding GelenSilinebilir}" Clicked="GelenSilTiklandi" />
+                        </FlexLayout>
                     </VerticalStackLayout>
-                    <ctl:UyumluIzgara ColumnDefinitions="*,Auto,Auto" DarEsik="280" ColumnSpacing="8" RowSpacing="8">
-                        <Button Text="{Binding KaydetMetni}" Command="{Binding KaydetCommand}" Style="{StaticResource BtnPrimary}" />
-                        <Button Grid.Column="1" Text="Vazgeç" Command="{Binding VazgecCommand}" IsVisible="{Binding DuzenlemeModu}"
-                                Style="{StaticResource BtnSecondary}" />
-                        <Button Grid.Column="2" Text="Yeni" Command="{Binding YeniCommand}"
-                                Style="{StaticResource BtnSecondary}" />
-                    </ctl:UyumluIzgara>
+                    <VerticalStackLayout Spacing="8" IsVisible="{Binding GiderFormuGorunur}">
+                        <VerticalStackLayout Spacing="8" IsVisible="{Binding GiderBenzerlik.UyariVar}">
+                            <Label Text="{Binding GiderBenzerlik.Uyari}" />
+                            <Button Text="Ayrı işlem olarak kaydet" Command="{Binding GideriAyriKaydetCommand}" IsEnabled="{Binding Mesgul, Converter={StaticResource TersIse}}" />
+                        </VerticalStackLayout>
+                        <ctl:UyumluIzgara ColumnDefinitions="*,Auto,Auto" DarEsik="280" ColumnSpacing="8" RowSpacing="8">
+                            <Button Text="{Binding KaydetMetni}" Command="{Binding KaydetCommand}" Style="{StaticResource BtnPrimary}" />
+                            <Button Grid.Column="1" Text="Vazgeç" Command="{Binding VazgecCommand}" IsVisible="{Binding DuzenlemeModu}"
+                                    Style="{StaticResource BtnSecondary}" />
+                            <Button Grid.Column="2" Text="Yeni" Command="{Binding YeniCommand}"
+                                    Style="{StaticResource BtnSecondary}" />
+                        </ctl:UyumluIzgara>
+                    </VerticalStackLayout>
                 </VerticalStackLayout>
             </Border>
+            </Grid>
             </Grid>
             </ctl:UyumluBolmeler.Ilk>
 
@@ -259,7 +269,7 @@
                                                    Style="{StaticResource LblMoney}"
                                                    TextColor="{Binding TutarTl, Converter={StaticResource ParaRenk}, ConverterParameter=Gider}"
                                                    VerticalOptions="Center" />
-                                            <Button Grid.Column="4" ctl:UyumluIzgara.DarSatir="1" Text="⋯" Style="{StaticResource BtnKucuk}" WidthRequest="40" Padding="0"
+                                            <Button Grid.Column="4" ctl:UyumluIzgara.DarSatir="1" Text="⋯" Style="{StaticResource BtnKucuk}" MinimumWidthRequest="40"
                                                     Clicked="EylemlerTiklandi" CommandParameter="{Binding .}" VerticalOptions="Center"
                                                     IsVisible="{Binding BindingContext.EditorMu, Source={x:Reference Sayfa}}">
                                                 <SemanticProperties.Description>

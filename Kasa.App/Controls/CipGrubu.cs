@@ -41,6 +41,26 @@ public class CipGrubu : FlexLayout
         secili.Setters.Add(new Setter { Property = Button.TextColorProperty, Value = yesil });
         secili.Setters.Add(new Setter { Property = SemanticProperties.HintProperty, Value = "Seçili" });
         cip.Triggers.Add(secili);
+        cip.BindingContextChanged += (_, _) => IpucuEkle(cip);
         return cip;
+    }
+
+    /// <summary>Öğe bir ipucu taşıyorsa (<see cref="Kasa.App.Core.SecimCipi.Ipucu"/>, İşlemler'deki "Ortak": "Aktif kanallara bölünür") çip fare
+    /// ipucu gösterir ve ekran okuyucu ipucu "Seçili. {ipucu}" / "Seçili değil. {ipucu}" olur; öteki çiplere dokunulmaz. Bu iki tetikleyici
+    /// genel "Seçili" tetikleyicisinden sonra eklenir, aynı özelliği o sırayla ezer.</summary>
+    private static void IpucuEkle(Button cip)
+    {
+        if (cip.BindingContext is not Kasa.App.Core.SecimCipi { Ipucu.Length: > 0 } oge || cip.Triggers.Count > 1)
+            return;
+        ToolTipProperties.SetText(cip, oge.Ipucu);
+        cip.Triggers.Add(IpucuTetikleyicisi(true, "Seçili. " + oge.Ipucu));
+        cip.Triggers.Add(IpucuTetikleyicisi(false, "Seçili değil. " + oge.Ipucu));
+    }
+
+    private static DataTrigger IpucuTetikleyicisi(bool secili, string ipucu)
+    {
+        var t = new DataTrigger(typeof(Button)) { Binding = new Binding("Secili"), Value = secili };
+        t.Setters.Add(new Setter { Property = SemanticProperties.HintProperty, Value = ipucu });
+        return t;
     }
 }

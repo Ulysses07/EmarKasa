@@ -29,9 +29,34 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
         foreach (var t in new[] { GiderTipi.Cari, GiderTipi.SabitGider, GiderTipi.KrediKarti })
             TipCipleri.Add(new SecimCipi(TipAdi(t)));
         TipVurgu();
+        // İŞ-04: formun üstündeki seçim; varsayılan "Gider". Gider formunun hatası gösterilecekse o form açılır.
+        FormSecenekleri.Add(new SecimCipi(GiderFormuAdi) { Secili = true });
+        FormSecenekleri.Add(new SecimCipi(GelirFormuAdi));
+        Hatalar.GosterIstendi += (_, _) => GelirFormuAcik = false;
         _form = new(() => FormGovdesi());
         _form.Ac();
     }
+
+    public const string GiderFormuAdi = "Gider";
+    public const string GelirFormuAdi = "Kanal geliri";
+
+    /// <summary>Formun üstündeki iki seçenek: "Gider" ve "Kanal geliri" (hangi formun görüneceği).</summary>
+    public ObservableCollection<SecimCipi> FormSecenekleri { get; } = new();
+    /// <summary>Kanal geliri formu açık; false ise gider formu. Geçiş formlardaki yazılanları silmez.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(GiderFormuGorunur), nameof(GelirFormuGorunur))]
+    private bool _gelirFormuAcik;
+    public bool GiderFormuGorunur => !GelirFormuAcik;
+    public bool GelirFormuGorunur => GelirFormuAcik;
+    partial void OnGelirFormuAcikChanged(bool value)
+    {
+        foreach (var secenek in FormSecenekleri)
+            secenek.Secili = (secenek.Ad == GelirFormuAdi) == value;
+    }
+    [RelayCommand] private void SecForm(SecimCipi s) => GelirFormuAcik = s.Ad == GelirFormuAdi;
+
+    /// <summary>"Ortak" kanal çipinin fare ve ekran okuyucu ipucu (İŞ-06): ad "Ortak" kalır, anlamı çipte söylenir.</summary>
+    public const string OrtakIpucu = "Aktif kanallara bölünür";
 
     /// <summary>Gider formunun hataları (tasarım 2026-10-02 §1): alan → ileti ve formun genel hatası.</summary>
     public AlanHatalari Hatalar { get; } = new();
@@ -175,7 +200,7 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
         GiderKanallari.Clear();
         foreach (var ad in adlar)
         { GelenKanallari.Add(new SecimCipi(ad)); GiderKanallari.Add(new SecimCipi(ad)); }
-        GiderKanallari.Add(new SecimCipi(KanalEtiketleri.Ortak));
+        GiderKanallari.Add(new SecimCipi(KanalEtiketleri.Ortak) { Ipucu = OrtakIpucu });
         SenkronSecim();
 
         _kartlar = kartlar;
@@ -186,7 +211,7 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
         FiltreKanallari.Add(new SecimCipi(TumKanal));
         foreach (var ad in adlar)
             FiltreKanallari.Add(new SecimCipi(ad));
-        FiltreKanallari.Add(new SecimCipi(KanalEtiketleri.Ortak));
+        FiltreKanallari.Add(new SecimCipi(KanalEtiketleri.Ortak) { Ipucu = OrtakIpucu });
 
         if (FiltreZamanlar.Count == 0)
         {
@@ -659,6 +684,7 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
     {
         if (Mesgul)
             return;
+        GelirFormuAcik = false;
         if (await BirakilabilirAsync(_form))
             FormuSifirla();
     }
@@ -697,6 +723,7 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
     /// <summary>Formu boş yeni kayda döndürür; formun hataları kalkar.</summary>
     private void FormuSifirla()
     {
+        GelirFormuAcik = false;
         GiderBenzerlik.Temizle();
         _giderAnahtari.Temizle();
         DuzenId = 0;
@@ -727,6 +754,7 @@ public partial class IslemlerViewModel : OturumluViewModel, IKaydedilmemisForm
         Hatalar.Temizle();
         if (BagliKayitNedeni(i) is { } neden)
         { Hatalar.Genel = neden; Hatalar.GosterIste(); return; }
+        GelirFormuAcik = false;
         GiderBenzerlik.Temizle();
         _giderAnahtari.Temizle();
         _duzenlenen = i;
@@ -847,5 +875,7 @@ public partial class SecimCipi : ObservableObject
 {
     public string Ad { get; }
     public SecimCipi(string ad) => Ad = ad;
+    /// <summary>Çipin fare ipucu ve ekran okuyucu ipucu (boşsa yok): CipGrubu yalnız dolu olan çiplere ekler.</summary>
+    public string Ipucu { get; init; } = "";
     [ObservableProperty] private bool _secili;
 }
