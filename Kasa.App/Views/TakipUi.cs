@@ -74,11 +74,14 @@ internal static class TakipUi
         return kutu;
     }
 
+    /// <summary>Boş para alanının yer tutucusu (XAML sayfalarındaki ParaGirisi ile aynı).</summary>
+    public const string ParaYerTutucusu = "0,00 ₺";
+
     public static Entry Girdi(string yol, bool para = false, bool sayi = false)
     {
         if (para)
         {
-            var p = new Controls.ParaGirisi();
+            var p = new Controls.ParaGirisi { Placeholder = ParaYerTutucusu };
             p.SetBinding(Controls.ParaGirisi.TutarProperty, yol);
             return p;
         }
@@ -307,7 +310,7 @@ internal static class TakipUi
     /// <param name="bosMetin">Liste boşken "Gösterilecek kayıt yok." yazılır; bir listenin devamı olan ikinci parça (Çekler ekranında
     /// açık çekin altındaki satırlar) false verir, ileti iki kez görünmez.</param>
     /// <param name="aciklama">Satır düğmesinin ekran okuyucu adı (SemanticProperties.Description): her satırda aynı olan düğme
-    /// metnini satırdan ayırt eder.</param>
+    /// metnini satırdan ayırt eder. Verilmezse "{eylem}: {satır başlığı}" (örn. "Öde: Kira · Ödeme bekliyor") yazılır.</param>
     /// <param name="vurgu">Verilirse satırın <c>Veri.Id</c>'si bu kaynağın yolundaki değere eşitken satır vurgulanır (düzenlenen kayıt,
     /// tasarım 2026-10-02 §2; İşlemler ve Alışlar'daki EsitIse deseni).</param>
     /// <param name="bosMetinGizleYolu">Verilirse bu yoldaki değer doğruyken boş liste metni gizlenir (Çekler: gösterilen sorgu
@@ -320,7 +323,7 @@ internal static class TakipUi
         l.SetBinding(BindableLayout.ItemsSourceProperty, yol);
         if (bosMetin)
         {
-            var bos = Metin("Gösterilecek kayıt yok.");
+            var bos = new Controls.BosDurum { Baslik = "Gösterilecek kayıt yok.", Kompakt = true };
             if (bosMetinGizleYolu is not null)
                 bos.SetBinding(VisualElement.IsVisibleProperty, bosMetinGizleYolu, converter: new Converters.TersIseConverter());
             BindableLayout.SetEmptyView(l, bos);
@@ -393,6 +396,9 @@ internal static class TakipUi
         return tutar;
     }
 
+    /// <summary>Liste satırının başlığı: şablon her satırda "Baslik" yoluna bağlıdır, aynı özellik düğmenin adını da verir.</summary>
+    private static string? SatirBasligi(object? satir) => satir?.GetType().GetProperty("Baslik")?.GetValue(satir) as string;
+
     private static Button ListeDugmesi<T>(Func<T, Task> ac, string action, Func<T, bool>? gorunur, Func<T, string>? actionText,
         Func<T, string>? aciklama)
     {
@@ -404,6 +410,8 @@ internal static class TakipUi
                 b.Text = actionText?.Invoke(t) ?? action;
             if (aciklama is not null && b.BindingContext is T s)
                 SemanticProperties.SetDescription(b, aciklama(s));
+            else if (SatirBasligi(b.BindingContext) is { Length: > 0 } satir)
+                SemanticProperties.SetDescription(b, $"{b.Text}: {satir}");
             else
                 b.ClearValue(SemanticProperties.DescriptionProperty);
         };
@@ -432,9 +440,14 @@ internal static class TakipUi
         BindableLayout.SetItemTemplate(rows, new DataTemplate(() =>
         {
             var row = new Controls.UyumluIzgara { ColumnSpacing = 10, ColumnDefinitions = { new(GridLength.Star), new(new GridLength(145)), new(GridLength.Auto) } };
-            row.Add(Cerceve(Secim("Kanallar", "Kanal")));
-            row.Add(Cerceve(Girdi("Tutar", true)), 1);
+            var kanal = Secim("Kanallar", "Kanal");
+            SemanticProperties.SetDescription(kanal, "Pay kanalı");
+            var tutar = Girdi("Tutar", true);
+            SemanticProperties.SetDescription(tutar, "Pay tutarı");
+            row.Add(Cerceve(kanal));
+            row.Add(Cerceve(tutar), 1);
             var sil = new Button { Text = "Kaldır", Style = (Style)Application.Current!.Resources["BtnSecondary"] };
+            SemanticProperties.SetDescription(sil, "Kanal payını kaldır");
             sil.Clicked += (_, _) =>
             {
                 if (sil.BindingContext is TakipPayEditor p)

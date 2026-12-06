@@ -27,8 +27,9 @@
             </Border>
             <Label Grid.Column="1" Text="Emar Kasa" FontAttributes="Bold" FontSize="15.5"
                    TextColor="{StaticResource SidebarTitle}" />
-            <Label Grid.Column="1" Grid.Row="1" Text="Kasa defteri" FontSize="12"
-                   TextColor="{StaticResource SidebarMuted}" />
+            <!-- İkinci satır oturumun rolü ve kullanıcısıdır (OturumEtiketi; AppShell.OturumEtiketiniYaz); oturum yokken marka altyazısı. -->
+            <Label x:Name="OturumEtiketiMetni" Grid.Column="1" Grid.Row="1" Text="Kasa defteri" FontSize="12"
+                   TextColor="{StaticResource SidebarMuted}" LineBreakMode="TailTruncation" MaxLines="1" />
         </Grid>
     </Shell.FlyoutHeader>
 
@@ -46,15 +47,22 @@
                 <BindableLayout.ItemTemplate>
                     <DataTemplate x:DataType="core:MenuGrubu">
                         <VerticalStackLayout Spacing="2">
-                            <BoxView IsVisible="{Binding Ayri}" HeightRequest="1" Margin="20,10,20,6"
-                                     Color="{StaticResource SidebarLine}" />
-                            <Label IsVisible="{Binding BaslikVar}" Text="{Binding Baslik}" Margin="22,14,22,4"
-                                   FontSize="11.5" FontAttributes="Bold" TextColor="{StaticResource SidebarMuted}"
-                                   SemanticProperties.HeadingLevel="Level2" />
+                            <VerticalStackLayout IsVisible="{Binding Ayri}" Spacing="0">
+                                <BoxView HeightRequest="{Binding AyiriciUst}" Color="Transparent" />
+                                <BoxView HeightRequest="1" Margin="20,0" Color="{StaticResource SidebarLine}" />
+                                <BoxView HeightRequest="{Binding AyiriciAlt}" Color="Transparent" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout IsVisible="{Binding BaslikVar}" Spacing="0">
+                                <BoxView HeightRequest="{Binding BaslikUst}" Color="Transparent" />
+                                <Label Text="{Binding Baslik}" Margin="22,0"
+                                       FontSize="11.5" FontAttributes="Bold" TextColor="{StaticResource SidebarMuted}"
+                                       SemanticProperties.HeadingLevel="Level2" />
+                                <BoxView HeightRequest="{Binding BaslikAlt}" Color="Transparent" />
+                            </VerticalStackLayout>
                             <VerticalStackLayout Spacing="2" BindableLayout.ItemsSource="{Binding Ogeler}">
                                 <BindableLayout.ItemTemplate>
                                     <DataTemplate x:DataType="core:MenuOgesi">
-                                        <Grid Margin="10,0" HeightRequest="38" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10"
+                                        <Grid Margin="10,0" HeightRequest="{Binding Yukseklik}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10"
                                               BackgroundColor="Transparent">
                                             <Grid.Triggers>
                                                 <DataTrigger TargetType="Grid" Binding="{Binding UzerindeVurgu}" Value="True">

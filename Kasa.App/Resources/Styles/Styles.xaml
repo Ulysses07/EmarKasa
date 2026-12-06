@@ -299,18 +299,19 @@
             </VisualStateGroupList>
         </Setter>
     </Style>
-    <!-- Bağlantı düğmesi: aşamalı gösterimin "Ayrıntılar"ı (TakipUi.Yardim). Kenarsız, zeminsiz, yeşil yazı. -->
+    <!-- Bağlantı düğmesi: aşamalı gösterimin "Ayrıntılar"ı (TakipUi.Yardim) ve liste satırı eylemi. Kenarsız, zeminsiz, yeşil yazı;
+         masaüstünde en az 32 px yüksek ve yatay iç boşluğu 8 (tıklama alanı, UX T-07g). -->
     <Style x:Key="BtnLink" TargetType="Button">
         <Setter Property="BackgroundColor" Value="Transparent" />
         <Setter Property="TextColor" Value="{StaticResource Green}" />
         <Setter Property="BorderWidth" Value="0" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontAttributes" Value="None" />
-        <Setter Property="Padding" Value="0" />
+        <Setter Property="Padding" Value="8,0" />
         <Setter Property="HorizontalOptions" Value="Start" />
         <Setter Property="HeightRequest">
             <Setter.Value>
-                <OnPlatform x:TypeArguments="x:Double" Default="28">
+                <OnPlatform x:TypeArguments="x:Double" Default="32">
                     <On Platform="iOS" Value="44" />
                 </OnPlatform>
             </Setter.Value>
@@ -585,6 +586,13 @@
         <Setter Property="FontFamily" Value="{StaticResource YaziAilesi}" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="TextColor" Value="{StaticResource Neg}" />
+    </Style>
+    <!-- Hesap güvenliğinde bir kez gösterilen kurtarma kodu: büyük ve kalın, okunup yazılacak. -->
+    <Style x:Key="LblKurtarmaKodu" TargetType="Label">
+        <Setter Property="FontFamily" Value="{StaticResource YaziAilesi}" />
+        <Setter Property="FontAttributes" Value="Bold" />
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="TextColor" Value="{StaticResource Ink}" />
     </Style>
     <Style x:Key="LblTakipMesaj" TargetType="Label">
         <Setter Property="FontFamily" Value="{StaticResource YaziAilesi}" />

@@ -41,7 +41,7 @@ public static partial class EkstreAktarmaEndpoints
         return Results.Ok(Document(db, id));
     }
 
-    private static async Task<IResult> YenidenOku(int id, EkstreYenidenOkuYaz dto, KasaDbContext db, IPdfMetinOkuyucu pdf, BelgeDeposu depo, ILoggerFactory loglar, CancellationToken ct)
+    private static async Task<IResult> YenidenOku(int id, EkstreYenidenOkuYaz dto, KasaDbContext db, IPdfMetinOkuyucu pdf, ExcelOkumaSirasi excelSirasi, BelgeDeposu depo, ILoggerFactory loglar, CancellationToken ct)
     {
         var d = db.EkstreBelgeler.AsNoTracking().SingleOrDefault(d => d.Id == id);
         if (d is null)
@@ -63,7 +63,7 @@ public static partial class EkstreAktarmaEndpoints
             loglar.CreateLogger("Kasa.Api.EkstreImportEndpoints").LogError("Ekstre belgesi {Id} dosyası belge deposunda yok ({Ozet}, {Depo}).", id, d.DosyaOzeti, depo.Kok);
             return Results.NotFound(new { hata = BelgeEndpoints.DosyaYok });
         }
-        var (read, hata) = await BelgeOku(pdf, bytes, d.Kaynak, d.Banka, ct);
+        var (read, hata) = await BelgeOku(pdf, excelSirasi, bytes, d.Kaynak, d.Banka, ct);
         if (read is null)
             return hata!;
         return Safe(() => AlisEndpoints.Mutate(db, () =>

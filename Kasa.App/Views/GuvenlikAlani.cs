@@ -13,16 +13,17 @@ public sealed class GuvenlikAlani : ContentView
         var stack = new VerticalStackLayout { Spacing = 12 };
         stack.Add(Baslik("Hesap güvenliği"));
         stack.Add(Yazi("Şifre değişince yeniden giriş yaparsınız ve kurtarma kodu geçersiz olur."));
-        stack.Add(TakipUi.Cerceve(Girdi("Mevcut şifre", nameof(vm.MevcutSifre))));
-        var yeni = Girdi("Yeni şifre, en az 12 karakter", nameof(vm.YeniSifre));
-        var tekrar = Girdi("Yeni şifre tekrar", nameof(vm.YeniSifreTekrar));
-        stack.Add(TakipUi.Cerceve(yeni));
-        stack.Add(TakipUi.Cerceve(tekrar));
+        // Görünür etiket her zaman alanın üstündedir (yer tutucu yazmaya başlayınca kaybolurdu); erişilebilir ad girişte (TakipUi.Alan).
+        stack.Add(TakipUi.Alan("Mevcut şifre", Girdi(nameof(vm.MevcutSifre))));
+        var yeni = Girdi(nameof(vm.YeniSifre));
+        var tekrar = Girdi(nameof(vm.YeniSifreTekrar));
+        stack.Add(TakipUi.Alan("Yeni şifre, en az 12 karakter", yeni));
+        stack.Add(TakipUi.Alan("Yeni şifre tekrar", tekrar));
         stack.Add(SifreyiGoster(nameof(vm.YeniSifreyiGoster), yeni, tekrar));
         // Düğmeler yan yana ve içerik genişliğinde (sadeleştirme §8); boş etiketler yer tutmaz.
         stack.Add(TakipUi.DugmeSatiri(Dugme("Şifremi değiştir", nameof(vm.SifreDegistirCommand)),
             Dugme("Kurtarma kodu oluştur", nameof(vm.KurtarmaKoduOlusturCommand))));
-        var kod = new Label { FontSize = 22, FontAttributes = FontAttributes.Bold };
+        var kod = new Label { Style = (Style)Application.Current!.Resources["LblKurtarmaKodu"] };
         kod.SetBinding(Label.TextProperty, nameof(vm.KurtarmaKodu));
         kod.SetBinding(IsVisibleProperty, nameof(vm.KurtarmaKodu), converter: new Converters.DoluIseConverter());
         stack.Add(kod);
@@ -48,7 +49,7 @@ public sealed class GuvenlikAlani : ContentView
         yedek.SetBinding(Label.TextProperty, nameof(vm.YedekBilgisi));
         stack.Add(yedek);
         // Sunucunun yedek hatası ya da rotasyon uyarısı (silinemeyen eski yedek) ayrı ve kırmızı gösterilir.
-        var yedekUyarisi = new Label { FontSize = 13, TextColor = (Color)Application.Current!.Resources["Neg"] };
+        var yedekUyarisi = new Label { Style = (Style)Application.Current!.Resources["LblError"] };
         yedekUyarisi.SetBinding(Label.TextProperty, nameof(vm.YedekUyarisi));
         yedekUyarisi.SetBinding(IsVisibleProperty, nameof(vm.YedekUyarisi), converter: new Converters.DoluIseConverter());
         stack.Add(yedekUyarisi);
@@ -65,7 +66,7 @@ public sealed class GuvenlikAlani : ContentView
         stack.Add(yedekIptal);
         if (vm.YerelYedekVar)
             YerelYedekBolumu(stack, vm, sayfa);
-        var hata = new Label { TextColor = (Color)Application.Current!.Resources["Neg"] };
+        var hata = new Label { Style = (Style)Application.Current!.Resources["LblTakipHata"] };
         hata.SetBinding(Label.TextProperty, nameof(vm.Hata));
         hata.SetBinding(IsVisibleProperty, nameof(vm.Hata), converter: new Converters.DoluIseConverter());
         stack.Add(hata);
@@ -94,7 +95,7 @@ public sealed class GuvenlikAlani : ContentView
             }
         };
         stack.Add(ac);
-        var yerelHata = new Label { FontSize = 13, TextColor = (Color)Application.Current!.Resources["Neg"] };
+        var yerelHata = new Label { Style = (Style)Application.Current!.Resources["LblError"] };
         yerelHata.SetBinding(Label.TextProperty, nameof(vm.YerelYedekHatasi));
         yerelHata.SetBinding(IsVisibleProperty, nameof(vm.YerelYedekHatasi), converter: new Converters.DoluIseConverter());
         stack.Add(yerelHata);
@@ -113,7 +114,7 @@ public sealed class GuvenlikAlani : ContentView
 
     private static Label Baslik(string text) => new() { Text = text, Style = (Style)Application.Current!.Resources["LblSection"] };
     private static Label Yazi(string text) => new() { Text = text, Style = (Style)Application.Current!.Resources["LblTakipMetin"] };
-    private static Entry Girdi(string baslik, string property) { var e = new Entry { Placeholder = baslik, IsPassword = true }; e.SetBinding(Entry.TextProperty, property); return e; }
+    private static Entry Girdi(string property) { var e = new Entry { IsPassword = true }; e.SetBinding(Entry.TextProperty, property); return e; }
     /// <summary>Yazım hatasını görmek için yalnız yeni şifre alanlarını açan kutu; mevcut şifre maskeli kalır. Durum görünüm
     /// modelindedir (<see cref="GuvenlikViewModel.YeniSifreyiGoster"/>): başarıda, ekrandan ayrılınca ve oturum sonunda kapanır.</summary>
     private static View SifreyiGoster(string ozellik, params Entry[] alanlar)
