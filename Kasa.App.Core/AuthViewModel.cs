@@ -59,6 +59,8 @@ public partial class AuthViewModel : ObservableObject
     /// değişiminde kapanır: bir sonraki giriş açıkta başlamaz.</summary>
     [ObservableProperty] private bool _kurtarmaSifresiniGoster;
 
+    /// <summary>GR-02: "İzleyici olarak gir" bağlantısı; izleyici girişi boş kullanıcı adıdır. Şifre alanına odaklanmayı sayfa yapar.</summary>
+    [RelayCommand] private void IzleyiciSec() { Kullanici = ""; Hata = null; }
     [RelayCommand] private void KurtarmayiAcKapat() { KurtarmaAcik = !KurtarmaAcik; KurtarmaKodu = ""; KurtarmaYeniSifre = ""; KurtarmaYeniSifreTekrar = ""; KurtarmaSifresiniGoster = false; }
     [RelayCommand]
     private async Task SifreKurtarAsync()
