@@ -51,6 +51,14 @@ public sealed partial class MenuOgesi : ObservableObject
 
     public Bolum? Bolum { get; }
     public string Baslik { get; }
+
+    /// <summary>Alçak pencerede (<see cref="MenuModeli.Sikisik"/>) öğe daha az yer kaplar; MenuModeli yazar.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Yukseklik))]
+    private bool _sikisik;
+
+    /// <summary>Öğenin satır yüksekliği (şablonun HeightRequest'i).</summary>
+    public double Yukseklik => Sikisik ? MenuModeli.SikisikOgeYuksekligi : MenuModeli.OgeYuksekligi;
     public string Simge { get; }
     public string Rota { get; }
 
@@ -90,11 +98,29 @@ public sealed partial class MenuOgesi : ObservableObject
     private void Ayril() => Uzerinde = false;
 }
 
-/// <summary>Çizilen grup. Başlıksız grup (Çıkış) üstündeki ayırıcı çizgiyle ayrı durur.</summary>
-public sealed record MenuGrubu(string? Baslik, IReadOnlyList<MenuOgesi> Ogeler)
+/// <summary>Çizilen grup. Başlıksız grup (Çıkış) üstündeki ayırıcı çizgiyle ayrı durur. Alçak pencerede (<see cref="Sikisik"/>) grup
+/// başlığı ve ayırıcının boşlukları küçülür.</summary>
+public sealed partial class MenuGrubu(string? baslik, IReadOnlyList<MenuOgesi> ogeler) : ObservableObject
 {
+    public string? Baslik { get; } = baslik;
+    public IReadOnlyList<MenuOgesi> Ogeler { get; } = ogeler;
     public bool BaslikVar => Baslik is not null;
     public bool Ayri => Baslik is null;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AyiriciUst))]
+    [NotifyPropertyChangedFor(nameof(AyiriciAlt))]
+    [NotifyPropertyChangedFor(nameof(BaslikUst))]
+    [NotifyPropertyChangedFor(nameof(BaslikAlt))]
+    private bool _sikisik;
+
+    /// <summary>Ayırıcı çizginin üstündeki ve altındaki boşluk (şablonda saydam ayraçların yüksekliği).</summary>
+    public double AyiriciUst => Sikisik ? 4 : 10;
+    public double AyiriciAlt => Sikisik ? 4 : 8;
+
+    /// <summary>Grup başlığının üstündeki ve altındaki boşluk.</summary>
+    public double BaslikUst => Sikisik ? 6 : 14;
+    public double BaslikAlt => Sikisik ? 3 : 6;
 }
 
 /// <summary>
@@ -106,6 +132,17 @@ public sealed record MenuGrubu(string? Baslik, IReadOnlyList<MenuOgesi> Ogeler)
 public sealed partial class MenuModeli : ObservableObject
 {
     public const string CikisBasligi = "Çıkış";
+
+    /// <summary>Menü öğesinin satır yüksekliği (rahat) ve alçak pencerede (<see cref="Sikisik"/>) küçültülmüşü.</summary>
+    public const double OgeYuksekligi = 38;
+    public const double SikisikOgeYuksekligi = 32;
+
+    /// <summary>Pencere (kabuk) bu yüksekliğin altındaysa menü sıkışır: 16 öğeli editör menüsü rahat ölçüyle ~850 px ister, sıkışık
+    /// ölçüyle ~690 px; ikisi de sığmazsa menü kaydırılır.</summary>
+    public const double SikisikPencereYuksekligi = 820;
+
+    /// <summary>Kabuk yüksekliği henüz ölçülmediyse (0, -1) menü rahat kalır.</summary>
+    public static bool SikisikMi(double pencereYuksekligi) => pencereYuksekligi > 0 && pencereYuksekligi < SikisikPencereYuksekligi;
 
     public static IReadOnlyList<MenuGrupTanimi> Duzen { get; } =
     [
@@ -146,6 +183,24 @@ public sealed partial class MenuModeli : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Ogeler))]
     private IReadOnlyList<MenuGrubu> _gruplar = [];
+
+    /// <summary>Alçak pencerede öğe yüksekliği ve grup boşlukları küçülür (UX MN-03); menü yine kaydırılabilir kalır.</summary>
+    [ObservableProperty]
+    private bool _sikisik;
+
+    partial void OnSikisikChanged(bool value) => SikisikUygula();
+
+    partial void OnGruplarChanged(IReadOnlyList<MenuGrubu> value) => SikisikUygula();
+
+    private void SikisikUygula()
+    {
+        foreach (var grup in Gruplar)
+        {
+            grup.Sikisik = Sikisik;
+            foreach (var oge in grup.Ogeler)
+                oge.Sikisik = Sikisik;
+        }
+    }
 
     /// <summary>Bir öğeye tıklandı: kabuk bu rotaya (//rota) gider.</summary>
     public event EventHandler<string>? GitIstendi;
