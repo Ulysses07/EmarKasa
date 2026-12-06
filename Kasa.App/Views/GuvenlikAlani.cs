@@ -2,27 +2,26 @@ using Kasa.App.Core;
 
 namespace Kasa.App.Views;
 
+/// <summary>Ayarlar > Kullanıcılar: "Hesap güvenliği" (kendi şifresi ve kurtarma kodu). Sürüm, yedek ve yerel yedek:
+/// <see cref="YedekVeSurumAlani"/> (Ayarlar > Yedek ve sürüm; D11).</summary>
 public sealed class GuvenlikAlani : ContentView
 {
-    private readonly GuvenlikViewModel _vm;
-    /// <param name="guncellemeleriAc">"Uygulama güncellemeleri" düğmesi (kabuğun güncelleme penceresi); verilmezse düğme yoktur.</param>
-    public GuvenlikAlani(GuvenlikViewModel vm, Page sayfa, Func<Task>? guncellemeleriAc = null)
+    public GuvenlikAlani(GuvenlikViewModel vm, Page sayfa)
     {
-        _vm = vm;
         BindingContext = vm;
         var stack = new VerticalStackLayout { Spacing = 12 };
-        stack.Add(Baslik("Hesap güvenliği"));
-        stack.Add(Yazi("Şifre değişince yeniden giriş yaparsınız ve kurtarma kodu geçersiz olur."));
+        stack.Add(GuvenlikYardimcilari.Baslik("Hesap güvenliği"));
+        stack.Add(GuvenlikYardimcilari.Yazi("Şifre değişince yeniden giriş yaparsınız ve kurtarma kodu geçersiz olur."));
         // Görünür etiket her zaman alanın üstündedir (yer tutucu yazmaya başlayınca kaybolurdu); erişilebilir ad girişte (TakipUi.Alan).
-        stack.Add(TakipUi.Alan("Mevcut şifre", Girdi(nameof(vm.MevcutSifre))));
-        var yeni = Girdi(nameof(vm.YeniSifre));
-        var tekrar = Girdi(nameof(vm.YeniSifreTekrar));
+        stack.Add(TakipUi.Alan("Mevcut şifre", GuvenlikYardimcilari.Girdi(nameof(vm.MevcutSifre))));
+        var yeni = GuvenlikYardimcilari.Girdi(nameof(vm.YeniSifre));
+        var tekrar = GuvenlikYardimcilari.Girdi(nameof(vm.YeniSifreTekrar));
         stack.Add(TakipUi.Alan("Yeni şifre, en az 12 karakter", yeni));
         stack.Add(TakipUi.Alan("Yeni şifre tekrar", tekrar));
-        stack.Add(SifreyiGoster(nameof(vm.YeniSifreyiGoster), yeni, tekrar));
+        stack.Add(GuvenlikYardimcilari.SifreyiGoster(nameof(vm.YeniSifreyiGoster), yeni, tekrar));
         // Düğmeler yan yana ve içerik genişliğinde (sadeleştirme §8); boş etiketler yer tutmaz.
-        stack.Add(TakipUi.DugmeSatiri(Dugme("Şifremi değiştir", nameof(vm.SifreDegistirCommand)),
-            Dugme("Kurtarma kodu oluştur", nameof(vm.KurtarmaKoduOlusturCommand))));
+        stack.Add(TakipUi.DugmeSatiri(GuvenlikYardimcilari.Dugme("Şifremi değiştir", nameof(vm.SifreDegistirCommand)),
+            GuvenlikYardimcilari.Dugme("Kurtarma kodu oluştur", nameof(vm.KurtarmaKoduOlusturCommand))));
         var kod = new Label { Style = (Style)Application.Current!.Resources["LblKurtarmaKodu"] };
         kod.SetBinding(Label.TextProperty, nameof(vm.KurtarmaKodu));
         kod.SetBinding(IsVisibleProperty, nameof(vm.KurtarmaKodu), converter: new Converters.DoluIseConverter());
@@ -31,12 +30,27 @@ public sealed class GuvenlikAlani : ContentView
         kopyala.SetBinding(IsVisibleProperty, nameof(vm.KurtarmaKodu), converter: new Converters.DoluIseConverter());
         kopyala.Clicked += async (_, _) => { if (!string.IsNullOrEmpty(vm.KurtarmaKodu)) await Clipboard.Default.SetTextAsync(vm.KurtarmaKodu); };
         stack.Add(kopyala);
-        var mesaj = Yazi("");
+        var mesaj = GuvenlikYardimcilari.Yazi("");
         mesaj.SetBinding(Label.TextProperty, nameof(vm.Mesaj));
         mesaj.SetBinding(IsVisibleProperty, nameof(vm.Mesaj), converter: new Converters.DoluIseConverter());
         stack.Add(mesaj);
-        stack.Add(Baslik("Sürüm ve yedek"));
-        var surum = Yazi("");
+        var hata = new Label { Style = (Style)Application.Current!.Resources["LblTakipHata"] };
+        hata.SetBinding(Label.TextProperty, nameof(vm.Hata));
+        hata.SetBinding(IsVisibleProperty, nameof(vm.Hata), converter: new Converters.DoluIseConverter());
+        stack.Add(hata);
+        Content = new Border { Style = (Style)Application.Current!.Resources["CardForm"], Content = stack };
+    }
+}
+
+/// <summary>Ayarlar > Yedek ve sürüm (D11): sürüm ve güncelleme, sunucu yedeğini indirme, yerel yedek. Başlığı sayfa koyar.</summary>
+public sealed class YedekVeSurumAlani : ContentView
+{
+    /// <param name="guncellemeleriAc">"Uygulama güncellemeleri" düğmesi (kabuğun güncelleme penceresi); verilmezse düğme yoktur.</param>
+    public YedekVeSurumAlani(GuvenlikViewModel vm, Page sayfa, Func<Task>? guncellemeleriAc = null)
+    {
+        BindingContext = vm;
+        var stack = new VerticalStackLayout { Spacing = 12 };
+        var surum = GuvenlikYardimcilari.Yazi("");
         surum.SetBinding(Label.TextProperty, nameof(vm.SurumBilgisi));
         stack.Add(surum);
         var indir = new Button();
@@ -45,7 +59,7 @@ public sealed class GuvenlikAlani : ContentView
         indir.Clicked += async (_, _) => { if (vm.IndirmeAdresi is { } adres) await Launcher.Default.OpenAsync(adres); };
         // El ile güncelleme denetimi burada; menüdeki düğme yalnız yeni sürüm bulununca görünür.
         stack.Add(guncellemeleriAc is null ? TakipUi.DugmeSatiri(indir) : TakipUi.DugmeSatiri(TakipUi.Tikla("Uygulama güncellemeleri", guncellemeleriAc), indir));
-        var yedek = Yazi("");
+        var yedek = GuvenlikYardimcilari.Yazi("");
         yedek.SetBinding(Label.TextProperty, nameof(vm.YedekBilgisi));
         stack.Add(yedek);
         // Sunucunun yedek hatası ya da rotasyon uyarısı (silinemeyen eski yedek) ayrı ve kırmızı gösterilir.
@@ -57,7 +71,7 @@ public sealed class GuvenlikAlani : ContentView
         yedekDugmesi.Clicked += async (_, _) => { if (vm.Mesgul) return; await DosyaIslemleri.IndirVeKaydetAsync(sayfa, vm.YedekIndirAsync); };
         yedekDugmesi.SetBinding(IsEnabledProperty, nameof(vm.YedekIndiriliyor), converter: new Converters.TersIseConverter());
         stack.Add(yedekDugmesi);
-        var yedekSuruyor = Yazi("Yedek sunucuda hazırlanıp indiriliyor. Büyük veritabanında birkaç dakika sürebilir.");
+        var yedekSuruyor = GuvenlikYardimcilari.Yazi("Yedek sunucuda hazırlanıp indiriliyor. Büyük veritabanında birkaç dakika sürebilir.");
         yedekSuruyor.SetBinding(IsVisibleProperty, nameof(vm.YedekIndiriliyor));
         stack.Add(yedekSuruyor);
         var yedekIptal = new Button { Text = "Yedek indirmeyi iptal et", HorizontalOptions = LayoutOptions.Start };
@@ -66,6 +80,10 @@ public sealed class GuvenlikAlani : ContentView
         stack.Add(yedekIptal);
         if (vm.YerelYedekVar)
             YerelYedekBolumu(stack, vm, sayfa);
+        var mesaj = GuvenlikYardimcilari.Yazi("");
+        mesaj.SetBinding(Label.TextProperty, nameof(vm.Mesaj));
+        mesaj.SetBinding(IsVisibleProperty, nameof(vm.Mesaj), converter: new Converters.DoluIseConverter());
+        stack.Add(mesaj);
         var hata = new Label { Style = (Style)Application.Current!.Resources["LblTakipHata"] };
         hata.SetBinding(Label.TextProperty, nameof(vm.Hata));
         hata.SetBinding(IsVisibleProperty, nameof(vm.Hata), converter: new Converters.DoluIseConverter());
@@ -76,12 +94,12 @@ public sealed class GuvenlikAlani : ContentView
     /// iş parçacığından gelebilir; görünüm modeli ana iş parçacığında güncellenir. Olay, görünüm sayfada olduğu sürece dinlenir.</summary>
     private void YerelYedekBolumu(VerticalStackLayout stack, GuvenlikViewModel vm, Page sayfa)
     {
-        stack.Add(Baslik("Yerel yedek"));
+        stack.Add(GuvenlikYardimcilari.Baslik("Yerel yedek"));
         stack.Add(TakipUi.Onay("Her gün bu bilgisayara kendiliğinden al", nameof(vm.YerelYedekAcik)));
-        var bilgi = Yazi("");
+        var bilgi = GuvenlikYardimcilari.Yazi("");
         bilgi.SetBinding(Label.TextProperty, nameof(vm.YerelYedekBilgisi));
         stack.Add(bilgi);
-        stack.Add(Yazi("Klasör: " + vm.YerelYedekKlasoru));
+        stack.Add(GuvenlikYardimcilari.Yazi("Klasör: " + vm.YerelYedekKlasoru));
         var ac = new Button { Text = "Klasörü aç", HorizontalOptions = LayoutOptions.Start };
         ac.Clicked += async (_, _) =>
         {
@@ -111,18 +129,22 @@ public sealed class GuvenlikAlani : ContentView
         using var _ = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{klasor}\"") { UseShellExecute = true });
 #endif
     }
+}
 
-    private static Label Baslik(string text) => new() { Text = text, Style = (Style)Application.Current!.Resources["LblSection"] };
-    private static Label Yazi(string text) => new() { Text = text, Style = (Style)Application.Current!.Resources["LblTakipMetin"] };
-    private static Entry Girdi(string property) { var e = new Entry { IsPassword = true }; e.SetBinding(Entry.TextProperty, property); return e; }
+/// <summary>Güvenlik ve yedek alanlarının ortak yapı taşları.</summary>
+internal static class GuvenlikYardimcilari
+{
+    internal static Label Baslik(string text) => new() { Text = text, Style = (Style)Application.Current!.Resources["LblSection"] };
+    internal static Label Yazi(string text) => new() { Text = text, Style = (Style)Application.Current!.Resources["LblTakipMetin"] };
+    internal static Entry Girdi(string property) { var e = new Entry { IsPassword = true }; e.SetBinding(Entry.TextProperty, property); return e; }
     /// <summary>Yazım hatasını görmek için yalnız yeni şifre alanlarını açan kutu; mevcut şifre maskeli kalır. Durum görünüm
     /// modelindedir (<see cref="GuvenlikViewModel.YeniSifreyiGoster"/>): başarıda, ekrandan ayrılınca ve oturum sonunda kapanır.</summary>
-    private static View SifreyiGoster(string ozellik, params Entry[] alanlar)
+    internal static View SifreyiGoster(string ozellik, params Entry[] alanlar)
     {
         foreach (var alan in alanlar)
             alan.SetBinding(Entry.IsPasswordProperty, ozellik, converter: new Converters.TersIseConverter());
         // Sayfaların onay kutusuyla aynı (etiket kutunun hemen yanında).
         return TakipUi.Onay("Yeni şifreyi göster", ozellik);
     }
-    private static Button Dugme(string text, string command) { var b = new Button { Text = text, HorizontalOptions = LayoutOptions.Start }; b.SetBinding(Button.CommandProperty, command); return b; }
+    internal static Button Dugme(string text, string command) { var b = new Button { Text = text, HorizontalOptions = LayoutOptions.Start }; b.SetBinding(Button.CommandProperty, command); return b; }
 }
