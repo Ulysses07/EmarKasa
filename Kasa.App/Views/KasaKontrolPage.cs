@@ -29,12 +29,30 @@ public sealed class KasaKontrolPage : TakipSayfasi<KasaKontrolViewModel>, Contro
             Goster(BagliHata(nameof(vm.KayitUyarisi)), nameof(vm.KayitUyarisi), true),
             DugmeSatiri(Birincil(Dugme("Karşılaştırmayı kaydet", nameof(vm.KaydetCommand))), Dugme("Vazgeç", nameof(vm.FormKapatCommand))));
 
+        // Yanlış kaydedilmiş kontrol silinir (docs/specs/2026-12-05-kart-silme-geri-alma.md bölüm 2): tek pencere hem uyarır hem gerekçe ister.
+        // Kontrol pencere açılmadan yakalanır: pencere açıkken başka kontrol seçilirse uyarıda adı geçmeyen kontrol silinmez.
+        var sil = Tehlikeli(new Button { Text = "Kontrolü sil" });
+        sil.Clicked += async (_, _) =>
+        {
+            if (vm.Secili is not { } satir)
+                return;
+            sil.IsEnabled = false;
+            try
+            {
+                await vm.GerekceyleAsync(() => DisplayPromptAsync("Kontrolü sil",
+                    $"{satir.Baslik}: karşılaştırma kaydı silinecek; kasa ve kanal bakiyeleri değişmez. " +
+                    "Bu işlem geri alınamaz. Silme nedenini yazın.",
+                    "Sil", "Vazgeç", maxLength: 2000), (gerekce, oturum) => vm.SilAsync(satir, gerekce, oturum), bosGerekceGecerli: true);
+            }
+            finally { sil.IsEnabled = true; }
+        };
+
         // Geçmiş satırındaki "Değişenleri göster" (yalnız editör) açar; açıklama kaydı kayıtlı bakiyeleri ve farkı değiştirmez.
         var degisenler = Kart("Bu kontrolden beri değişenler", Bagli(nameof(vm.SonrasiOzeti)),
             Metin("Kontrolden sonra yapılan değişiklikler"), Liste<KasaKontrolDegisiklikSatiri>(nameof(vm.Degisiklikler)),
             Metin("Kontrolden sonra kasaya işleyen hareketler"), Liste<KasaHareketiSatiri>(nameof(vm.SonrasiHareketler)),
             Editor(Alan("Fark açıklaması", Girdi(nameof(vm.FarkAciklamasi)))),
-            DugmeSatiri(Editor(Dugme("Açıklamayı kaydet", nameof(vm.AciklaCommand))), Dugme("Kapat", nameof(vm.IncelemeKapatCommand))));
+            DugmeSatiri(Editor(Dugme("Açıklamayı kaydet", nameof(vm.AciklaCommand))), Editor(sil), Dugme("Kapat", nameof(vm.IncelemeKapatCommand))));
 
         // Kayıtlı değerler değişmez; kayıt gününe ya da öncesine sonradan dokunan değişiklik "sonradan değişti" diye işaretlenir.
         Govde.Add(Kart("Karşılaştırma geçmişi",
