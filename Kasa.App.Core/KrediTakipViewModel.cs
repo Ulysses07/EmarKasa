@@ -392,6 +392,28 @@ public partial class KrediTakipViewModel(IFinansTakipApi api, IKasaApi finans, A
 public partial class TakipOzetViewModel(IFinansTakipApi api, AuthViewModel auth) : OturumluViewModel(auth)
 {
     public ObservableCollection<TakipOlaySatiri> Olaylar { get; } = new();
+
+    /// <summary>Kasalar'da yaklaşan ödemelerin ilk bu kadarı görünür; gerisi "Tümünü göster" ile açılır (UX KS-01).</summary>
+    public const int KisaListeSiniri = 5;
+    /// <summary>Ekranda gösterilen olaylar: tümü açık değilse ilk <see cref="KisaListeSiniri"/>; <see cref="Olaylar"/> hepsini tutar.</summary>
+    public ObservableCollection<TakipOlaySatiri> GorunenOlaylar { get; } = new();
+    [ObservableProperty] private bool _tumuAcik;
+    /// <summary>Liste sınırı aşıyorsa düğme görünür.</summary>
+    public bool KisaListeDugmesiVar => Olaylar.Count > KisaListeSiniri;
+    public string KisaListeDugmesiMetni => TumuAcik ? "Daha az göster" : $"Tümünü göster ({Olaylar.Count})";
+    [RelayCommand]
+    private void KisaListeDegistir()
+    {
+        TumuAcik = !TumuAcik;
+        KisaListeyiYenile();
+    }
+    private void KisaListeyiYenile()
+    {
+        var gorunen = TumuAcik ? Olaylar : Olaylar.Take(KisaListeSiniri);
+        TakipMetni.Doldur(GorunenOlaylar, gorunen.ToList());
+        OnPropertyChanged(nameof(KisaListeDugmesiVar));
+        OnPropertyChanged(nameof(KisaListeDugmesiMetni));
+    }
     [ObservableProperty] private int _gun = 30;
     [ObservableProperty] private string _ozet = "";
     [ObservableProperty] private IReadOnlyList<TakipKanalPayi>? _kanalKartBorclari;
@@ -434,6 +456,7 @@ public partial class TakipOzetViewModel(IFinansTakipApi api, AuthViewModel auth)
         KanalKartBorclari = v.KanalKartBorclari;
         BelirsizBorcOzeti = v.KanalKartBorclari is null ? "Kanallara göre kart borcu bilgisi alınamadı." : $"Dağılım bekleyen kart borcu: {Bicim.Tl(v.KanalKartBorclari.Where(p => p.KanalId is null).Sum(p => Math.Max(0, p.Tutar)))} ₺";
         TakipMetni.Doldur(Olaylar, v.Olaylar.Select(o => new TakipOlaySatiri(o, v.Tarih)));
+        KisaListeyiYenile();
     }
-    protected override void OturumTemizle() { Olaylar.Clear(); Ozet = ""; KanalKartBorclari = null; BelirsizBorcOzeti = ""; }
+    protected override void OturumTemizle() { Olaylar.Clear(); TumuAcik = false; KisaListeyiYenile(); Ozet = ""; KanalKartBorclari = null; BelirsizBorcOzeti = ""; }
 }
