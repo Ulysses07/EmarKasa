@@ -7,7 +7,7 @@ public class KasaKontrolVeAylikGiderTests
 {
     private static AuthViewModel Auth(Rol rol = Rol.Editor) => new(new SahteApi()) { AktifRol = rol };
     private static SahteApi Finans() => new() { KanallarListe = new[] { new KanalDto(1, "MEZAT", true, 0, 0), new KanalDto(2, "PERAKENDE", true, 1, 0) } };
-    private static async Task<AylikGiderViewModel> Aylik(Sahte f, AuthViewModel? auth = null) { var v = new AylikGiderViewModel(f, Finans(), auth ?? Auth()); await v.YukleAsync(); return v; }
+    private static async Task<AylikGiderViewModel> Aylik(Sahte f, AuthViewModel? auth = null) { var v = new AylikGiderViewModel(f, Finans(), auth ?? Auth(), new ElleSaat(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero))); await v.YukleAsync(); return v; }
     private static void SablonFormu(AylikGiderViewModel v) { v.Ad = "Kira"; v.Tur = v.Turler[0]; v.Tutar = 100; }
     [Fact]
     public async Task Sablon_okumasi_ve_kaydi_odeme_yaratmaz_dagilim_acikca_secilir()

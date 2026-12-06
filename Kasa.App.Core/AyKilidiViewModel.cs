@@ -15,9 +15,29 @@ public partial class AyKilidiViewModel(IAylikGiderApi api, AuthViewModel auth, T
     public ObservableCollection<AyKilidiSatiri> Gecmis { get; } = new();
     [ObservableProperty] private string _durumMetni = "Ay kilidi bilgisi alınmadı.";
     public Task YukleAsync() => YurutAsync(async n => { VeriHazir = false; var s = await api.AyKilidiAsync(); if (Gecerli(n)) Uygula(s); });
+    private int _seciliYil, _seciliAy;
+    /// <summary>Ekrandaki rapor ayı (Aylık sayfası bildirir); düğmelerin hangisinin uygulanabilir olduğu bu aya ve kilide bağlıdır.</summary>
+    public void SeciliAy(int yil, int ay)
+    {
+        _seciliYil = yil;
+        _seciliAy = ay;
+        DugmeleriYenile();
+    }
+    private void DugmeleriYenile()
+    {
+        OnPropertyChanged(nameof(KapatGorunur));
+        OnPropertyChanged(nameof(AcGorunur));
+    }
+    private bool AySecili => _seciliYil is > 0 && _seciliAy is >= 1 and <= 12;
+    /// <summary>"Seçili ayı kapat": kilit yoksa ya da seçili ayın sonu kilitli son tarihten sonraysa uygulanır.</summary>
+    public bool KapatGorunur => AySecili && (_durum?.KilitliSonTarih is not { } kilit
+        || new DateOnly(_seciliYil, _seciliAy, 1).AddMonths(1).AddDays(-1) > kilit);
+    /// <summary>"Seçili ayı ve sonrasını aç": yalnız kilit varsa ve seçili ayın ilk günü kilitli döneme düşüyorsa uygulanır.</summary>
+    public bool AcGorunur => AySecili && _durum?.KilitliSonTarih is { } kilit && new DateOnly(_seciliYil, _seciliAy, 1) <= kilit;
     private void Uygula(AyKilidiDto s)
     {
         _durum = s;
+        DugmeleriYenile();
         DurumMetni = s.KilitliSonTarih is { } tarih ? $"{tarih:dd.MM.yyyy} dahil geçmiş mali hareketler kilitli." : "Kilitli ay yok.";
         TakipMetni.Doldur(Gecmis, s.Gecmis.Select(x => new AyKilidiSatiri(x)));
         Tamamlandi();
@@ -58,7 +78,7 @@ public partial class AyKilidiViewModel(IAylikGiderApi api, AuthViewModel auth, T
         _anahtar.Temizle();
         Mesaj = kapat ? "Seçilen ayın sonuna kadar geçmiş kilitlendi." : "Seçilen ay ve sonraki aylar açıldı.";
     });
-    protected override void OturumTemizle() { _durum = null; Gecmis.Clear(); DurumMetni = "Ay kilidi bilgisi alınmadı."; _anahtar.Temizle(); }
+    protected override void OturumTemizle() { _durum = null; DugmeleriYenile(); Gecmis.Clear(); DurumMetni = "Ay kilidi bilgisi alınmadı."; _anahtar.Temizle(); }
 }
 public record AyKilidiSatiri(AyKilidiOlayDto Veri)
 {

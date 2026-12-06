@@ -10,6 +10,20 @@ public record BildirimSatiri(BildirimDto Veri)
 {
     public string Baslik => (Veri.Okundu ? "" : "● ") + Veri.Baslik;
     public string Ozet => $"{Veri.Tarih:dd.MM.yyyy} · {Veri.Mesaj}";
+    /// <summary>İlgili kaydın Shell rotası (Windows bildirimine tıklamayla aynı: <see cref="BildirimHedefi"/>); tanınmayan hedefte
+    /// Bildirimler sayfasının kendisi.</summary>
+    public string Rota => BildirimHedefi.Rota(Veri.Hedef);
+    private bool KayitaGider => Rota != BildirimHedefi.Varsayilan;
+    /// <summary>Satır eyleminin metni: kaydı açar; kayıt yoksa yalnız okundu işaretler.</summary>
+    public string EylemMetni => Veri.Hedef switch
+    {
+        _ when !KayitaGider => "Okundu işaretle",
+        _ when Rota.StartsWith("//kartlar", StringComparison.Ordinal) => "Kartı göster",
+        _ when Rota.StartsWith("//krediler", StringComparison.Ordinal) => "Krediyi göster",
+        _ => "Çeki göster",
+    };
+    /// <summary>Okunmuş ve gidecek kaydı olmayan satırda eylem kalmaz.</summary>
+    public bool EylemGorunur => KayitaGider || !Veri.Okundu;
 }
 public record BildirimCihaziSatiri(BildirimCihaziDto Veri)
 {
@@ -34,10 +48,12 @@ public partial class BildirimViewModel : OturumluViewModel
         _api = api;
         _nobetci = nobetci;
         nobetci.Yoklayici.PropertyChanged += YoklamaDegisti;
+        Bildirimler.CollectionChanged += (_, _) => OkunmamisDegisti();
         WindowsDurumunuYenile();
     }
 
     public ObservableCollection<BildirimSatiri> Bildirimler { get; } = new();
+    private void OkunmamisDegisti() => OnPropertyChanged(nameof(OkunmamisVar));
     public ObservableCollection<BildirimCihaziSatiri> Cihazlar { get; } = new();
     [ObservableProperty] private bool _etkin;
     [ObservableProperty] private int _saat = 9;
@@ -125,6 +141,32 @@ public partial class BildirimViewModel : OturumluViewModel
         if (index >= 0)
             Bildirimler[index] = new(satir.Veri with { Okundu = true });
         _nobetci.Yoklayici.OkunmamisBildir(Bildirimler.Count(x => !x.Veri.Okundu));
+    });
+
+    /// <summary>Satır eylemi (BL-01): bildirimi okundu işaretler ve ilgili kaydın rotasını döner (kayıt yoksa null; sayfa açılmaz).
+    /// Rota sunucuyu beklemeden verilir: okundu işareti hata verse de kayıt açılır.</summary>
+    public async Task<string?> AcAsync(BildirimSatiri satir)
+    {
+        var rota = satir.Rota;
+        await OkunduAsync(satir);
+        return rota == BildirimHedefi.Varsayilan ? null : rota;
+    }
+    public bool OkunmamisVar => Bildirimler.Any(x => !x.Veri.Okundu);
+    [RelayCommand]
+    private Task TumunuOkundu() => YurutAsync(async n =>
+    {
+        if (!EditorMu)
+            return;
+        foreach (var satir in Bildirimler.Where(x => !x.Veri.Okundu).ToList())
+        {
+            await _api.BildirimOkunduAsync(satir.Veri.Id);
+            if (!Gecerli(n))
+                return;
+            var index = Bildirimler.IndexOf(satir);
+            if (index >= 0)
+                Bildirimler[index] = new(satir.Veri with { Okundu = true });
+        }
+        _nobetci.Yoklayici.OkunmamisBildir(0);
     });
     public Task CihaziKaldirAsync(BildirimCihaziSatiri satir) => YurutAsync(async n =>
     {
