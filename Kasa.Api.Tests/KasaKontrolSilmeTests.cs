@@ -111,6 +111,27 @@ public class KasaKontrolSilmeTests
     }
 
     [Fact]
+    public async Task Cok_uzun_ya_da_gecersiz_karakterli_gerekce_400_kayit_kalir()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var kontrol = await Kontrol(c, 990m, "Akşam sayımı");
+
+        var uzun = await Sil(c, kontrol, new string('a', 2001));
+        Assert.Equal(HttpStatusCode.BadRequest, uzun.Durum);
+        Assert.Equal("Silme nedeni en fazla 2000 karakter olabilir.", Hata(uzun.Govde));
+
+        var gecersiz = await Sil(c, kontrol, "Yanlışsayım");
+        Assert.Equal(HttpStatusCode.BadRequest, gecersiz.Durum);
+        Assert.StartsWith("Silme nedeni: ", Hata(gecersiz.Govde));
+        Assert.Equal(kontrol.Id, Assert.Single(await Liste(c)).Id);
+
+        // Sınırdaki 2000 karakter geçerlidir.
+        var sinir = await Sil(c, kontrol, new string('a', 2000));
+        Assert.True(sinir.Durum == HttpStatusCode.NoContent, $"{sinir.Durum}: {sinir.Govde}");
+    }
+
+    [Fact]
     public async Task Kapali_ayda_da_silinir()
     {
         await using var f = Fabrika();

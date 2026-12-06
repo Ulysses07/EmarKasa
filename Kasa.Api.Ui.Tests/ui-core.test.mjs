@@ -9395,7 +9395,10 @@ test('web haftalık: dönem seçicisinde seçili haftanın adı ayrıntı yükle
   assert.equal(secili.textContent, `${ui.dateText(ui.today())} – ${ui.dateText(bitis)}`);
   // Ayrıntı alınamazsa satırın dönemi kalır.
   const { nodes: hata } = await gelecekHaftaAcilis({ [haftaYolu(ui.today())]: new Error('Sunucuya ulaşılamadı.') });
-  const kalan = hata.get('#view').find(n => n.attributes.name === 'donem').children.find(o => o.value === ui.today());
+  const kalan = hata
+    .get('#view')
+    .find(n => n.attributes.name === 'donem')
+    .children.find(o => o.value === ui.today());
   assert.equal(kalan.textContent, `${ui.dateText(ui.today())} – ${ui.dateText(ui.today())}`);
 });
 

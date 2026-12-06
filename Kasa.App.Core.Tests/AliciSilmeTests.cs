@@ -65,6 +65,9 @@ public class AliciSilmeTests
         Assert.Equal(2, api.AliciSilmeleri.Count);
         Assert.Equal(api.AliciSilmeleri[0].Govde.IstekId, api.AliciSilmeleri[1].Govde.IstekId);
         Assert.DoesNotContain(vm.Alicilar, a => a.Id == 1);
+        // Başarılı yeniden deneme önceki hatayı temizler ve başarıyı söyler.
+        Assert.Null(vm.Hata);
+        Assert.Equal("Alıcı hesabı silindi.", vm.Mesaj);
     }
 
     [Theory]
@@ -75,5 +78,8 @@ public class AliciSilmeTests
         var (vm, api) = await Kur(rol);
         await Sil(vm, new AliciDto(1, "ali", "Ali", true), "Yanlış hesap");
         Assert.Empty(api.AliciSilmeleri);
+        Assert.Equal(2, vm.Alicilar.Count);
+        Assert.Null(vm.Hata);
+        Assert.Null(vm.Mesaj);
     }
 }

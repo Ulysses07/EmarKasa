@@ -92,5 +92,9 @@ public class KasaKontrolSilmeTests
         await vm.SilAsync(vm.Gecmis[0], "Yanlış sayım", vm.OturumNesli);
         Assert.Empty(api.KontrolSilmeleri);
         Assert.Equal(2, vm.Gecmis.Count);
+        // İzleyicide silme sessizce yok sayılır: ne hata ne başarı iletisi görünür, seçim yerinde kalır.
+        Assert.Null(vm.Hata);
+        Assert.Null(vm.Mesaj);
+        Assert.NotNull(vm.Secili);
     }
 }

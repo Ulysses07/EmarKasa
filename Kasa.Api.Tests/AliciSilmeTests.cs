@@ -129,6 +129,54 @@ public class AliciSilmeTests
     }
 
     [Fact]
+    public async Task Kullanici_adi_ekrandan_sonra_degismisse_409_hesap_kalir()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var f = new KasaWebFactory();
+        using var editor = await f.EditorClientAsync();
+        var hesap = await Ekle(editor);
+        (await editor.PutAsJsonAsync($"/api/alicilar/{hesap.Id}", new AliciYaz("alici-yeni", hesap.Ad, null, hesap.Aktif), ct)).EnsureSuccessStatusCode();
+
+        // İstemci hesabı eski kullanıcı adıyla okumuştu.
+        var (durum, govde) = await Sil(editor, hesap);
+
+        Assert.Equal(HttpStatusCode.Conflict, durum);
+        Assert.Equal("Alıcı hesabı değişmiş. Yenileyip tekrar deneyin.", Hata(govde));
+        Assert.Equal([hesap.Id], await Kimlikler(editor));
+    }
+
+    [Fact]
+    public async Task Cok_uzun_ya_da_gecersiz_karakterli_gerekce_400_hesap_kalir()
+    {
+        await using var f = new KasaWebFactory();
+        using var editor = await f.EditorClientAsync();
+        var hesap = await Ekle(editor);
+
+        var uzun = await Sil(editor, hesap, new string('a', 2001));
+        Assert.Equal(HttpStatusCode.BadRequest, uzun.Durum);
+        Assert.Equal("Silme nedeni en fazla 2000 karakter olabilir.", Hata(uzun.Govde));
+        var gecersiz = await Sil(editor, hesap, "Yanlışhesap");
+        Assert.Equal(HttpStatusCode.BadRequest, gecersiz.Durum);
+        Assert.StartsWith("Silme nedeni: ", Hata(gecersiz.Govde));
+        Assert.Equal([hesap.Id], await Kimlikler(editor));
+    }
+
+    [Fact]
+    public async Task Ayni_istek_kimligi_farkli_icerikle_kullanilirsa_istek_kimligi_cakismasi_kodu_doner()
+    {
+        await using var f = new KasaWebFactory();
+        using var editor = await f.EditorClientAsync();
+        var hesap = await Ekle(editor);
+        var istek = new AliciSilYaz(Guid.NewGuid(), hesap.Kullanici, hesap.Aktif, "Yanlış hesap");
+        Assert.Equal(HttpStatusCode.NoContent, (await Sil(editor, hesap.Id, istek)).Durum);
+
+        var (durum, govde) = await Sil(editor, hesap.Id, istek with { Aciklama = "Başka neden" });
+
+        Assert.Equal(HttpStatusCode.Conflict, durum);
+        Assert.Contains("ISTEK_KIMLIGI_CAKISMASI", govde);
+    }
+
+    [Fact]
     public async Task Izleyici_ve_alici_hesap_silemez()
     {
         var ct = TestContext.Current.CancellationToken;
