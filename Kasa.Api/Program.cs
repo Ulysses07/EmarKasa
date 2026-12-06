@@ -21,6 +21,7 @@ builder.Services.AddScoped<HesapServisi>();
 builder.Services.AddScoped<HaftaAyrintisiServisi>();
 builder.Services.AddScoped<IslemListeServisi>();
 builder.Services.AddSingleton<IPdfMetinOkuyucu, PdfMetinOkuyucu>();
+builder.Services.AddSingleton<ExcelOkumaSirasi>();
 // Yapay zekâ önerileri (varsayılan kapalı; kapalıyken dış bağlantı kurulmaz).
 builder.Services.AddSingleton<Kasa.Api.YapayZeka.YapayZekaAyarlari>();
 builder.Services.AddHttpClient(Kasa.Api.YapayZeka.AnthropicIstemcisi.HttpAdi);

@@ -1584,8 +1584,8 @@ uç sayısı: 166
   ad: - / rota adı: -
   yetki: politika=Editor roller=- şemalar=-
   hız sınırı: guvenlik
-  meta veri (15):
-    - System.Reflection.RuntimeMethodInfo: imza System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> (System.Int32 id, Kasa.Api.EkstreYenidenOkuYaz dto, Kasa.Api.Data.KasaDbContext db, Kasa.Api.Servisler.IPdfMetinOkuyucu pdf, Kasa.Api.Servisler.BelgeDeposu depo, Microsoft.Extensions.Logging.ILoggerFactory loglar, System.Threading.CancellationToken ct)
+  meta veri (16):
+    - System.Reflection.RuntimeMethodInfo: imza System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> (System.Int32 id, Kasa.Api.EkstreYenidenOkuYaz dto, Kasa.Api.Data.KasaDbContext db, Kasa.Api.Servisler.IPdfMetinOkuyucu pdf, Kasa.Api.Servisler.ExcelOkumaSirasi excelSirasi, Kasa.Api.Servisler.BelgeDeposu depo, Microsoft.Extensions.Logging.ILoggerFactory loglar, System.Threading.CancellationToken ct)
     - Microsoft.AspNetCore.Routing.HttpMethodMetadata: yöntemler=POST cors=False
     - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Editor roller=- şemalar=-
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=id tür=System.Int32 TryParse=True BindAsync=False isteğe bağlı=False
@@ -1593,6 +1593,7 @@ uç sayısı: 166
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=dto tür=Kasa.Api.EkstreYenidenOkuYaz TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=db tür=Kasa.Api.Data.KasaDbContext TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=pdf tür=Kasa.Api.Servisler.IPdfMetinOkuyucu TryParse=False BindAsync=False isteğe bağlı=False
+    - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=excelSirasi tür=Kasa.Api.Servisler.ExcelOkumaSirasi TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=depo tür=Kasa.Api.Servisler.BelgeDeposu TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=loglar tür=Microsoft.Extensions.Logging.ILoggerFactory TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=ct tür=System.Threading.CancellationToken TryParse=False BindAsync=False isteğe bağlı=False
@@ -1692,13 +1693,14 @@ uç sayısı: 166
   ad: - / rota adı: -
   yetki: politika=Editor roller=- şemalar=-
   hız sınırı: guvenlik
-  meta veri (14):
-    - System.Reflection.RuntimeMethodInfo: imza System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> (Microsoft.AspNetCore.Http.HttpRequest request, Kasa.Api.Data.KasaDbContext db, Kasa.Api.Servisler.IPdfMetinOkuyucu pdf, System.TimeProvider saat, Kasa.Api.Servisler.BelgeDeposu depo, System.Threading.CancellationToken ct)
+  meta veri (15):
+    - System.Reflection.RuntimeMethodInfo: imza System.Threading.Tasks.Task<Microsoft.AspNetCore.Http.IResult> (Microsoft.AspNetCore.Http.HttpRequest request, Kasa.Api.Data.KasaDbContext db, Kasa.Api.Servisler.IPdfMetinOkuyucu pdf, Kasa.Api.Servisler.ExcelOkumaSirasi excelSirasi, System.TimeProvider saat, Kasa.Api.Servisler.BelgeDeposu depo, System.Threading.CancellationToken ct)
     - Microsoft.AspNetCore.Routing.HttpMethodMetadata: yöntemler=POST cors=False
     - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Editor roller=- şemalar=-
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=request tür=Microsoft.AspNetCore.Http.HttpRequest TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=db tür=Kasa.Api.Data.KasaDbContext TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=pdf tür=Kasa.Api.Servisler.IPdfMetinOkuyucu TryParse=False BindAsync=False isteğe bağlı=False
+    - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=excelSirasi tür=Kasa.Api.Servisler.ExcelOkumaSirasi TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=saat tür=System.TimeProvider TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=depo tür=Kasa.Api.Servisler.BelgeDeposu TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=ct tür=System.Threading.CancellationToken TryParse=False BindAsync=False isteğe bağlı=False
