@@ -61,7 +61,47 @@ public static partial class AliciEndpoints
             tx.Commit();
             return Results.Ok(Oku(e));
         });
+        api.MapDelete("/{id:int}", (int id, [Microsoft.AspNetCore.Mvc.FromBody] AliciSilYaz dto, KasaDbContext db, GuvenlikGunlugu gunluk) => Sil(db, gunluk, id, dto));
         return app;
+    }
+
+    private const string SilmeTuru = "AliciSil";
+
+    /// <summary>
+    /// Alıcı hesabı silme (docs/specs/2026-12-05-kart-silme-geri-alma.md bölüm 3): gerekçeyle, alışı olmayan hesap kalkar. Alıcı
+    /// kaydında sürüm yoktur; ekrandaki kullanıcı adı ve aktiflik durumu sürümün yerini tutar. Silme güvenlik günlüğüne zorunlu
+    /// yazılır (yedekten geri yüklemede yeniden uygulanır); günlük yazılamazsa hesap silinmez. Açık oturum, alıcı bulunamadığı için
+    /// sonraki istekte kapanır (<see cref="OturumDamgasi"/>).
+    /// </summary>
+    private static IResult Sil(KasaDbContext db, GuvenlikGunlugu gunluk, int id, AliciSilYaz dto)
+    {
+        var gerekce = dto.Aciklama?.Trim();
+        if (string.IsNullOrEmpty(gerekce))
+            return Results.BadRequest(new { hata = "Silme nedenini yazın." });
+        if (gerekce.Length > 2000)
+            return Results.BadRequest(new { hata = "Silme nedeni en fazla 2000 karakter olabilir." });
+        if (GirdiDogrulama.GecersizKarakterIletisi(gerekce) is { } gecersiz)
+            return Results.BadRequest(new { hata = $"Silme nedeni: {gecersiz}" });
+        using var seriKilit = gunluk.IslemKilidiAl();
+        using var tx = db.Database.BeginTransaction();
+        using var denetim = db.Denetle(gerekce, dto.IstekId);
+        var ozet = FinansHesaplari.Ozet(new { id, dto.Kullanici, dto.Aktif, aciklama = gerekce });
+        if (FinansHesaplari.Tekrar(db, dto.IstekId, SilmeTuru, ozet, _ => Results.NoContent()) is { } tekrar)
+            return tekrar;
+        var e = db.Alicilar.Find(id);
+        if (e is null)
+            return Results.NotFound(new { hata = "Alıcı bulunamadı." });
+        if (!string.Equals(e.Kullanici, dto.Kullanici?.Trim(), StringComparison.OrdinalIgnoreCase) || e.Aktif != dto.Aktif)
+            return Results.Conflict(new { hata = "Alıcı hesabı değişmiş. Yenileyip tekrar deneyin." });
+        var n = db.Alislar.Count(a => a.AliciId == id);
+        if (n > 0)
+            return Results.Conflict(new { hata = $"Bu alıcının {n} alışı var; önce alışları Alışlar ekranından silin ya da hesabı pasif bırakın." });
+        db.Alicilar.Remove(e);
+        FinansHesaplari.IstekKaydet(db, dto.IstekId, SilmeTuru, ozet, id);
+        db.SaveChanges();
+        gunluk.Yaz(GuvenlikGunlugu.AliciSilindi, e.Id, e.Kullanici, new { aktif = e.Aktif }, zorunlu: true);
+        tx.Commit();
+        return Results.NoContent();
     }
 
     private static AliciDto Oku(AliciEntity e) => new(e.Id, e.Kullanici, e.Ad, e.Aktif);

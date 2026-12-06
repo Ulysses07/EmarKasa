@@ -67,4 +67,5 @@ public sealed partial class KasaApiClient : IAlisApi
     public Task<IReadOnlyList<AliciDto>> AlicilarAsync() => GetAsync<IReadOnlyList<AliciDto>>("api/alicilar");
     public Task<AliciDto> AliciOlusturAsync(AliciYaz g) => GonderJsonAsync<AliciDto>(HttpMethod.Post, "api/alicilar", g);
     public Task<AliciDto> AliciGuncelleAsync(int id, AliciYaz g) => GonderJsonAsync<AliciDto>(HttpMethod.Put, $"api/alicilar/{id}", g);
+    public Task AliciSilAsync(int id, AliciSilYaz g) => GonderJsonAsync(HttpMethod.Delete, $"api/alicilar/{id}", g);
 }

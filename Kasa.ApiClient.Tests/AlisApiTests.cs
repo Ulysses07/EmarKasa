@@ -40,6 +40,17 @@ public class AlisApiTests
         Assert.Equal(g, JsonSerializer.Deserialize<AlisSilYaz>(handler.SonGovde!, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
     }
 
+    [Fact]
+    public async Task Alici_silme_DELETE_govdesinde_hesap_durumu_ve_gerekce_gonderir()
+    {
+        var handler = new SahteHandler().Kuyrukla(HttpStatusCode.NoContent);
+        var api = new KasaApiClient(new HttpClient(handler) { BaseAddress = new("https://ornek.test/") }, new BellekTokenStore());
+        var g = new AliciSilYaz(Guid.NewGuid(), "alici-1", true, "Yanlış hesap açıldı");
+        await api.AliciSilAsync(5, g);
+        Assert.Equal((HttpMethod.Delete, "/api/alicilar/5"), (handler.SonIstek!.Method, handler.SonIstek.RequestUri!.AbsolutePath));
+        Assert.Equal(g, JsonSerializer.Deserialize<AliciSilYaz>(handler.SonGovde!, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    }
+
     [Theory]
     [InlineData("gonder")]
     [InlineData("onayla")]

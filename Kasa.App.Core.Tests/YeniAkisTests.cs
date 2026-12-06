@@ -513,5 +513,6 @@ public class YeniAkisTests
             => Task.FromResult<IReadOnlyList<BaglanabilirKartHarcamasiDto>>(Array.Empty<BaglanabilirKartHarcamasiDto>());
         public Task<AliciDto> AliciOlusturAsync(AliciYaz g) => Task.FromResult(new AliciDto(1, g.Kullanici, g.Ad, true));
         public Task<AliciDto> AliciGuncelleAsync(int id, AliciYaz g) => AliciOlusturAsync(g);
+        public Task AliciSilAsync(int id, AliciSilYaz g) => Task.CompletedTask;
     }
 }
