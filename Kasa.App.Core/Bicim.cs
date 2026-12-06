@@ -9,7 +9,8 @@ public static class Bicim
 
     public static string Tl(decimal n) => n.ToString("#,##0.00", Tr);
 
-    /// <summary>"1.234,50 ₺": tutar ile simge arasında bölünmez boşluk (U+00A0); dar kutuda ₺ tek başına alt satıra düşmez (KR-05).</summary>
+    /// <summary>Tek başına duran tutar: "1.234,56 ₺". Tutar ile simge arasında bölünmez boşluk (U+00A0) olur; dar kutuda ₺ tek başına
+    /// alt satıra düşmez (KR-05). Başlıklı tablolardaki tutarlar işaretsiz <see cref="Tl"/> kalır; bildirimler sunucuda "TL" yazar.</summary>
     public static string TlSimgeli(decimal n) => Tl(n) + "\u00A0₺";
 
     /// <summary>Oranı yüzde olarak yazar (0,0185 → "1,85"; "%" eki çağıranın): en çok iki ondalık, gereksiz sıfır yok.</summary>

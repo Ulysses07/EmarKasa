@@ -38,7 +38,8 @@ public partial class PanelPage : ContentPage, Controls.IYenilenebilir
         var icerik = new VerticalStackLayout { Spacing = 12 };
         icerik.Add(TakipUi.Bagli(nameof(takip.Ozet)));
         icerik.Add(TakipUi.Bagli(nameof(takip.BelirsizBorcOzeti)));
-        icerik.Add(TakipUi.Liste<TakipOlaySatiri>(nameof(takip.Olaylar)));
+        icerik.Add(TakipUi.Liste<TakipOlaySatiri>(nameof(takip.GorunenOlaylar)));
+        icerik.Add(KisaListeDugmesi(takip));
         TakipUi.SonVeriGovdesi(icerik);   // son veri görünür, eski veride panel kartları gibi soluk
         var kart = TakipUi.Kart("Kart ve kredi takibi",
             secim, yukle, hata, icerik,
@@ -46,6 +47,16 @@ public partial class PanelPage : ContentPage, Controls.IYenilenebilir
         kart.BindingContext = takip;
         PanelAlani.Add(kart);
         PanelAlani.Add(CekKutusu(cekler));
+    }
+
+    /// <summary>Yaklaşan ödemeler ilk 5 satırla sınırlıdır: "Tümünü göster (N)" listeyi açar, "Daha az göster" kapatır (KS-01). Sınırı
+    /// aşmayan listede görünmez.</summary>
+    private static Button KisaListeDugmesi(TakipOzetViewModel takip)
+    {
+        var dugme = new Button { HorizontalOptions = LayoutOptions.Start, Style = (Style)Application.Current!.Resources["BtnSecondary"], Command = takip.KisaListeDegistirCommand };
+        dugme.SetBinding(Button.TextProperty, nameof(takip.KisaListeDugmesiMetni));
+        dugme.SetBinding(IsVisibleProperty, nameof(takip.KisaListeDugmesiVar));
+        return dugme;
     }
 
     /// <summary>Kanal bakiyeleri kartındaki "Kasa kontrolü": gezinme hatası günlüğe yazılır (async void işleyiciden istisna çıkmaz).</summary>

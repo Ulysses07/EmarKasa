@@ -157,6 +157,19 @@ public class DonusturucuTests
             Assert.Equal(beklenen, IngilizceKulturde(() => Cevir(new ParaBicimConverter(), deger, kultur: kultur)));
     }
 
+    /// <summary>Tek başına duran tutar (Kasalar: genel kasa, kanal bakiyeleri) ₺ simgesi alır; simge ile tutar arasında bölünmez boşluk
+    /// (U+00A0) olur, satır sonu ikisini ayırmaz. Başlıklı tablolar parametresiz kalır (UX T-05b / KS-05).</summary>
+    [Theory]
+    [InlineData("1234.56", "1.234,56 ₺")]
+    [InlineData("-50", "-50,00 ₺")]
+    [InlineData("0", "0,00 ₺")]
+    public void ParaBicim_simgeli_parametresi_tutarin_sonuna_bolunmez_bosluk_ve_lira_ekler(string tutar, string beklenen)
+    {
+        var deger = decimal.Parse(tutar, CultureInfo.InvariantCulture);
+        foreach (var kultur in BaglamaKulturleri)
+            Assert.Equal(beklenen, IngilizceKulturde(() => Cevir(new ParaBicimConverter(), deger, "Simgeli", kultur)));
+    }
+
     [Theory]
     [InlineData(null, "")]
     [InlineData(1500, "1500")]
