@@ -134,7 +134,7 @@
                     </VerticalStackLayout>
                 </Border>
             </VerticalStackLayout>
-            <!-- Takip başlangıcından önceki ay (AY-03): sıfır satırlar yerine boş durum; "‹" takibin ilk ayında kapalıdır. -->
+            <!-- Takip başlangıcından önceki ay (AY-03): rapor gerçekten boşsa sıfır satırlar yerine boş durum; uyarılı eski veri normal görünür. -->
             <ctl:BosDurum IsVisible="{Binding TakipOncesi}" Baslik="Bu ay takip dışında"
                           Aciklama="{Binding TakipOncesiMetni}" />
         </VerticalStackLayout>
