@@ -351,7 +351,7 @@ public sealed class KartTakipPage : TakipSayfasi<KartTakipViewModel>, IQueryAttr
             Spacing = 10,
             Children = { Metin(HarcamaPayNotu), Paylar(vm.HarcamaPaylari, () => vm.PayEkle(vm.HarcamaPaylari)) }
         }, nameof(vm.HarcamaGirisi)),
-        Birincil(Dugme("Kart hareketini kaydet", nameof(vm.HarcamaKaydetCommand))),
+        Birincil(Dugme("Harcamayı kaydet", nameof(vm.HarcamaKaydetCommand))),
         Benzerlik(nameof(vm.HarcamaBenzerlik), nameof(vm.HarcamayiAyriKaydetCommand)));
 
     private static View Masraf(KartTakipViewModel vm) => Form("Faiz ve masrafı kalan borca dağıt",
