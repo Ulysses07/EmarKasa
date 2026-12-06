@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Kasa.Api.Data;
 using Kasa.Core.Kodlar;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kasa.Api.Tests;
@@ -194,6 +196,56 @@ public class WebPosOraniTests
         await KaydetOk(c, belge, istek);
         await Dogrula();
         Assert.Equal(2, await KayitSayisi(c, belge));
+    }
+
+    private sealed class SayacliFabrika : KasaWebFactory
+    {
+        public KartHesapMaliyetiTests.SorguSayaci Sayac { get; } = new();
+        public SayacliFabrika() => Saat = new SabitSaat(Bugun);
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.ConfigureServices(s => s.ConfigureDbContext<KasaDbContext>(o => o.AddInterceptors(Sayac)));
+        }
+    }
+
+    /// <summary>Ayın web POS özeti satırların tutar sorgusu: yalnız bu üç sütunu seçer (varlığın tamamını okuyan sorgular farklıdır).</summary>
+    private static int OzetSorgulari(KartHesapMaliyetiTests.SorguSayaci sayac) =>
+        sayac.Komutlar.Count(k => k.Contains("\"WebPosTutarTl\"") && k.Contains("\"DonemStart\"") && k.Contains("\"KanalId\"") && !k.Contains("\"Surum\""));
+
+    [Fact]
+    public async Task Ayin_web_pos_ozeti_istek_basina_ay_basina_bir_kez_hesaplanir_sonuc_ayni_kalir()
+    {
+        await using var f = new SayacliFabrika();
+        using var c = await Editor(f);
+        var kanallar = await Kanallar(c);
+        var (a, b) = (kanallar[0], kanallar[1]);
+        await WebPos(c, Aralik, a.Ad, 1_500m);
+        await WebPos(c, Aralik, b.Ad, 500m);
+        await WebPos(c, Kasim30, a.Ad, 100m);
+        await WebPos(c, Kasim30, b.Ad, 300m);
+        var belge = await Belge(f, c, EkstreKaynaklari.Banka,
+            Okunan(1, Bugun, 100m), Okunan(2, Bugun, 40m, yon: "Giris", tur: EkstreIslemTurleri.Gelir),
+            Okunan(3, Kasim30, 20m), Okunan(4, Bugun, 60m));
+
+        f.Sayac.Sifirla();
+        f.Sayac.Etkin = true;
+        var (istek, onizleme) = await OnizleOk(c, belge, Satir(1, Bugun, 100m), Satir(2, Bugun, 40m, EkstreIslemTurleri.Gelir), Satir(3, Kasim30, 20m), Satir(4, Bugun, 60m));
+        f.Sayac.Etkin = false;
+        // Dört satır, iki ay: doğrulama ve önizleme aynı ayı yeniden hesaplamaz.
+        Assert.Equal(2, OzetSorgulari(f.Sayac));
+        Assert.Equal(
+            [[new(a.Id, a.Ad, 75m), new(b.Id, b.Ad, 25m)], [new(a.Id, a.Ad, 30m), new(b.Id, b.Ad, 10m)], [new(a.Id, a.Ad, 5m), new(b.Id, b.Ad, 15m)], [new(a.Id, a.Ad, 45m), new(b.Id, b.Ad, 15m)]],
+            onizleme.Satirlar.OrderBy(x => x.SatirNo).Select(x => x.Dagilimlar.ToArray()).ToArray());
+
+        f.Sayac.Sifirla();
+        f.Sayac.Etkin = true;
+        var kayitlar = (await KaydetOk(c, belge, istek)).Kayitlar.Where(k => !k.Iptal).OrderBy(k => k.SatirNo).ToList();
+        f.Sayac.Etkin = false;
+        Assert.Equal(2, OzetSorgulari(f.Sayac));
+        Assert.Equal(
+            [[new(a.Id, a.Ad, 75m), new(b.Id, b.Ad, 25m)], [new(a.Id, a.Ad, 30m), new(b.Id, b.Ad, 10m)], [new(a.Id, a.Ad, 5m), new(b.Id, b.Ad, 15m)], [new(a.Id, a.Ad, 45m), new(b.Id, b.Ad, 15m)]],
+            kayitlar.Select(k => k.Dagilimlar.ToArray()).ToArray());
     }
 
     [Fact]

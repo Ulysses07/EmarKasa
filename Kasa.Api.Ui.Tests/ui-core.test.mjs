@@ -8146,6 +8146,9 @@ test('web POS dayanak metni masaüstüyle birebir: ay adı, girilen dönem, tr-T
 test('satır tarihinden web POS ayı ve gelir penceresi değeri doğrulanır', () => {
   assert.deepEqual(webPosMonth('2026-12-05'), { yil: 2026, ay: 12 });
   assert.equal(webPosMonth('2026-13-05'), null);
+  assert.equal(webPosMonth('2026-02-31'), null);
+  assert.equal(webPosMonth('0002-12-05'), null, 'sunucu 2000-2100 dışını 400 yapar');
+  assert.equal(webPosMonth('2101-01-01'), null);
   assert.equal(webPosMonth('05.12.2026'), null);
   assert.equal(webPosMonth(''), null);
   assert.equal(webPosInput('', 100), 0, 'boş alan 0 gönderilir');
@@ -8308,6 +8311,41 @@ test('web POS ayında tutar yoksa uyarı, dayanak alınamazsa kayıt engellenmed
     /Eylül 2026 için web POS tutarı girilmemiş\. Önce o ayın haftalık kanal gelirlerine web POS tutarını girin\./
   );
   assert.match(importRowNode(nodes, 2).textContent, /Web POS dayanağı alınamadı; kayıtta sunucu oranı hesaplar\./);
+});
+
+test('web POS ayı yalnız tam geçerli tarihte istenir ve alınamayan ay her tuşta yeniden istenmez', async () => {
+  const { app, nodes, calls } = await openApp(
+    false,
+    importResponses(importDocument({ satirlar: [webPosRow({ tarih: '2026-10-02' })] }), {
+      '/api/gelenler/webpos?yil=2026&ay=10': { $status: 500, message: 'Hata' },
+    })
+  );
+  await app.navigate('imports', 12);
+  await settle();
+  await chooseImportRow(nodes, 1, 'WebPosOrani');
+  await settle();
+  const webPosCalls = () => calls.filter(c => c.path.startsWith('/api/gelenler/webpos'));
+  assert.equal(webPosCalls().length, 1);
+  assert.match(importRowNode(nodes).textContent, /Web POS dayanağı alınamadı/);
+  // Başarısız ay: açıklama ve tutar yazılırken (her input olayında) yeniden istenmez.
+  const text = viewField(nodes, 'aciklama-1');
+  const total = viewField(nodes, 'tutar-1');
+  for (const harf of 'abcde') {
+    text.value += harf;
+    text.listeners.input();
+    total.value = `10${harf}`;
+    total.listeners.input();
+    await settle();
+  }
+  assert.equal(webPosCalls().length, 1);
+  // Eksik ya da geçersiz tarih (yıl yazılırken 0002-10-02, 2026-02-31) istek yapmaz; sunucu 2000-2100 dışını 400 yapar.
+  const date = viewField(nodes, 'tarih-1');
+  for (const value of ['0002-10-02', '1999-10-02', '2101-10-02', '2026-02-31', '2026-10', '']) {
+    date.value = value;
+    date.listeners.input();
+    await settle();
+  }
+  assert.equal(webPosCalls().length, 1);
 });
 
 test('Web POS oranı önerisi toplu uygulamada süzülmez; satırdan kural yaparken kanalsız kalır', async () => {

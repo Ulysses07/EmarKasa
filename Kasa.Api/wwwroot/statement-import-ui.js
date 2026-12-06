@@ -365,14 +365,16 @@ export function createStatementImportUi() {
     let previewSequence = 0;
     const rows = [];
     const active = () => stillHere(generation, epoch);
-    // Web POS dayanağı: ay başına bir istek (aynı aydaki satırlar paylaşır); alınamayan yanıt önbellekte kalmaz.
+    // Web POS dayanağı: ay başına bir istek (aynı aydaki satırlar paylaşır). Alınamayan ay da (reddedilmiş söz) bu belge görünümü
+    // boyunca anılır: sunucu kapalıyken her tuş vuruşunda yeniden istenmez. Yeniden deneme noktası: belgeyi yeniden açmak (Yenile ya da
+    // sayfadan çıkıp dönmek bu haritayı yeniden kurar). İptal edilen istek (sayfa değişti) hata sayılmaz, anılmaz.
     const webPosMonths = new Map();
     const loadWebPosMonth = (yil, ay) => {
       const key = `${yil}-${ay}`;
       if (!webPosMonths.has(key)) {
         const request = api(`/api/gelenler/webpos?yil=${yil}&ay=${ay}`);
         webPosMonths.set(key, request);
-        request.catch(() => webPosMonths.get(key) === request && webPosMonths.delete(key));
+        request.catch(error => isAbortError(error) && webPosMonths.get(key) === request && webPosMonths.delete(key));
       }
       return webPosMonths.get(key);
     };

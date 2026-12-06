@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Kasa.Api.Data;
 using Kasa.Core;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,19 @@ namespace Kasa.Api;
 internal static class WebPosOranlari
 {
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
+
+    // İstek (DbContext ömrü) başına ay özeti: ekstre satırlarının doğrulaması, önizlemesi ve kaydı aynı ayı satır satır yeniden hesaplamaz.
+    // Haftalık gelirler ekstre isteğinin içinde değişmez (istekler arası değişiklik yeni DbContext ile görülür).
+    private static readonly ConditionalWeakTable<KasaDbContext, Dictionary<(int Yil, int Ay), WebPosAyDto>> IstekOnbellegi = new();
+
+    /// <summary><see cref="Ay"/> ile aynı sonuç; bu DbContext için her ay bir kez hesaplanır.</summary>
+    internal static WebPosAyDto AyOnbellekli(KasaDbContext db, int yil, int ay)
+    {
+        var aylar = IstekOnbellegi.GetOrCreateValue(db);
+        if (!aylar.TryGetValue((yil, ay), out var ozet))
+            aylar[(yil, ay)] = ozet = Ay(db, yil, ay);
+        return ozet;
+    }
 
     /// <summary>Ayın (DonemStart o ayda, eski yinelenen grup dışı) gelir satırlarının web POS tutarı kanal başına toplanır; yalnız &gt; 0
     /// kanallar, kanal kimliğine göre sıralı, ad kanalın güncel adıdır (pasif kanal da o ay tutarı varsa katılır). Payda

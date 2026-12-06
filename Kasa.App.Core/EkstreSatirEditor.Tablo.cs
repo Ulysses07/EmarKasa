@@ -20,13 +20,23 @@ public partial class EkstreSatirEditor
     public bool WebPosMu => DagilimTuru?.Kod == DagilimBicimleri.WebPosOrani;
     /// <summary>Satırın tarihinin ayının web POS dayanağı (<see cref="EkstreAktarmaViewModel.WebPosAyiniYukleAsync"/> doldurur).</summary>
     [ObservableProperty] private WebPosAyDto? _webPosAyi;
-    /// <summary>Dayanak sunucudan alınamadı (kayıt engellenmez; sunucu yine hesaplar).</summary>
-    [ObservableProperty] private bool _webPosAyiAlinamadi;
+    /// <summary>Dayanağı alınamayan ay (kayıt engellenmez; sunucu yine hesaplar); satırın tarihi başka aya geçince uyarı kalkar.</summary>
+    private (int Yil, int Ay)? _webPosAlinamayanAy;
+    /// <summary>Dayanak satırın şimdiki tarihinin ayı için sunucudan alınamadı.</summary>
+    public bool WebPosAyiAlinamadi => _webPosAlinamayanAy is { } hata && WebPosAySorgusu(out var yil, out var ay) && hata == (yil, ay);
+    /// <summary>İstek sonucunu yazar: <paramref name="alinamadi"/> ise o ayın dayanağı alınamadı, değilse uyarı kalkar.</summary>
+    public void WebPosAyiAlinamadiYaz(int yil, int ay, bool alinamadi)
+    {
+        _webPosAlinamayanAy = alinamadi ? (yil, ay) : null;
+        OnPropertyChanged(nameof(WebPosAyiAlinamadi));
+    }
 
-    /// <summary>Satırın tarihinin ayı; tarih yıl-ay-gün biçiminde değilse false.</summary>
+    /// <summary>Satırın tarihinin ayı; tarih yıl-ay-gün biçiminde değilse ya da sunucunun kabul ettiği 2000-2100 yıllarının dışındaysa
+    /// (yazılırken 0002-12-05 gibi) false: sunucu o istekleri 400 yapar.</summary>
     public bool WebPosAySorgusu(out int yil, out int ay)
     {
-        var tamam = DateOnly.TryParseExact(TarihMetni.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var tarih);
+        var tamam = DateOnly.TryParseExact(TarihMetni.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var tarih)
+            && tarih.Year is >= 2000 and <= 2100;
         (yil, ay) = tamam ? (tarih.Year, tarih.Month) : (0, 0);
         return tamam;
     }
