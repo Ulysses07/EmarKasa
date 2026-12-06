@@ -84,7 +84,9 @@
                             <ctl:BosDurum Baslik="Henüz alış yok" Aciklama="“Yeni alış” ile ilk alışı kaydedin." />
                         </CollectionView.EmptyView>
                     </CollectionView>
-                    <Button Grid.Row="2" Text="Alıcı hesaplarını yönet" Clicked="HesaplarTiklandi" IsVisible="{Binding EditorMu}" Style="{StaticResource BtnSecondary}" />
+                    <!-- Alıcı hesapları Ayarlar > Kullanıcılar'a taşındı (D11): bağlantı oraya gider ve bölüme kaydırır. -->
+                    <Button Grid.Row="2" Text="Alıcı hesapları →" Clicked="HesaplarTiklandi" IsVisible="{Binding EditorMu}" Style="{StaticResource BtnLink}"
+                            SemanticProperties.Description="Alıcı hesapları: Ayarlar sayfasında Kullanıcılar bölümünü açar" />
                 </Grid>
             </Border>
             </ctl:UyumluBolmeler.Ilk>
@@ -423,47 +425,6 @@
                             </VerticalStackLayout>
                         </VerticalStackLayout>
                     </Border>
-
-                    <VerticalStackLayout IsVisible="{Binding EditorMu}" x:Name="AliciHesapAlani">
-                        <Border Style="{StaticResource CardForm}" IsVisible="{Binding HesaplarAcik}">
-                            <VerticalStackLayout Spacing="12">
-                                <Label Text="Alıcı hesapları" Style="{StaticResource LblSection}" />
-                                <Label Text="Her alıcı yalnız kendi alışlarını görür." Style="{StaticResource LblPageSub}" />
-                                <ctl:UyumluIzgara ColumnDefinitions="*,*" ColumnSpacing="10" RowSpacing="8">
-                                    <Border Style="{StaticResource FieldBorder}"><Entry Text="{Binding AliciAd}" Placeholder="Ad soyad" SemanticProperties.Description="Alıcı ad soyad" /></Border>
-                                    <Border Grid.Column="1" Style="{StaticResource FieldBorder}"><Entry Text="{Binding AliciKullanici}" Placeholder="Kullanıcı adı"
-                                            SemanticProperties.Description="Alıcı kullanıcı adı" /></Border>
-                                </ctl:UyumluIzgara>
-                                <Border Style="{StaticResource FieldBorder}"><Entry Text="{Binding AliciSifre}" Placeholder="En az 8 karakter; boşsa değişmez" IsPassword="True"
-                                                                                     SemanticProperties.Description="Alıcı şifresi" /></Border>
-                                <ctl:UyumluSatir Spacing="10"><Switch IsToggled="{Binding AliciAktif}"
-                                        SemanticProperties.Description="Hesap aktif" /><Label Text="Hesap aktif" VerticalOptions="Center" /></ctl:UyumluSatir>
-                                <ctl:UyumluSatir Spacing="10">
-                                    <Button Text="Hesabı kaydet" Command="{Binding AliciKaydetCommand}" />
-                                    <Button Text="Yeni hesap" Command="{Binding YeniAliciCommand}" Style="{StaticResource BtnSecondary}" />
-                                </ctl:UyumluSatir>
-                                <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Alicilar}">
-                                    <BindableLayout.ItemTemplate><DataTemplate x:DataType="api:AliciDto">
-                                        <ctl:UyumluIzgara ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Padding="0,7" RowSpacing="8">
-                                            <VerticalStackLayout Spacing="3">
-                                                <Label Text="{Binding Ad}" FontAttributes="Bold" />
-                                                <Label Text="{Binding Kullanici}" Style="{StaticResource LblPageSub}" />
-                                                <Label Text="Pasif hesap" TextColor="{StaticResource Neg}" FontSize="12" IsVisible="{Binding Aktif, Converter={StaticResource TersIse}}" />
-                                            </VerticalStackLayout>
-                                            <Button Grid.Column="1" Text="Düzenle" Style="{StaticResource BtnSecondary}"
-                                                    SemanticProperties.Description="{Binding Ad, StringFormat='Düzenle: {0} hesabı'}"
-                                                    Command="{Binding BindingContext.AliciDuzenleCommand, Source={x:Reference Sayfa}}"
-                                                    CommandParameter="{Binding .}" />
-                                            <Button Grid.Column="2" Text="Sil" Clicked="AliciSilTiklandi"
-                                                    SemanticProperties.Description="{Binding Ad, StringFormat='Sil: {0} hesabı'}"
-                                                    CommandParameter="{Binding .}"
-                                                    Style="{StaticResource BtnDanger}" />
-                                        </ctl:UyumluIzgara>
-                                    </DataTemplate></BindableLayout.ItemTemplate>
-                                </VerticalStackLayout>
-                            </VerticalStackLayout>
-                        </Border>
-                    </VerticalStackLayout>
                 </VerticalStackLayout>
             </ScrollView>
             </ctl:UyumluBolmeler.Ikinci>

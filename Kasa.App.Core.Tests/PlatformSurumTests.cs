@@ -16,7 +16,7 @@ public class PlatformSurumTests
             new(null, "9.0.0", IstemciPlatformlari.TestFlightAdresi, "TestFlight not"));
         var vm = Kur(dto, platform);
         await vm.YukleAsync();
-        Assert.Null(vm.Hata);
+        Assert.Null(vm.YedekHatasi);
         Assert.Equal(gerekli, vm.GuncellemeGerekli);
         Assert.Equal(yayin, vm.SonYayinSurumu);
         Assert.Equal(platform == "ios" ? IstemciPlatformlari.TestFlightAdresi : IstemciPlatformlari.WindowsYayinAdresi, vm.IndirmeAdresi);
@@ -30,7 +30,7 @@ public class PlatformSurumTests
     {
         var vm = Kur(new("9.0.0", "2.4.1", "https://ornek.test/setup.exe", "Windows güncellemesi"), "ios");
         await vm.YukleAsync();
-        Assert.Null(vm.Hata);
+        Assert.Null(vm.YedekHatasi);
         Assert.False(vm.GuncellemeGerekli);
         Assert.Null(vm.SonYayinSurumu);
         Assert.Equal(IstemciPlatformlari.TestFlightAdresi, vm.IndirmeAdresi);
@@ -43,7 +43,7 @@ public class PlatformSurumTests
     {
         var vm = Kur(new("9.0.0", "2.4.1", null, null, new(null, "2.4.1", "https://kullanici:sifre@ornek.test/setup.exe")), "windows");
         await vm.YukleAsync();
-        Assert.Null(vm.Hata);
+        Assert.Null(vm.YedekHatasi);
         Assert.Null(vm.IndirmeAdresi);
     }
 
