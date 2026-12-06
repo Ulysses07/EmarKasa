@@ -73,6 +73,13 @@
                         <CollectionView.ItemTemplate>
                             <DataTemplate x:DataType="core:KanalKasaSatiri">
                                 <VerticalStackLayout>
+                                    <!-- Liste öğesinin adı kanal ve bakiyesidir (T-07d). -->
+                                    <SemanticProperties.Description>
+                                        <MultiBinding StringFormat="{}{0}, {1}">
+                                            <Binding Path="Kanal" />
+                                            <Binding Path="Bakiye" Converter="{StaticResource ParaBicim}" />
+                                        </MultiBinding>
+                                    </SemanticProperties.Description>
                                     <BoxView Style="{StaticResource RowSeparator}" />
                                     <ctl:UyumluIzgara Padding="18,8" MinimumHeightRequest="52"
                                           ColumnDefinitions="*,Auto" ColumnSpacing="12" DarSutunlar="*" RowSpacing="8">

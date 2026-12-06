@@ -25,12 +25,7 @@ public partial class HaftalikPage : ContentPage, Controls.IYenilenebilir
         };
     }
 
-    /// <summary>Satıra dokunmak haftanın ayrıntısını açar (izleyici de görür).</summary>
-    private void HaftaTiklandi(object? sender, TappedEventArgs e)
-    {
-        if ((sender as BindableObject)?.BindingContext is HaftalikSatir satir)
-            _vm.HaftaSecCommand.Execute(satir);
-    }
+    // Satır, şeffaf düğme yüzeyidir ve HaftaSecCommand'a doğrudan bağlıdır (izleyici de görür; YB-01).
 
     private void GelecekHaftaTiklandi(object? sender, EventArgs e)
     {

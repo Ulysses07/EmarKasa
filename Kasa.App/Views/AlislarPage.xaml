@@ -7,7 +7,7 @@
              x:DataType="core:AlislarViewModel"
              x:Class="Kasa.App.Views.AlislarPage" x:Name="Sayfa"
              Title="Alışlar" BackgroundColor="{StaticResource AppBg}">
-    <Grid Padding="{OnIdiom Desktop='24,18', Default='16,14'}" RowDefinitions="Auto,Auto,*" RowSpacing="14">
+    <Grid Padding="{OnIdiom Desktop='28,22', Default='16,14'}" RowDefinitions="Auto,Auto,*" RowSpacing="14">
         <ctl:SayfaBasligi Baslik="Alışlar" Mesgul="{Binding Mesgul}" Hata="{Binding Hata}" HataKutusu="True" Mesaj="{Binding Mesaj}"
                           VeriEski="{Binding VeriEski}" SonGuncellemeMetni="{Binding SonGuncellemeMetni}" YenileCommand="{Binding YenileCommand}">
             <ctl:SayfaBasligi.Eylem>
@@ -44,7 +44,7 @@
                         <CollectionView.ItemTemplate><DataTemplate x:DataType="core:AlisSatiri">
                             <!-- Açık (düzenlenen) kayıt listede vurgulanır (tasarım 2026-10-02 §2): GreenSoft zemine ek
                                  olarak çerçeve; yatay iç boşluk satırı kenardan ayırır. -->
-                            <Border Padding="12,12" StrokeThickness="0" StrokeShape="Rectangle">
+                            <Border Padding="0" StrokeThickness="0" StrokeShape="Rectangle">
                                 <Border.Triggers>
                                     <DataTrigger TargetType="Border" Value="True">
                                         <DataTrigger.Binding>
@@ -58,19 +58,30 @@
                                         <Setter Property="Stroke" Value="{StaticResource BrushGreen}" />
                                     </DataTrigger>
                                 </Border.Triggers>
-                                <VerticalStackLayout Spacing="6">
-                                    <Label Text="{Binding Baslik}" Style="{StaticResource LblRowPrimary}" />
-                                    <Label Text="{Binding Alt}" Style="{StaticResource LblRowSecondary}" />
-                                    <Label Text="{Binding Tutar}" FontSize="12" FontAttributes="Bold" />
-                                    <Button Text="Kaydı aç" Style="{StaticResource BtnSecondary}" HorizontalOptions="Start"
-                                            Clicked="AlisAcTiklandi" CommandParameter="{Binding .}" />
-                                    <BoxView Style="{StaticResource RowSeparator}" Margin="0,6,0,0" />
-                                </VerticalStackLayout>
+                                <!-- Kartın tamamı açma yüzeyidir (AL-02; KartKutusu ile aynı desen): Tab ile odaklanır, Enter ve Boşluk açar;
+                                     ekran okuyucu adı alışı özetler. Üstündeki içerik dokunmayı düğmeye bırakır; ayrı açma düğmesi yok. -->
+                                <Grid>
+                                    <Button Style="{StaticResource SeffafDugme}" Clicked="AlisAcTiklandi" CommandParameter="{Binding .}"
+                                            SemanticProperties.Hint="Alışı açar">
+                                        <SemanticProperties.Description>
+                                            <MultiBinding StringFormat="Alış: {0}, {1}, {2}">
+                                                <Binding Path="Baslik" />
+                                                <Binding Path="Alt" />
+                                                <Binding Path="Tutar" />
+                                            </MultiBinding>
+                                        </SemanticProperties.Description>
+                                    </Button>
+                                    <VerticalStackLayout Spacing="6" Padding="12" InputTransparent="True">
+                                        <Label Text="{Binding Baslik}" Style="{StaticResource LblRowPrimary}" />
+                                        <Label Text="{Binding Alt}" Style="{StaticResource LblRowSecondary}" />
+                                        <Label Text="{Binding Tutar}" FontSize="12" FontAttributes="Bold" />
+                                        <BoxView Style="{StaticResource RowSeparator}" Margin="0,6,0,0" />
+                                    </VerticalStackLayout>
+                                </Grid>
                             </Border>
                         </DataTemplate></CollectionView.ItemTemplate>
                         <CollectionView.EmptyView>
-                            <Label Text="Henüz alış yok."
-                                   Style="{StaticResource LblPageSub}" Margin="0,20" />
+                            <ctl:BosDurum Baslik="Henüz alış yok" Aciklama="“Yeni alış” ile ilk alışı kaydedin." />
                         </CollectionView.EmptyView>
                     </CollectionView>
                     <Button Grid.Row="2" Text="Alıcı hesaplarını yönet" Clicked="HesaplarTiklandi" IsVisible="{Binding EditorMu}" Style="{StaticResource BtnSecondary}" />
@@ -130,13 +141,13 @@
                                                     <VerticalStackLayout>
                                                         <Label Text="Kalem açıklaması" Style="{StaticResource LblField}" />
                                                         <Border Style="{StaticResource FieldBorder}">
-                                                            <Entry Text="{Binding Aciklama}" Placeholder="Örn. ürün ya da hizmet" />
+                                                            <Entry Text="{Binding Aciklama}" Placeholder="Örn. ürün ya da hizmet" SemanticProperties.Description="Kalem açıklaması" />
                                                         </Border>
                                                     </VerticalStackLayout>
                                                     <VerticalStackLayout Grid.Column="1">
                                                         <Label Text="Kalem tutarı" Style="{StaticResource LblField}" />
                                                         <Border Style="{StaticResource FieldBorder}">
-                                                            <ctl:ParaGirisi Tutar="{Binding Tutar}" Placeholder="0,00 ₺" />
+                                                            <ctl:ParaGirisi Tutar="{Binding Tutar}" Placeholder="0,00 ₺" SemanticProperties.Description="Kalem tutarı" />
                                                         </Border>
                                                     </VerticalStackLayout>
                                                     <Button Grid.Column="2" Text="Kaldır" Style="{StaticResource BtnRowDelete}" VerticalOptions="End"
@@ -148,11 +159,12 @@
                                                     <BindableLayout.ItemTemplate><DataTemplate x:DataType="core:AlisDagilimEditor">
                                                         <ctl:UyumluIzgara ColumnDefinitions="*,150,Auto" ColumnSpacing="8" RowSpacing="8">
                                                             <Border Style="{StaticResource FieldBorder}">
-                                                                <Picker Title="Kanal seçin" ItemsSource="{Binding Kanallar}"
+                                                                <Picker Title="Kanal seçin" ItemsSource="{Binding Kanallar}" SemanticProperties.Description="Pay için kanal"
                                                                         ItemDisplayBinding="{Binding Ad, x:DataType=api:AlisKanalDto}"
                                                                         SelectedItem="{Binding Kanal}" />
                                                             </Border>
-                                                            <Border Grid.Column="1" Style="{StaticResource FieldBorder}"><ctl:ParaGirisi Tutar="{Binding Tutar}" Placeholder="Pay" /></Border>
+                                                            <Border Grid.Column="1" Style="{StaticResource FieldBorder}"><ctl:ParaGirisi Tutar="{Binding Tutar}" Placeholder="Pay"
+                                                                    SemanticProperties.Description="Kanal payı tutarı" /></Border>
                                                             <Button Grid.Column="2" Text="Kaldır" Style="{StaticResource BtnRowDelete}"
                                                                     Command="{Binding BindingContext.DagilimSilCommand, Source={x:Reference Sayfa}}"
                                                                     CommandParameter="{Binding .}" />
@@ -184,7 +196,7 @@
                             <VerticalStackLayout Spacing="8" IsVisible="{Binding IadeEdilebilir}">
                                 <BoxView Style="{StaticResource RowSeparator}" />
                                 <Label Text="Düzeltme için alıcıya iade et" Style="{StaticResource LblField}" />
-                                <Border Style="{StaticResource FieldBorder}"><Entry Text="{Binding IadeNedeni}" Placeholder="İade nedeni" /></Border>
+                                <Border Style="{StaticResource FieldBorder}"><Entry Text="{Binding IadeNedeni}" Placeholder="İade nedeni" SemanticProperties.Description="İade nedeni" /></Border>
                                 <Button Text="Açıklamayla iade et" Command="{Binding IadeCommand}" Style="{StaticResource BtnSecondary}" HorizontalOptions="Start" />
                                 <ctl:Ayrinti Metin="Mevcut ödemeler korunur; yeniden onaya kadar kanal dağılımı bekler." />
                             </VerticalStackLayout>
@@ -203,18 +215,19 @@
                             <Label Text="Ödeme" Style="{StaticResource LblSection}" />
                             <Label Text="{Binding OdemeOzeti}" FontAttributes="Bold" />
                             <ctl:UyumluSatir Spacing="10">
-                                <Switch IsToggled="{Binding MevcutGiderKullan}" />
+                                <Switch IsToggled="{Binding MevcutGiderKullan}" SemanticProperties.Description="Önceden kaydedilmiş gideri bağla" />
                                 <Label Text="Önceden kaydedilmiş gideri bağla" VerticalOptions="Center" />
                             </ctl:UyumluSatir>
                             <VerticalStackLayout Spacing="6" IsVisible="{Binding MevcutGiderKullan}">
                                 <ctl:UyumluIzgara ColumnDefinitions="*,Auto" ColumnSpacing="8" RowSpacing="8">
                                     <Border Style="{StaticResource FieldBorder}">
-                                        <Entry Text="{Binding GiderArama}" Placeholder="Açıklama, not veya tutar ile ara" ReturnCommand="{Binding GiderAraCommand}" />
+                                        <Entry Text="{Binding GiderArama}" Placeholder="Açıklama, not veya tutar ile ara" ReturnCommand="{Binding GiderAraCommand}"
+                                               SemanticProperties.Description="Gider ara" />
                                     </Border>
                                     <Button Grid.Column="1" Text="Ara" Command="{Binding GiderAraCommand}" Style="{StaticResource BtnSecondary}" />
                                 </ctl:UyumluIzgara>
                                 <Border Style="{StaticResource FieldBorder}">
-                                    <Picker Title="Mevcut gideri seçin" ItemsSource="{Binding BaglanabilirGiderler}"
+                                    <Picker Title="Mevcut gideri seçin" ItemsSource="{Binding BaglanabilirGiderler}" SemanticProperties.Description="Mevcut gider"
                                             ItemDisplayBinding="{Binding Ad, x:DataType=core:GiderSecenegi}" SelectedItem="{Binding SeciliGider}" />
                                 </Border>
                                 <Button Text="Daha eski giderleri göster" Command="{Binding DahaFazlaGiderCommand}"
@@ -226,24 +239,24 @@
                                 <VerticalStackLayout>
                                     <Label Text="Ödeme tarihi" Style="{StaticResource LblField}" />
                                     <Border Style="{StaticResource FieldBorder}">
-                                        <DatePicker Date="{Binding OdemeTarihi}" />
+                                        <DatePicker Date="{Binding OdemeTarihi}" SemanticProperties.Description="Ödeme tarihi" />
                                     </Border>
                                 </VerticalStackLayout>
                                 <VerticalStackLayout Grid.Column="1">
                                     <Label Text="Ödeme tutarı" Style="{StaticResource LblField}" />
                                     <Border Style="{StaticResource FieldBorder}">
-                                        <ctl:ParaGirisi Tutar="{Binding OdemeTutari}" Placeholder="0,00 ₺" />
+                                        <ctl:ParaGirisi Tutar="{Binding OdemeTutari}" Placeholder="0,00 ₺" SemanticProperties.Description="Ödeme tutarı" />
                                     </Border>
                                 </VerticalStackLayout>
                             </ctl:UyumluIzgara>
                             <Border Style="{StaticResource FieldBorder}" IsVisible="{Binding YeniOdemeGirisi}">
-                                <Picker Title="Ödeme yöntemi" ItemsSource="{Binding OdemeKartlari}"
+                                <Picker Title="Ödeme yöntemi" ItemsSource="{Binding OdemeKartlari}" SemanticProperties.Description="Ödeme yöntemi"
                                         ItemDisplayBinding="{Binding Ad, x:DataType=core:OdemeKartiSecenegi}" SelectedItem="{Binding OdemeKarti}" />
                             </Border>
                             <VerticalStackLayout Spacing="6" IsVisible="{Binding KartHarcamasiBaglanabilir}">
                                 <Button Text="Ekstreden gelen kart harcamasını bul" Command="{Binding KartHarcamalariniGetirCommand}" Style="{StaticResource BtnSecondary}" HorizontalOptions="Start" />
                                 <Border Style="{StaticResource FieldBorder}">
-                                    <Picker Title="Kart harcaması" ItemsSource="{Binding BaglanabilirKartHarcamalari}"
+                                    <Picker Title="Kart harcaması" ItemsSource="{Binding BaglanabilirKartHarcamalari}" SemanticProperties.Description="Kart harcaması"
                                             ItemDisplayBinding="{Binding Ad, x:DataType=core:KartHarcamasiSecenegi}"
                                             SelectedItem="{Binding SeciliKartHarcamasi}" />
                                 </Border>
@@ -254,21 +267,22 @@
                                     <VerticalStackLayout>
                                         <Label Text="Taksit sayısı" Style="{StaticResource LblField}" />
                                         <Border Style="{StaticResource FieldBorder}">
-                                            <Entry Text="{Binding OdemeTaksitSayisi}" Keyboard="Numeric" />
+                                            <Entry Text="{Binding OdemeTaksitSayisi}" Keyboard="Numeric" SemanticProperties.Description="Taksit sayısı" />
                                         </Border>
                                     </VerticalStackLayout>
                                     <VerticalStackLayout Grid.Column="1" Spacing="6">
                                         <ctl:UyumluSatir Spacing="10">
-                                            <Switch IsToggled="{Binding OdemeIlkKesimVar}" />
+                                            <Switch IsToggled="{Binding OdemeIlkKesimVar}" SemanticProperties.Description="İlk kesim tarihi belirt" />
                                             <Label Text="İlk kesim tarihi belirt" VerticalOptions="Center" />
                                         </ctl:UyumluSatir>
-                                        <Border Style="{StaticResource FieldBorder}" IsVisible="{Binding OdemeIlkKesimVar}"><DatePicker Date="{Binding OdemeIlkKesimTarihi}" /></Border>
+                                        <Border Style="{StaticResource FieldBorder}" IsVisible="{Binding OdemeIlkKesimVar}"><DatePicker Date="{Binding OdemeIlkKesimTarihi}"
+                                                SemanticProperties.Description="İlk kesim tarihi" /></Border>
                                     </VerticalStackLayout>
                                 </ctl:UyumluIzgara>
                                 <ctl:Ayrinti Metin="Bankada taksitle çekildiyse taksit sayısını girin: her ekstreye yalnız taksit tutarı yazılır. İlk kesim boşsa ödemenin düştüğü ilk kesimdir." />
                             </VerticalStackLayout>
                             <ctl:Ayrinti Metin="Yeni takipte kart borcu ayrı izlenir; kasa, Kartlar ekranında ödeme kaydedilince azalır. Geçiş yapılmamış eski kartlar eski erteleme kuralını korur." />
-                            <Border Style="{StaticResource FieldBorder}"><Entry Text="{Binding OdemeNotu}" Placeholder="Ödeme notu" /></Border>
+                            <Border Style="{StaticResource FieldBorder}"><Entry Text="{Binding OdemeNotu}" Placeholder="Ödeme notu" SemanticProperties.Description="Ödeme notu" /></Border>
                             <Border BackgroundColor="{StaticResource PayZemin}" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="14">
                                 <VerticalStackLayout Spacing="8">
                                     <Label Text="Bu ödemenin kanal payları" FontAttributes="Bold" />
@@ -308,9 +322,11 @@
                                             <Label Text="{Binding Baslik}" FontAttributes="Bold" />
                                             <Label Text="{Binding Dagilim}" Style="{StaticResource LblPageSub}" />
                                             <VerticalStackLayout IsVisible="{Binding BindingContext.EditorMu, Source={x:Reference Sayfa}}">
-                                                <Button Text="Kartı aç" Style="{StaticResource BtnSecondary}" IsVisible="{Binding KartVar}" Clicked="KartAcTiklandi" CommandParameter="{Binding .}" />
+                                                <Button Text="Kartı aç" Style="{StaticResource BtnSecondary}" IsVisible="{Binding KartVar}" Clicked="KartAcTiklandi" CommandParameter="{Binding .}"
+                                                        SemanticProperties.Description="{Binding Baslik, StringFormat='Kartı aç: {0}'}" />
                                             </VerticalStackLayout>
                                             <Button Text="Düzelt" Style="{StaticResource BtnSecondary}"
+                                                    SemanticProperties.Description="{Binding Baslik, StringFormat='Düzelt: {0}'}"
                                                     IsVisible="{Binding BindingContext.EditorMu, Source={x:Reference Sayfa}}"
                                                     Command="{Binding BindingContext.OdemeDuzeltCommand, Source={x:Reference Sayfa}}"
                                                     CommandParameter="{Binding .}" />
@@ -327,10 +343,11 @@
                             <Label Text="Ödeme düzeltmesi" Style="{StaticResource LblSection}" />
                             <Label Text="{Binding DuzeltilecekOdeme.Baslik}" FontAttributes="Bold" />
                             <VerticalStackLayout Spacing="12" IsEnabled="{Binding DuzeltmeAlanlariAcik}">
-                                <Border Style="{StaticResource FieldBorder}"><DatePicker Date="{Binding DuzeltmeTarihi}" /></Border>
-                                <Border Style="{StaticResource FieldBorder}"><ctl:ParaGirisi Tutar="{Binding DuzeltmeTutari}" Placeholder="Ödeme tutarı" /></Border>
+                                <Border Style="{StaticResource FieldBorder}"><DatePicker Date="{Binding DuzeltmeTarihi}" SemanticProperties.Description="Düzeltme tarihi" /></Border>
+                                <Border Style="{StaticResource FieldBorder}"><ctl:ParaGirisi Tutar="{Binding DuzeltmeTutari}" Placeholder="Ödeme tutarı"
+                                        SemanticProperties.Description="Düzeltme tutarı" /></Border>
                                 <Border Style="{StaticResource FieldBorder}">
-                                    <Picker Title="Ödeme yöntemi" ItemsSource="{Binding DuzeltmeKartlari}"
+                                    <Picker Title="Ödeme yöntemi" ItemsSource="{Binding DuzeltmeKartlari}" SemanticProperties.Description="Düzeltme ödeme yöntemi"
                                             ItemDisplayBinding="{Binding Ad, x:DataType=core:OdemeKartiSecenegi}" SelectedItem="{Binding DuzeltmeKarti}" />
                                 </Border>
                             </VerticalStackLayout>
@@ -340,15 +357,16 @@
                                    IsVisible="{Binding EskiKartHarcamasi}" Style="{StaticResource LblPageSub}" />
                             <Label Text="Yanlış alışa bağlandıysa hedef alışı seçin." Style="{StaticResource LblPageSub}" />
                             <Border Style="{StaticResource FieldBorder}">
-                                <Picker Title="Başka alışa taşı" ItemsSource="{Binding DuzeltmeHedefleri}"
+                                <Picker Title="Başka alışa taşı" ItemsSource="{Binding DuzeltmeHedefleri}" SemanticProperties.Description="Başka alışa taşı"
                                         ItemDisplayBinding="{Binding Baslik, x:DataType=core:AlisSatiri}" SelectedItem="{Binding HedefAlis}" />
                             </Border>
                             <Button Text="Aynı alışta bırak" Command="{Binding HedefiTemizleCommand}" Style="{StaticResource BtnSecondary}" />
-                            <Border Style="{StaticResource FieldBorder}"><Entry Text="{Binding DuzeltmeAciklamasi}" Placeholder="Açıklama" /></Border>
+                            <Border Style="{StaticResource FieldBorder}"><Entry Text="{Binding DuzeltmeAciklamasi}" Placeholder="Açıklama"
+                                    SemanticProperties.Description="Düzeltme açıklaması" /></Border>
                             <Button Text="Düzeltmeyi kaydet" Command="{Binding OdemeDuzeltKaydetCommand}" />
                             <VerticalStackLayout Spacing="8" IsVisible="{Binding DuzeltmeTakipli}">
                                 <ctl:UyumluSatir Spacing="10">
-                                    <Switch IsToggled="{Binding HarcamayiKoru}" />
+                                    <Switch IsToggled="{Binding HarcamayiKoru}" SemanticProperties.Description="Kart harcaması gerçek, kart gideri olarak kalsın" />
                                     <Label Text="Kart harcaması gerçek, kart gideri olarak kalsın" VerticalOptions="Center" />
                                 </ctl:UyumluSatir>
                                 <ctl:Ayrinti Metin="Seçilmezse kart harcaması hiç yapılmamış sayılır: ödenmemişse harcama ve taksitleri de kalkar; ödendiyse sunucu gerçek kanal dağılımını ister." />
@@ -358,7 +376,8 @@
                                             <ctl:UyumluIzgara ColumnDefinitions="*,180" ColumnSpacing="12" RowSpacing="8">
                                                 <Label Text="{Binding Kanal}" VerticalOptions="Center" />
                                                 <Border Grid.Column="1" Style="{StaticResource FieldBorder}">
-                                                    <ctl:ParaGirisi Tutar="{Binding Tutar}" Placeholder="0,00 ₺" />
+                                                    <ctl:ParaGirisi Tutar="{Binding Tutar}" Placeholder="0,00 ₺"
+                                                                    SemanticProperties.Description="{Binding Kanal, StringFormat='{0} payı'}" />
                                                 </Border>
                                             </ctl:UyumluIzgara>
                                         </DataTemplate>
@@ -375,15 +394,15 @@
                         <VerticalStackLayout Spacing="12">
                             <Label Text="Belgeler" Style="{StaticResource LblSection}" />
                             <Label Text="PDF, PNG ya da JPEG, en çok 10 MB." Style="{StaticResource LblPageSub}" />
-                            <Button Text="Belgeleri göster" Command="{Binding BelgeleriYukleCommand}" Style="{StaticResource BtnSecondary}" />
+                            <Button Text="Belgeleri göster" Command="{Binding BelgeleriYukleCommand}" Style="{StaticResource BtnSecondary}" HorizontalOptions="Start" />
                             <Border Style="{StaticResource FieldBorder}" IsVisible="{Binding EditorMu}">
-                                <Picker x:Name="BelgeOdemesi" Title="Ödemeye bağla" ItemsSource="{Binding Odemeler}"
+                                <Picker x:Name="BelgeOdemesi" Title="Ödemeye bağla" ItemsSource="{Binding Odemeler}" SemanticProperties.Description="Ödemeye bağla"
                                         ItemDisplayBinding="{Binding Baslik, x:DataType=core:AlisOdemeSatiri}" />
                             </Border>
-                            <Button Text="Belge ekle" Clicked="BelgeEkleTiklandi" />
+                            <Button Text="Belge ekle" Clicked="BelgeEkleTiklandi" HorizontalOptions="Start" />
                             <!-- Kaldırılan belgeler silinmez: editör onları kaldıran, zaman ve gerekçesiyle görebilir. -->
                             <ctl:UyumluSatir Spacing="8" IsVisible="{Binding EditorMu}">
-                                <CheckBox IsChecked="{Binding SilinenBelgeleriGoster}" />
+                                <CheckBox IsChecked="{Binding SilinenBelgeleriGoster}" MinimumWidthRequest="0" SemanticProperties.Description="Kaldırılan belgeleri de göster" />
                                 <Label Text="Kaldırılan belgeleri de göster" VerticalOptions="Center" />
                             </ctl:UyumluSatir>
                             <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Belgeler}">
@@ -393,8 +412,10 @@
                                     <Label Text="{Binding Yuklendi, StringFormat='Yükleme: {0:dd.MM.yyyy HH:mm}'}" Style="{StaticResource LblPageSub}" />
                                     <Label Text="{Binding ., Converter={StaticResource BelgeAciklamasi}}" Style="{StaticResource LblPageSub}" />
                                     <ctl:UyumluSatir Spacing="8">
-                                        <Button Text="Bilgisayara kaydet" Clicked="BelgeIndirTiklandi" CommandParameter="{Binding .}" Style="{StaticResource BtnSecondary}" />
+                                        <Button Text="Bilgisayara kaydet" Clicked="BelgeIndirTiklandi" CommandParameter="{Binding .}" Style="{StaticResource BtnSecondary}"
+                                                SemanticProperties.Description="{Binding DosyaAdi, StringFormat='Bilgisayara kaydet: {0}'}" />
                                         <Button Text="Kaldır" Clicked="BelgeSilTiklandi" CommandParameter="{Binding .}"
+                                                SemanticProperties.Description="{Binding DosyaAdi, StringFormat='Belgeyi kaldır: {0}'}"
                                                 IsVisible="{Binding Silindi, Converter={StaticResource TersIse}}"
                                                 Style="{StaticResource BtnRowDelete}" />
                                     </ctl:UyumluSatir>
@@ -409,11 +430,14 @@
                                 <Label Text="Alıcı hesapları" Style="{StaticResource LblSection}" />
                                 <Label Text="Her alıcı yalnız kendi alışlarını görür." Style="{StaticResource LblPageSub}" />
                                 <ctl:UyumluIzgara ColumnDefinitions="*,*" ColumnSpacing="10" RowSpacing="8">
-                                    <Border Style="{StaticResource FieldBorder}"><Entry Text="{Binding AliciAd}" Placeholder="Ad soyad" /></Border>
-                                    <Border Grid.Column="1" Style="{StaticResource FieldBorder}"><Entry Text="{Binding AliciKullanici}" Placeholder="Kullanıcı adı" /></Border>
+                                    <Border Style="{StaticResource FieldBorder}"><Entry Text="{Binding AliciAd}" Placeholder="Ad soyad" SemanticProperties.Description="Alıcı ad soyad" /></Border>
+                                    <Border Grid.Column="1" Style="{StaticResource FieldBorder}"><Entry Text="{Binding AliciKullanici}" Placeholder="Kullanıcı adı"
+                                            SemanticProperties.Description="Alıcı kullanıcı adı" /></Border>
                                 </ctl:UyumluIzgara>
-                                <Border Style="{StaticResource FieldBorder}"><Entry Text="{Binding AliciSifre}" Placeholder="En az 8 karakter; boşsa değişmez" IsPassword="True" /></Border>
-                                <ctl:UyumluSatir Spacing="10"><Switch IsToggled="{Binding AliciAktif}" /><Label Text="Hesap aktif" VerticalOptions="Center" /></ctl:UyumluSatir>
+                                <Border Style="{StaticResource FieldBorder}"><Entry Text="{Binding AliciSifre}" Placeholder="En az 8 karakter; boşsa değişmez" IsPassword="True"
+                                                                                     SemanticProperties.Description="Alıcı şifresi" /></Border>
+                                <ctl:UyumluSatir Spacing="10"><Switch IsToggled="{Binding AliciAktif}"
+                                        SemanticProperties.Description="Hesap aktif" /><Label Text="Hesap aktif" VerticalOptions="Center" /></ctl:UyumluSatir>
                                 <ctl:UyumluSatir Spacing="10">
                                     <Button Text="Hesabı kaydet" Command="{Binding AliciKaydetCommand}" />
                                     <Button Text="Yeni hesap" Command="{Binding YeniAliciCommand}" Style="{StaticResource BtnSecondary}" />
@@ -427,9 +451,11 @@
                                                 <Label Text="Pasif hesap" TextColor="{StaticResource Neg}" FontSize="12" IsVisible="{Binding Aktif, Converter={StaticResource TersIse}}" />
                                             </VerticalStackLayout>
                                             <Button Grid.Column="1" Text="Düzenle" Style="{StaticResource BtnSecondary}"
+                                                    SemanticProperties.Description="{Binding Ad, StringFormat='Düzenle: {0} hesabı'}"
                                                     Command="{Binding BindingContext.AliciDuzenleCommand, Source={x:Reference Sayfa}}"
                                                     CommandParameter="{Binding .}" />
                                             <Button Grid.Column="2" Text="Sil" Clicked="AliciSilTiklandi"
+                                                    SemanticProperties.Description="{Binding Ad, StringFormat='Sil: {0} hesabı'}"
                                                     CommandParameter="{Binding .}"
                                                     Style="{StaticResource BtnDanger}" />
                                         </ctl:UyumluIzgara>

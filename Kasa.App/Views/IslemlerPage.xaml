@@ -25,6 +25,9 @@
 
             <!-- SOL: editör form sütunu -->
             <ctl:UyumluBolmeler.Ilk>
+            <!-- Kaydet satırı form kaydırıcısının altında sabittir (DP-02): form gider türü, taksit ve kart alanlarıyla uzasa da 1366×768'de
+                 Kaydet görünür kalır. Kaydetmeye bağlı uyarı ve hata da onunla birlikte sabit alandadır (kaydırılmış formda gözden kaçmaz). -->
+            <Grid RowDefinitions="*,Auto" RowSpacing="12">
             <ScrollView x:Name="FormKaydirici" VerticalOptions="Fill">
                 <VerticalStackLayout Spacing="16">
 
@@ -82,7 +85,7 @@
                                             SemanticProperties.Description="İlk kesim tarihi belirt" />
                                     <Label Grid.Column="1" Text="İlk kesim tarihi belirt" VerticalOptions="Center" />
                                 </Grid>
-                                <ctl:FormAlani Alan="DuzenIlkKesimTarihi" Hata="{Binding Hatalar[DuzenIlkKesimTarihi]}" IsVisible="{Binding DuzenIlkKesimVar}">
+                                <ctl:FormAlani Baslik="İlk kesim tarihi" Alan="DuzenIlkKesimTarihi" Hata="{Binding Hatalar[DuzenIlkKesimTarihi]}" IsVisible="{Binding DuzenIlkKesimVar}">
                                     <DatePicker Date="{Binding DuzenIlkKesimTarihi}" />
                                 </ctl:FormAlani>
                                 <Label Text="Bankada taksitle çekildiyse her ekstreye yalnız taksit tutarı yazılır." Style="{StaticResource LblPageSub}" />
@@ -90,24 +93,6 @@
                             <ctl:FormAlani Baslik="Not" Alan="DuzenNot" Hata="{Binding Hatalar[DuzenNot]}">
                                 <Entry Text="{Binding DuzenNot}" Placeholder="İsteğe bağlı" />
                             </ctl:FormAlani>
-                            <ctl:UyumluIzgara ColumnDefinitions="*,Auto,Auto" DarEsik="280" ColumnSpacing="8" RowSpacing="8" Margin="0,2,0,0">
-                                <Button Text="{Binding KaydetMetni}" Command="{Binding KaydetCommand}" Style="{StaticResource BtnPrimary}" />
-                                <Button Grid.Column="1" Text="Vazgeç" Command="{Binding VazgecCommand}" IsVisible="{Binding DuzenlemeModu}"
-                                        Style="{StaticResource BtnSecondary}" />
-                                <Button Grid.Column="2" Text="Yeni" Command="{Binding YeniCommand}"
-                                        Style="{StaticResource BtnSecondary}" />
-                            </ctl:UyumluIzgara>
-                            <Border Style="{StaticResource CardForm}" IsVisible="{Binding GiderBenzerlik.UyariVar}">
-                                <VerticalStackLayout Spacing="8">
-                                    <Label Text="{Binding GiderBenzerlik.Uyari}" />
-                                    <Button Text="Ayrı işlem olarak kaydet" Command="{Binding GideriAyriKaydetCommand}" IsEnabled="{Binding Mesgul, Converter={StaticResource TersIse}}" />
-                                </VerticalStackLayout>
-                            </Border>
-                            <!-- Formdan bağımsız işlem hataları (silme, gelir formu) -->
-                            <Border Style="{StaticResource ErrorBox}"
-                                    IsVisible="{Binding Hata, Converter={StaticResource DoluIse}}">
-                                <Label Text="{Binding Hata}" Style="{StaticResource LblError}" />
-                            </Border>
                         </VerticalStackLayout>
                     </Border>
 
@@ -159,6 +144,27 @@
                     </Border>
                 </VerticalStackLayout>
             </ScrollView>
+            <Border Grid.Row="1" Style="{StaticResource CardForm}" Padding="16,12">
+                <VerticalStackLayout Spacing="8">
+                    <!-- Formdan bağımsız işlem hataları (silme, gelir formu) -->
+                    <Border Style="{StaticResource ErrorBox}"
+                            IsVisible="{Binding Hata, Converter={StaticResource DoluIse}}">
+                        <Label Text="{Binding Hata}" Style="{StaticResource LblError}" />
+                    </Border>
+                    <VerticalStackLayout Spacing="8" IsVisible="{Binding GiderBenzerlik.UyariVar}">
+                        <Label Text="{Binding GiderBenzerlik.Uyari}" />
+                        <Button Text="Ayrı işlem olarak kaydet" Command="{Binding GideriAyriKaydetCommand}" IsEnabled="{Binding Mesgul, Converter={StaticResource TersIse}}" />
+                    </VerticalStackLayout>
+                    <ctl:UyumluIzgara ColumnDefinitions="*,Auto,Auto" DarEsik="280" ColumnSpacing="8" RowSpacing="8">
+                        <Button Text="{Binding KaydetMetni}" Command="{Binding KaydetCommand}" Style="{StaticResource BtnPrimary}" />
+                        <Button Grid.Column="1" Text="Vazgeç" Command="{Binding VazgecCommand}" IsVisible="{Binding DuzenlemeModu}"
+                                Style="{StaticResource BtnSecondary}" />
+                        <Button Grid.Column="2" Text="Yeni" Command="{Binding YeniCommand}"
+                                Style="{StaticResource BtnSecondary}" />
+                    </ctl:UyumluIzgara>
+                </VerticalStackLayout>
+            </Border>
+            </Grid>
             </ctl:UyumluBolmeler.Ilk>
 
             <!-- SAĞ: işlem listesi -->
@@ -206,6 +212,14 @@
                         <CollectionView.ItemTemplate>
                             <DataTemplate x:DataType="api:IslemDto">
                                 <VerticalStackLayout>
+                                    <!-- Liste öğesinin adı tarih, açıklama ve tutardır (T-07d). -->
+                                    <SemanticProperties.Description>
+                                        <MultiBinding StringFormat="{}{0:dd.MM.yyyy}, {1}, {2}">
+                                            <Binding Path="Tarih" />
+                                            <Binding Path="Cari" />
+                                            <Binding Path="TutarTl" Converter="{StaticResource ParaBicim}" ConverterParameter="Gider" />
+                                        </MultiBinding>
+                                    </SemanticProperties.Description>
                                     <BoxView Style="{StaticResource RowSeparator}" />
                                     <!-- Düzenlenen satır vurgulanır (İŞ-03): GreenSoft zemine ek olarak çerçeve. -->
                                     <Border Padding="0" StrokeThickness="0" StrokeShape="Rectangle">
@@ -247,8 +261,14 @@
                                                    VerticalOptions="Center" />
                                             <Button Grid.Column="4" ctl:UyumluIzgara.DarSatir="1" Text="⋯" Style="{StaticResource BtnKucuk}" WidthRequest="40" Padding="0"
                                                     Clicked="EylemlerTiklandi" CommandParameter="{Binding .}" VerticalOptions="Center"
-                                                    SemanticProperties.Description="İşlem eylemleri"
-                                                    IsVisible="{Binding BindingContext.EditorMu, Source={x:Reference Sayfa}}" />
+                                                    IsVisible="{Binding BindingContext.EditorMu, Source={x:Reference Sayfa}}">
+                                                <SemanticProperties.Description>
+                                                    <MultiBinding StringFormat="İşlem eylemleri: {0}, {1}">
+                                                        <Binding Path="Cari" />
+                                                        <Binding Path="TutarTl" Converter="{StaticResource ParaBicim}" ConverterParameter="Gider" />
+                                                    </MultiBinding>
+                                                </SemanticProperties.Description>
+                                            </Button>
                                         </ctl:UyumluIzgara>
                                     </Border>
                                 </VerticalStackLayout>

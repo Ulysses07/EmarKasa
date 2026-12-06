@@ -21,11 +21,44 @@ public partial class AylikViewModel : RaporViewModel
     {
         base.SonVeriyiSifirla();
         Rapor = null;
+        TakipBaslangic = null;
         GiderTuruTemizle();
     }
 
-    [ObservableProperty] private int _yil;
-    [ObservableProperty] private int _ay;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TakipOncesi))]
+    [NotifyPropertyChangedFor(nameof(TakipOncesiMetni))]
+    private int _yil;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TakipOncesi))]
+    [NotifyPropertyChangedFor(nameof(TakipOncesiMetni))]
+    private int _ay;
+
+    // ---- takip başlangıcı (AY-03): öncesi ay boş durum gösterir, "‹" takibin ilk ayında kapanır ----
+    /// <summary>Takip başlangıcı (ayarlardan; izleyiciye de açıktır). Alınamadıysa null: gezinme sınırsız kalır, hata yazılmaz.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TakipOncesi))]
+    [NotifyPropertyChangedFor(nameof(TakipOncesiMetni))]
+    private DateOnly? _takipBaslangic;
+
+    private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    private int AyNo => Yil * 12 + Ay;
+    /// <summary>Takip öncesi boş durum: gösterilen ay takibin başladığı aydan önce VE yüklenen rapor gerçekten boş. Eski veritabanlarında
+    /// takip öncesi tarihli giderler aylık raporda uyarıyla kalır (K1); o ay normal raporla görünür. Rapor yüklenmediyse ya da
+    /// yüklenemediyse boş durum gösterilmez.</summary>
+    public bool TakipOncesi => TakipBaslangic is { } b && AyNo < b.Year * 12 + b.Month
+        && Rapor is { } r && r.Yil == Yil && r.Ay == Ay && RaporBos(r);
+
+    /// <summary>Boş rapor: hiçbir kanalda sıfırdan farklı tutar yok, dağılım bekleyen, genel gider/gelir ve kredi girişi sıfır, uyarı yok,
+    /// ay kapatılmamış.</summary>
+    private static bool RaporBos(AylikRaporDto r) => !r.Dondurulmus && string.IsNullOrWhiteSpace(r.VeriSagligiUyarisi)
+        && r.DagilimBekleyenTutar == 0 && r.GenelGider == 0 && r.GenelGelir == 0 && (r.KrediGirisi ?? 0) == 0
+        && r.Kanallar.All(k => k.Gelen == 0 && k.CariGiden == 0 && k.SabitGider == 0 && k.KrediKarti == 0 && k.OrtakPay == 0
+            && k.AySonucu == 0 && k.KrediGirisi == 0);
+    /// <summary>Takip öncesi ayın boş durum açıklaması; takip öncesi değilse ya da başlangıç bilinmiyorsa null.</summary>
+    public string? TakipOncesiMetni => TakipOncesi && TakipBaslangic is { } b
+        ? $"Takip {Tr.DateTimeFormat.GetMonthName(b.Month).ToLower(Tr)} {b.Year} ayında başladı; önceki aylar için kayıt yok."
+        : null;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DagilimBekliyor))]
     [NotifyPropertyChangedFor(nameof(GenelGiderVar))]
@@ -38,6 +71,8 @@ public partial class AylikViewModel : RaporViewModel
     [NotifyPropertyChangedFor(nameof(DondurulmusMetni))]
     [NotifyPropertyChangedFor(nameof(VeriSagligiUyarisi))]
     [NotifyPropertyChangedFor(nameof(VeriSagligiUyarisiVar))]
+    [NotifyPropertyChangedFor(nameof(TakipOncesi))]
+    [NotifyPropertyChangedFor(nameof(TakipOncesiMetni))]
     private AylikRaporDto? _rapor;
     public bool DagilimBekliyor => Rapor?.DagilimBekleyenTutar > 0;
     public bool GenelGiderVar => Rapor?.GenelGider != 0 && Rapor is not null;
@@ -69,7 +104,19 @@ public partial class AylikViewModel : RaporViewModel
         // Gider türü dağılımı aylık rapordan bağımsız istenir: biri hata verirse öbürü görünür kalır.
         var turler = GiderTurleriYukleAsync(yil, ay);
         var rapor = RaporYukleAsync($"{yil}-{ay}", () => _api.AylikAsync(yil, ay), rapor => Rapor = rapor);
-        return Task.WhenAll(rapor, turler);
+        return Task.WhenAll(rapor, turler, TakipBaslangiciYukleAsync());
+    }
+
+    /// <summary>Takip başlangıcı rapordan bağımsız istenir; alınamazsa son bilinen değer kalır ve hata sayfaya yazılmaz (gezinme yalnız
+    /// sınırsız kalır, rapor kendi hatasını söyler).</summary>
+    private async Task TakipBaslangiciYukleAsync()
+    {
+        try
+        {
+            if (await _api.AyarlarAsync() is { } ayar)
+                TakipBaslangic = ayar.TakipBaslangic;
+        }
+        catch (Exception) { /* sınır bilinmiyor: "‹" kapanmaz */ }
     }
 
     // ---- gider türü dağılımı (docs/specs/2026-12-02-gider-turleri.md "Aylık sayfa") ----

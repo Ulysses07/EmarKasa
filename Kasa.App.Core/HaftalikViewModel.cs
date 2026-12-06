@@ -65,7 +65,7 @@ public partial class HaftalikViewModel : RaporViewModel
             // son dönemde aranır.
             Donemler.Clear();
             foreach (var d in liste.OrderByDescending(d => d.Donem.Start))
-                Donemler.Add(new HaftalikSatir(d));
+                Donemler.Add(new HaftalikSatir(d, _zaman.GetLocalNow().Year));
             VeriSagligiUyarisi = liste.LastOrDefault(d => !string.IsNullOrWhiteSpace(d.VeriSagligiUyarisi))?.VeriSagligiUyarisi;
         });
     }
@@ -73,8 +73,33 @@ public partial class HaftalikViewModel : RaporViewModel
 
 /// <summary>Haftalık rapor satırı: dönem özeti ve görünüm metinleri. "Dağılım bekleyen" yalnız tutar sıfırdan farklıyken
 /// görünür; tutar uygulamanın para biçimiyle (Bicim.Tl) yazılır.</summary>
-public sealed record HaftalikSatir(HaftalikOzetDto Veri)
+public sealed record HaftalikSatir(HaftalikOzetDto Veri, int? SimdikiYil = null)
 {
+    private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+
+    /// <summary>Dönem tek satırda (HF-02): "3–9 Ağustos"; iki ayı kapsarsa "29 Haziran – 5 Temmuz". Yıl yalnız içinde bulunulan yıldan
+    /// farklıysa sona eklenir; dönem iki yıla yayılırsa her iki yıl da yazılır ("29 Aralık 2025 – 4 Ocak 2026").</summary>
+    public string DonemMetni
+    {
+        get
+        {
+            DateOnly bas = Donem.Start, bit = Donem.End;
+            string Ay(DateOnly t) => Tr.TextInfo.ToTitleCase(Tr.DateTimeFormat.GetMonthName(t.Month));
+            if (bas.Year != bit.Year)
+                return $"{bas.Day} {Ay(bas)} {bas.Year} – {bit.Day} {Ay(bit)} {bit.Year}";
+            var yil = bas.Year != (SimdikiYil ?? DateTime.Now.Year) ? $" {bas.Year}" : "";
+            if (bas == bit)
+                return $"{bas.Day} {Ay(bas)}{yil}";
+            return bas.Month == bit.Month
+                ? $"{bas.Day}–{bit.Day} {Ay(bas)}{yil}"
+                : $"{bas.Day} {Ay(bas)} – {bit.Day} {Ay(bit)}{yil}";
+        }
+    }
+
+    /// <summary>Satırın ekran okuyucu adı (YB-01): dönem, sonuç ve varsa dağılım bekleyen tutar.</summary>
+    public string ErisilebilirAd => $"{DonemMetni}, kasa sonucu {(KasaSonucu < 0 ? "-" : "")}{Bicim.Tl(Math.Abs(KasaSonucu))} ₺"
+        + (DagilimBekliyor ? $", {DagilimBekleyenMetni}" : "");
+
     public DonemDto Donem => Veri.Donem;
     public decimal KasaSonucu => Veri.KasaSonucu;
     public bool DagilimBekliyor => Veri.DagilimBekleyenTutar != 0;

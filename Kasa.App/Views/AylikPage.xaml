@@ -20,7 +20,8 @@
 
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                 <Button Text="‹" Command="{Binding OncekiAyCommand}" Style="{StaticResource BtnSecondary}"
-                        WidthRequest="44" Padding="0" FontSize="20" VerticalOptions="Center" />
+                        WidthRequest="44" Padding="0" FontSize="20" VerticalOptions="Center"
+                        SemanticProperties.Description="Önceki ay" />
                 <ctl:UyumluSatir Grid.Column="1" Spacing="8" HorizontalOptions="Center" VerticalOptions="Center">
                     <Label Text="{Binding Ay, Converter={StaticResource AyAdi}}" FontAttributes="Bold" FontSize="20"
                            TextColor="{StaticResource Ink}" />
@@ -28,100 +29,114 @@
                            TextColor="{StaticResource Muted}" />
                 </ctl:UyumluSatir>
                 <Button Grid.Column="2" Text="›" Command="{Binding SonrakiAyCommand}" Style="{StaticResource BtnSecondary}"
-                        WidthRequest="44" Padding="0" FontSize="20" VerticalOptions="Center" />
+                        WidthRequest="44" Padding="0" FontSize="20" VerticalOptions="Center"
+                        SemanticProperties.Description="Sonraki ay" />
             </Grid>
 
 
-            <Border Style="{StaticResource Card}" IsVisible="{Binding VeriVar}">
-                <!-- Son yükleme hata verdiyse son başarılı veri soluk gösterilir (tasarım 2026-10-02 §3; HD-01). -->
-                <Border.Triggers>
-                    <DataTrigger TargetType="Border" Binding="{Binding VeriEski}" Value="True">
-                        <Setter Property="Opacity" Value="0.55" />
-                    </DataTrigger>
-                </Border.Triggers>
-                <VerticalStackLayout Spacing="0">
-                    <!-- K4: kapatılmış ay, kapatıldığı andaki raporla gösterilir. -->
-                    <Border BackgroundColor="{StaticResource KilitZemin}" StrokeThickness="0" Padding="18,12" IsVisible="{Binding Dondurulmus}">
-                        <Label Text="{Binding DondurulmusMetni}" TextColor="{StaticResource KilitMetin}" />
-                    </Border>
-                    <!-- K1: tutarları değiştirmeyen veri sağlığı uyarısı (takip başlangıcından önce tarihli giderler). -->
-                    <Border BackgroundColor="{StaticResource UyariZemin}" StrokeThickness="0" Padding="18,12" IsVisible="{Binding VeriSagligiUyarisiVar}">
-                        <Label Text="{Binding VeriSagligiUyarisi}" TextColor="{StaticResource UyariMetin}" />
-                    </Border>
-                    <Border BackgroundColor="{StaticResource UyariZemin}" StrokeThickness="0" Padding="18,12" IsVisible="{Binding DagilimBekliyor}">
-                        <VerticalStackLayout Spacing="4">
-                            <Label Text="Dağılım bekliyor" TextColor="{StaticResource UyariMetin}" FontAttributes="Bold" />
-                            <Label Text="{Binding Rapor.DagilimBekleyenTutar, Converter={StaticResource ParaBicim}}" TextColor="{StaticResource UyariMetin}" />
-                        </VerticalStackLayout>
-                    </Border>
-                    <ctl:UyumluIzgara Padding="18,16,18,12" ColumnDefinitions="*,Auto" RowSpacing="8">
-                        <Label Text="Kanal" Style="{StaticResource LblRowSecondary}" />
-                        <Label Grid.Column="1" Text="{Binding AySonucuBasligi}" Style="{StaticResource LblRowSecondary}" />
-                    </ctl:UyumluIzgara>
-                    <CollectionView ItemsSource="{Binding Rapor.Kanallar}" SelectionMode="None">
-                        <CollectionView.ItemTemplate>
-                            <DataTemplate x:DataType="api:KanalAylikDto">
-                                <VerticalStackLayout>
-                                    <BoxView Style="{StaticResource RowSeparator}" />
-                                    <ctl:UyumluIzgara Padding="18,0" MinimumHeightRequest="48"
-                                          ColumnDefinitions="*,Auto" ColumnSpacing="12" DarSutunlar="*" RowSpacing="8">
-                                        <Label ctl:UyumluIzgara.DarSatir="0" Text="{Binding Kanal}"
-                                               Style="{StaticResource LblRowPrimary}" VerticalOptions="Center" />
-                                        <Label Grid.Column="1" ctl:UyumluIzgara.DarSatir="1"
-                                               Text="{Binding AySonucu, Converter={StaticResource ParaBicim}}"
-                                               Style="{StaticResource LblMoney}"
-                                               TextColor="{Binding AySonucu, Converter={StaticResource ParaRenk}}"
-                                               VerticalOptions="Center" />
-                                    </ctl:UyumluIzgara>
-                                </VerticalStackLayout>
-                            </DataTemplate>
-                        </CollectionView.ItemTemplate>
-                        <CollectionView.EmptyView>
-                            <ctl:BosDurum Baslik="Bu ay için kayıt yok"
-                                          Aciklama="İşlem girdikçe ay sonucu burada oluşur." />
-                        </CollectionView.EmptyView>
-                    </CollectionView>
-                    <ctl:UyumluIzgara Padding="18,12" ColumnDefinitions="*,Auto" IsVisible="{Binding GenelGiderVar}" RowSpacing="8">
-                        <Label Text="Genel kasa gideri" />
-                        <Label Grid.Column="1" Text="{Binding Rapor.GenelGider, Converter={StaticResource ParaBicim}}" />
-                    </ctl:UyumluIzgara>
-                    <ctl:UyumluIzgara Padding="18,12" ColumnDefinitions="*,Auto" IsVisible="{Binding GenelGelirVar}" RowSpacing="8">
-                        <Label Text="Genel kasa geliri" />
-                        <Label Grid.Column="1" Text="{Binding Rapor.GenelGelir, Converter={StaticResource ParaBicim}}" />
-                    </ctl:UyumluIzgara>
-                    <!-- K2: kredi girişi kasaya (takipli kredide kanal kasasına da) girer; ay sonucuna dahil değildir. -->
-                    <ctl:UyumluIzgara Padding="18,12" ColumnDefinitions="*,Auto" IsVisible="{Binding KrediGirisiVar}" RowSpacing="8">
-                        <Label Text="Kredi girişi, ay sonucu dışında" />
-                        <Label Grid.Column="1" Text="{Binding KrediGirisiToplam, Converter={StaticResource ParaBicim}}" />
-                    </ctl:UyumluIzgara>
-                    <ctl:UyumluIzgara Padding="18,16" ColumnDefinitions="*,Auto" RowSpacing="8">
-                        <Label Text="Genel ay sonucu" FontAttributes="Bold" />
-                        <Label Grid.Column="1" Text="{Binding GenelAySonucu, Converter={StaticResource ParaBicim}}" FontAttributes="Bold" />
-                    </ctl:UyumluIzgara>
-                </VerticalStackLayout>
-            </Border>
+            <VerticalStackLayout Spacing="20" IsVisible="{Binding TakipOncesi, Converter={StaticResource TersIse}}">
+                <Border Style="{StaticResource Card}" IsVisible="{Binding VeriVar}">
+                    <!-- Son yükleme hata verdiyse son başarılı veri soluk gösterilir (tasarım 2026-10-02 §3; HD-01). -->
+                    <Border.Triggers>
+                        <DataTrigger TargetType="Border" Binding="{Binding VeriEski}" Value="True">
+                            <Setter Property="Opacity" Value="0.55" />
+                        </DataTrigger>
+                    </Border.Triggers>
+                    <VerticalStackLayout Spacing="0">
+                        <!-- K4: kapatılmış ay, kapatıldığı andaki raporla gösterilir. -->
+                        <Border BackgroundColor="{StaticResource KilitZemin}" StrokeThickness="0" Padding="18,12" IsVisible="{Binding Dondurulmus}">
+                            <Label Text="{Binding DondurulmusMetni}" TextColor="{StaticResource KilitMetin}" />
+                        </Border>
+                        <!-- K1: tutarları değiştirmeyen veri sağlığı uyarısı (takip başlangıcından önce tarihli giderler). -->
+                        <Border BackgroundColor="{StaticResource UyariZemin}" StrokeThickness="0" Padding="18,12" IsVisible="{Binding VeriSagligiUyarisiVar}">
+                            <Label Text="{Binding VeriSagligiUyarisi}" TextColor="{StaticResource UyariMetin}" />
+                        </Border>
+                        <Border BackgroundColor="{StaticResource UyariZemin}" StrokeThickness="0" Padding="18,12" IsVisible="{Binding DagilimBekliyor}">
+                            <VerticalStackLayout Spacing="4">
+                                <Label Text="Dağılım bekliyor" TextColor="{StaticResource UyariMetin}" FontAttributes="Bold" />
+                                <Label Text="{Binding Rapor.DagilimBekleyenTutar, Converter={StaticResource ParaBicim}}" TextColor="{StaticResource UyariMetin}" />
+                            </VerticalStackLayout>
+                        </Border>
+                        <ctl:UyumluIzgara Padding="18,16,18,12" ColumnDefinitions="*,Auto" RowSpacing="8">
+                            <Label Text="Kanal" Style="{StaticResource LblRowSecondary}" />
+                            <Label Grid.Column="1" Text="{Binding AySonucuBasligi}" Style="{StaticResource LblRowSecondary}" />
+                        </ctl:UyumluIzgara>
+                        <CollectionView ItemsSource="{Binding Rapor.Kanallar}" SelectionMode="None">
+                            <CollectionView.ItemTemplate>
+                                <DataTemplate x:DataType="api:KanalAylikDto">
+                                    <VerticalStackLayout>
+                                        <!-- Liste öğesinin adı kanal ve ay sonucudur (T-07d); varsayılan ad şablon sınıfının adıydı. -->
+                                        <SemanticProperties.Description>
+                                            <MultiBinding StringFormat="{}{0}, {1}">
+                                                <Binding Path="Kanal" />
+                                                <Binding Path="AySonucu" Converter="{StaticResource ParaBicim}" />
+                                            </MultiBinding>
+                                        </SemanticProperties.Description>
+                                        <BoxView Style="{StaticResource RowSeparator}" />
+                                        <ctl:UyumluIzgara Padding="18,0" MinimumHeightRequest="48"
+                                              ColumnDefinitions="*,Auto" ColumnSpacing="12" DarSutunlar="*" RowSpacing="8">
+                                            <Label ctl:UyumluIzgara.DarSatir="0" Text="{Binding Kanal}"
+                                                   Style="{StaticResource LblRowPrimary}" VerticalOptions="Center" />
+                                            <Label Grid.Column="1" ctl:UyumluIzgara.DarSatir="1"
+                                                   Text="{Binding AySonucu, Converter={StaticResource ParaBicim}}"
+                                                   Style="{StaticResource LblMoney}"
+                                                   TextColor="{Binding AySonucu, Converter={StaticResource ParaRenk}}"
+                                                   VerticalOptions="Center" />
+                                        </ctl:UyumluIzgara>
+                                    </VerticalStackLayout>
+                                </DataTemplate>
+                            </CollectionView.ItemTemplate>
+                            <CollectionView.EmptyView>
+                                <ctl:BosDurum Baslik="Bu ay için kayıt yok"
+                                              Aciklama="İşlem girdikçe ay sonucu burada oluşur." />
+                            </CollectionView.EmptyView>
+                        </CollectionView>
+                        <ctl:UyumluIzgara Padding="18,12" ColumnDefinitions="*,Auto" IsVisible="{Binding GenelGiderVar}" RowSpacing="8">
+                            <Label Text="Genel kasa gideri" />
+                            <Label Grid.Column="1" Text="{Binding Rapor.GenelGider, Converter={StaticResource ParaBicim}}" />
+                        </ctl:UyumluIzgara>
+                        <ctl:UyumluIzgara Padding="18,12" ColumnDefinitions="*,Auto" IsVisible="{Binding GenelGelirVar}" RowSpacing="8">
+                            <Label Text="Genel kasa geliri" />
+                            <Label Grid.Column="1" Text="{Binding Rapor.GenelGelir, Converter={StaticResource ParaBicim}}" />
+                        </ctl:UyumluIzgara>
+                        <!-- K2: kredi girişi kasaya (takipli kredide kanal kasasına da) girer; ay sonucuna dahil değildir. -->
+                        <ctl:UyumluIzgara Padding="18,12" ColumnDefinitions="*,Auto" IsVisible="{Binding KrediGirisiVar}" RowSpacing="8">
+                            <Label Text="Kredi girişi, ay sonucu dışında" />
+                            <Label Grid.Column="1" Text="{Binding KrediGirisiToplam, Converter={StaticResource ParaBicim}}" />
+                        </ctl:UyumluIzgara>
+                        <ctl:UyumluIzgara Padding="18,16" ColumnDefinitions="*,Auto" RowSpacing="8">
+                            <Label Text="Genel ay sonucu" FontAttributes="Bold" />
+                            <Label Grid.Column="1" Text="{Binding GenelAySonucu, Converter={StaticResource ParaBicim}}" FontAttributes="Bold"
+                                   TextColor="{Binding GenelAySonucu, Converter={StaticResource ParaRenk}}" />
+                        </ctl:UyumluIzgara>
+                    </VerticalStackLayout>
+                </Border>
 
-            <!-- Gider türleri: türler satırda, kanallar ve Ortak/Genel/Dağılım bekleyen sütunlarda (docs/specs/2026-12-02-gider-turleri.md). Tür
-                 dağılımı aylık rapordan bağımsız yüklenir (kendi hata metni); tablo sütunları rapora göre değiştiğinden kodla kurulur. Tür yalnız
-                 sınıflandırmadır: ay sonucunu değiştirmez. -->
-            <Border x:Name="GiderTuruKarti" Style="{StaticResource Card}" IsVisible="False">
-                <VerticalStackLayout Spacing="0">
-                    <Label Text="Gider türleri" Style="{StaticResource LblSection}" Padding="18,16,18,8"
-                           SemanticProperties.HeadingLevel="Level2" />
-                    <Border Style="{StaticResource ErrorBox}" Margin="18,0,18,8"
-                            IsVisible="{Binding GiderTuruHatasi, Converter={StaticResource DoluIse}}">
-                        <Label Text="{Binding GiderTuruHatasi}" Style="{StaticResource LblError}" />
-                    </Border>
-                    <Border BackgroundColor="{StaticResource UyariZemin}" StrokeThickness="0" Padding="18,12" IsVisible="{Binding GiderTuruUyarisiVar}">
-                        <Label Text="{Binding GiderTuruUyarisi}" TextColor="{StaticResource UyariMetin}" />
-                    </Border>
-                    <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Default">
-                        <ContentView x:Name="GiderTuruTablosu" />
-                    </ScrollView>
-                    <Label Text="{Binding PosOzetiMetni}" Style="{StaticResource LblRowSecondary}" Padding="18,12"
-                           IsVisible="{Binding PosOzetiMetni, Converter={StaticResource DoluIse}}" />
-                </VerticalStackLayout>
-            </Border>
+                <!-- Gider türleri: türler satırda, kanallar ve Ortak/Genel/Dağılım bekleyen sütunlarda (docs/specs/2026-12-02-gider-turleri.md). Tür
+                     dağılımı aylık rapordan bağımsız yüklenir (kendi hata metni); tablo sütunları rapora göre değiştiğinden kodla kurulur. Tür yalnız
+                     sınıflandırmadır: ay sonucunu değiştirmez. -->
+                <Border x:Name="GiderTuruKarti" Style="{StaticResource Card}" IsVisible="False">
+                    <VerticalStackLayout Spacing="0">
+                        <Label Text="Gider türleri" Style="{StaticResource LblSection}" Padding="18,16,18,8"
+                               SemanticProperties.HeadingLevel="Level2" />
+                        <Border Style="{StaticResource ErrorBox}" Margin="18,0,18,8"
+                                IsVisible="{Binding GiderTuruHatasi, Converter={StaticResource DoluIse}}">
+                            <Label Text="{Binding GiderTuruHatasi}" Style="{StaticResource LblError}" />
+                        </Border>
+                        <Border BackgroundColor="{StaticResource UyariZemin}" StrokeThickness="0" Padding="18,12" IsVisible="{Binding GiderTuruUyarisiVar}">
+                            <Label Text="{Binding GiderTuruUyarisi}" TextColor="{StaticResource UyariMetin}" />
+                        </Border>
+                        <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Default">
+                            <ContentView x:Name="GiderTuruTablosu" />
+                        </ScrollView>
+                        <Label Text="{Binding PosOzetiMetni}" Style="{StaticResource LblRowSecondary}" Padding="18,12"
+                               IsVisible="{Binding PosOzetiMetni, Converter={StaticResource DoluIse}}" />
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+            <!-- Takip başlangıcından önceki ay (AY-03): rapor gerçekten boşsa sıfır satırlar yerine boş durum; uyarılı eski veri normal görünür. -->
+            <ctl:BosDurum IsVisible="{Binding TakipOncesi}" Baslik="Bu ay takip dışında"
+                          Aciklama="{Binding TakipOncesiMetni}" />
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

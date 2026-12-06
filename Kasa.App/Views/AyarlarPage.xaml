@@ -31,13 +31,13 @@
                         <VerticalStackLayout Spacing="0">
                             <Label Text="Takip başlangıcı" Style="{StaticResource LblField}" />
                             <Border Style="{StaticResource FieldBorder}">
-                                <DatePicker Date="{Binding TakipBaslangic}" />
+                                <DatePicker Date="{Binding TakipBaslangic}" SemanticProperties.Description="Takip başlangıcı" />
                             </Border>
                         </VerticalStackLayout>
                         <VerticalStackLayout Spacing="0">
                             <Label Text="Kasa açılış devri" Style="{StaticResource LblField}" />
                             <Border Style="{StaticResource FieldBorder}">
-                                <ctl:ParaGirisi Tutar="{Binding KasaAcilisDevri}" Placeholder="0,00 ₺" />
+                                <ctl:ParaGirisi Tutar="{Binding KasaAcilisDevri}" Placeholder="0,00 ₺" SemanticProperties.Description="Kasa açılış devri" />
                             </Border>
                         </VerticalStackLayout>
                         <Button Text="Ayarı kaydet" Command="{Binding AyarKaydetCommand}"
@@ -62,7 +62,8 @@
                         <VerticalStackLayout Spacing="0">
                             <Label Text="Yeni şifre" Style="{StaticResource LblField}" />
                             <Border Style="{StaticResource FieldBorder}">
-                                <Entry Text="{Binding YeniIzleyiciSifre}" IsPassword="True" Placeholder="En az 12 karakter" />
+                                <Entry Text="{Binding YeniIzleyiciSifre}" IsPassword="True" Placeholder="En az 12 karakter"
+                                       SemanticProperties.Description="Yeni izleyici şifresi" />
                             </Border>
                         </VerticalStackLayout>
                         <Button Text="Şifreyi kaydet" Command="{Binding IzleyiciSifreKaydetCommand}"
@@ -105,7 +106,7 @@
                             <HorizontalStackLayout Grid.Column="{OnIdiom Desktop=3, Default=0}"
                                                    Grid.Row="{OnIdiom Desktop=0, Default=3}"
                                                    Spacing="9" VerticalOptions="End" HeightRequest="44">
-                                <Switch IsToggled="{Binding DuzenKanalAktif}" VerticalOptions="Center" />
+                                <Switch IsToggled="{Binding DuzenKanalAktif}" VerticalOptions="Center" SemanticProperties.Description="Kanal aktif" />
                                 <Label Text="Aktif" Style="{StaticResource LblRowPrimary}" FontSize="13"
                                        VerticalOptions="Center" />
                             </HorizontalStackLayout>
@@ -134,7 +135,7 @@
                     <CollectionView ItemsSource="{Binding Kanallar}" SelectionMode="None" Margin="0,4,0,0">
                         <CollectionView.ItemTemplate>
                             <DataTemplate x:DataType="api:KanalDto">
-                                <VerticalStackLayout>
+                                <VerticalStackLayout SemanticProperties.Description="{Binding Ad, StringFormat='{0} kanalı'}">
                                     <BoxView Style="{StaticResource RowSeparator}" />
                                     <ctl:UyumluIzgara Padding="18,0" MinimumHeightRequest="52"
                                           ColumnDefinitions="*,Auto" DarSutunlar="*" ColumnSpacing="12" RowSpacing="8">
@@ -142,9 +143,11 @@
                                                Style="{StaticResource LblRowPrimary}" VerticalOptions="Center" />
                                         <HorizontalStackLayout Grid.Column="1" ctl:UyumluIzgara.DarSatir="1" Spacing="6" VerticalOptions="Center">
                                             <Button Text="Düzenle" Style="{StaticResource BtnRowEdit}"
+                                                    SemanticProperties.Description="{Binding Ad, StringFormat='Düzenle: {0} kanalı'}"
                                                     Command="{Binding BindingContext.KanalDuzenleCommand, Source={x:Reference Sayfa}}"
                                                     CommandParameter="{Binding .}" />
                                             <Button Text="Sil" Style="{StaticResource BtnRowDelete}"
+                                                    SemanticProperties.Description="{Binding Ad, StringFormat='Sil: {0} kanalı'}"
                                                     Clicked="KanalSilTiklandi"
                                                     CommandParameter="{Binding .}" />
                                         </HorizontalStackLayout>
@@ -153,11 +156,7 @@
                             </DataTemplate>
                         </CollectionView.ItemTemplate>
                         <CollectionView.EmptyView>
-                            <VerticalStackLayout Padding="20,30,20,34" Spacing="6">
-                                <Label Text="Kanal yok" Style="{StaticResource LblEmptyTitle}" />
-                                <Label Text="Yukarıdaki formdan ilk kanalı ekleyin."
-                                       Style="{StaticResource LblEmptySub}" />
-                            </VerticalStackLayout>
+                            <ctl:BosDurum Baslik="Kanal yok" Aciklama="Yukarıdaki formdan ilk kanalı ekleyin." />
                         </CollectionView.EmptyView>
                     </CollectionView>
                 </VerticalStackLayout>
