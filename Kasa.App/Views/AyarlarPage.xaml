@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<!-- Emar Kasa · AyarlarPage — yalnız editör. Genel ayar, izleyici şifresi, kanallar. -->
+<!-- Emar Kasa · AyarlarPage — yalnız editör. Dört bölüm başlıkla ayrılır (D11): Genel, Kanallar, Kullanıcılar, Yedek ve sürüm. -->
 <ContentPage
     x:Class="Kasa.App.Views.AyarlarPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
@@ -13,21 +13,20 @@
     BackgroundColor="{StaticResource AppBg}">
 
     <ScrollView x:Name="AyarlarKaydirici">
-        <VerticalStackLayout x:Name="AyarlarAlani" Padding="{OnIdiom Desktop='28,22', Default='16,14'}" Spacing="20"
+        <VerticalStackLayout x:Name="AyarlarAlani" Padding="{OnIdiom Desktop='28,22', Default='16,14'}" Spacing="28"
                              MaximumWidthRequest="1160">
             <ctl:SayfaBasligi Baslik="Ayarlar" Mesgul="{Binding Mesgul}" VeriEski="{Binding VeriEski}" SonGuncellemeMetni="{Binding SonGuncellemeMetni}" />
             <!-- Sunucunun yanlış vekil ayarı uyarısı (hız sınırları tüm istemcileri tek IP sayabilir). -->
             <Label Text="{Binding VekilUyarisi}" Style="{StaticResource LblError}"
                    IsVisible="{Binding VekilUyarisi, Converter={StaticResource DoluIse}}" />
 
-            <Grid ColumnDefinitions="{OnIdiom Desktop='*,*', Default='*'}"
-                  RowDefinitions="{OnIdiom Desktop='Auto', Default='Auto,Auto'}"
-                  ColumnSpacing="20" RowSpacing="20">
-
+            <!-- Genel: takip başlangıcı, açılış devri ve (kodda eklenir) Kasa kontrolü alt limitleri. -->
+            <VerticalStackLayout x:Name="GenelBolumu" Spacing="12">
+                <Label Text="Genel" Style="{StaticResource LblPageTitle}" FontSize="17" SemanticProperties.HeadingLevel="Level2" />
                 <!-- Genel ayar -->
                 <Border Style="{StaticResource CardForm}">
                     <VerticalStackLayout Spacing="12">
-                        <Label Text="Genel ayar" Style="{StaticResource LblSection}" />
+                        <Label Text="Genel ayar" Style="{StaticResource LblSection}" SemanticProperties.HeadingLevel="Level3" />
                         <VerticalStackLayout Spacing="0">
                             <Label Text="Takip başlangıcı" Style="{StaticResource LblField}" />
                             <Border Style="{StaticResource FieldBorder}">
@@ -47,13 +46,103 @@
                                IsVisible="{Binding AyarUyarisi, Converter={StaticResource DoluIse}}" />
                     </VerticalStackLayout>
                 </Border>
+            </VerticalStackLayout>
 
+            <!-- Kanallar -->
+            <VerticalStackLayout x:Name="KanallarBolumu" Spacing="12">
+                <Label Text="Kanallar" Style="{StaticResource LblPageTitle}" FontSize="17" SemanticProperties.HeadingLevel="Level2" />
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="0">
+                        <VerticalStackLayout x:Name="KanalFormu" Padding="18,18,18,0" Spacing="12">
+                            <!-- Kanal ve dönem kilidi (web kanal diyaloğu ile aynı kural): tamamlanmış ayların kanal kümesi dondurulur. -->
+                            <ctl:Ayrinti Metin="Ortak giderler aylık raporda o ayın aktif kanallarına sıralarına göre bölünür. Tamamlanmış ayların kanal kümesi dondurulur: kanal eklemek, pasife almak ya da sırasını değiştirmek yalnız içinde bulunulan ve sonraki ayların Ortak dağılımını etkiler, tamamlanmış ayların raporu değişmez; bu değişiklikler ay kilidi varken de yapılabilir. Açılış devri takip başlangıcından itibaren kanal bakiyesini değiştirir; ay kilidi varken değiştirilemez. Geçmiş kaydı olan ya da tamamlanmış bir ayın kanal kümesinde yer alan kanal silinemez; silmek yerine pasife alın." />
+                            <!-- Kanal formunun genel hatası formun en üstünde, alan hataları alanın altında (tasarım 2026-10-02 §1). -->
+                            <Border x:Name="KanalHataKutusu" Style="{StaticResource ErrorBox}"
+                                    IsVisible="{Binding KanalHatalari.Genel, Converter={StaticResource DoluIse}}">
+                                <Label Text="{Binding KanalHatalari.Genel}" Style="{StaticResource LblError}" />
+                            </Border>
+                            <Grid ColumnDefinitions="{OnIdiom Desktop='1.4*,90,*,Auto,Auto,Auto', Default='*'}"
+                                  RowDefinitions="{OnIdiom Desktop='Auto', Default='Auto,Auto,Auto,Auto,Auto,Auto'}"
+                                  ColumnSpacing="10" RowSpacing="12">
+                                <ctl:FormAlani Baslik="Kanal adı" Alan="DuzenKanalAd" Hata="{Binding KanalHatalari[DuzenKanalAd]}">
+                                    <Entry Text="{Binding DuzenKanalAd}" Placeholder="Örn. Nakit" />
+                                </ctl:FormAlani>
+                                <ctl:FormAlani Grid.Column="{OnIdiom Desktop=1, Default=0}" Grid.Row="{OnIdiom Desktop=0, Default=1}"
+                                               Baslik="Sıra" Alan="DuzenKanalSira" Hata="{Binding KanalHatalari[DuzenKanalSira]}">
+                                    <Entry Text="{Binding DuzenKanalSira}" Placeholder="1" Keyboard="Numeric"
+                                           HorizontalTextAlignment="End" />
+                                </ctl:FormAlani>
+                                <ctl:FormAlani Grid.Column="{OnIdiom Desktop=2, Default=0}" Grid.Row="{OnIdiom Desktop=0, Default=2}"
+                                               Baslik="Açılış devri" Alan="DuzenKanalAcilisDevri" Hata="{Binding KanalHatalari[DuzenKanalAcilisDevri]}">
+                                    <ctl:ParaGirisi Tutar="{Binding DuzenKanalAcilisDevri}" Placeholder="0,00 ₺" />
+                                </ctl:FormAlani>
+                                <HorizontalStackLayout Grid.Column="{OnIdiom Desktop=3, Default=0}"
+                                                       Grid.Row="{OnIdiom Desktop=0, Default=3}"
+                                                       Spacing="9" VerticalOptions="End" HeightRequest="44">
+                                    <Switch IsToggled="{Binding DuzenKanalAktif}" VerticalOptions="Center" SemanticProperties.Description="Kanal aktif" />
+                                    <Label Text="Aktif" Style="{StaticResource LblRowPrimary}" FontSize="13"
+                                           VerticalOptions="Center" />
+                                </HorizontalStackLayout>
+                                <Button Text="Kanal kaydet" Command="{Binding KanalKaydetCommand}"
+                                        Grid.Column="{OnIdiom Desktop=4, Default=0}"
+                                        Grid.Row="{OnIdiom Desktop=0, Default=4}"
+                                        Padding="18,0" VerticalOptions="End" />
+                                <Button Text="Yeni kanal" Command="{Binding YeniKanalCommand}"
+                                        Style="{StaticResource BtnSecondary}"
+                                        Grid.Column="{OnIdiom Desktop=5, Default=0}"
+                                        Grid.Row="{OnIdiom Desktop=0, Default=5}"
+                                        VerticalOptions="End" />
+                            </Grid>
+                            <!-- Ay kilidi varken kanal formu kilidi söyler: yalnız açılış devri kilitte değişmez. -->
+                            <Label Text="{Binding KanalKilitNotu}" Style="{StaticResource LblPageSub}"
+                                   IsVisible="{Binding KanalKilitNotu, Converter={StaticResource DoluIse}}" />
+                            <Label Text="{Binding KanalUyarisi}" Style="{StaticResource LblError}"
+                                   IsVisible="{Binding KanalUyarisi, Converter={StaticResource DoluIse}}" />
+                            <Border Style="{StaticResource ErrorBox}" Margin="0,0,0,16"
+                                    IsVisible="{Binding Hata, Converter={StaticResource DoluIse}}">
+                                <Label Text="{Binding Hata}" Style="{StaticResource LblError}" />
+                            </Border>
+                        </VerticalStackLayout>
+
+                        <!-- Kanal listesi -->
+                        <CollectionView ItemsSource="{Binding Kanallar}" SelectionMode="None" Margin="0,4,0,0">
+                            <CollectionView.ItemTemplate>
+                                <DataTemplate x:DataType="api:KanalDto">
+                                    <VerticalStackLayout SemanticProperties.Description="{Binding Ad, StringFormat='{0} kanalı'}">
+                                        <BoxView Style="{StaticResource RowSeparator}" />
+                                        <ctl:UyumluIzgara Padding="18,0" MinimumHeightRequest="52"
+                                              ColumnDefinitions="*,Auto" DarSutunlar="*" ColumnSpacing="12" RowSpacing="8">
+                                            <Label ctl:UyumluIzgara.DarSatir="0" Text="{Binding Ad}"
+                                                   Style="{StaticResource LblRowPrimary}" VerticalOptions="Center" />
+                                            <HorizontalStackLayout Grid.Column="1" ctl:UyumluIzgara.DarSatir="1" Spacing="6" VerticalOptions="Center">
+                                                <Button Text="Düzenle" Style="{StaticResource BtnRowEdit}"
+                                                        SemanticProperties.Description="{Binding Ad, StringFormat='Düzenle: {0} kanalı'}"
+                                                        Command="{Binding BindingContext.KanalDuzenleCommand, Source={x:Reference Sayfa}}"
+                                                        CommandParameter="{Binding .}" />
+                                                <Button Text="Sil" Style="{StaticResource BtnRowDelete}"
+                                                        SemanticProperties.Description="{Binding Ad, StringFormat='Sil: {0} kanalı'}"
+                                                        Clicked="KanalSilTiklandi"
+                                                        CommandParameter="{Binding .}" />
+                                            </HorizontalStackLayout>
+                                        </ctl:UyumluIzgara>
+                                    </VerticalStackLayout>
+                                </DataTemplate>
+                            </CollectionView.ItemTemplate>
+                            <CollectionView.EmptyView>
+                                <ctl:BosDurum Baslik="Kanal yok" Aciklama="Yukarıdaki formdan ilk kanalı ekleyin." />
+                            </CollectionView.EmptyView>
+                        </CollectionView>
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+
+            <!-- Kullanıcılar: izleyici şifresi, alıcı hesapları ve hesap güvenliği (son ikisi kodda eklenir). -->
+            <VerticalStackLayout x:Name="KullanicilarBolumu" Spacing="12">
+                <Label Text="Kullanıcılar" Style="{StaticResource LblPageTitle}" FontSize="17" SemanticProperties.HeadingLevel="Level2" />
                 <!-- İzleyici şifresi -->
-                <Border Style="{StaticResource CardForm}"
-                        Grid.Column="{OnIdiom Desktop=1, Default=0}"
-                        Grid.Row="{OnIdiom Desktop=0, Default=1}">
+                <Border Style="{StaticResource CardForm}">
                     <VerticalStackLayout Spacing="12">
-                        <Label Text="İzleyici şifresi" Style="{StaticResource LblSection}" />
+                        <Label Text="İzleyici şifresi" Style="{StaticResource LblSection}" SemanticProperties.HeadingLevel="Level3" />
                         <Label Text="İzleyici bu şifreyle yalnız görüntüler."
                                Style="{StaticResource LblPageSub}" />
                         <!-- Kayıtlı şifrenin kurala uymadığı bir izleyici girişinde görüldüyse sunucu bildirir. -->
@@ -74,93 +163,12 @@
                                IsVisible="{Binding IzleyiciSifreHatasi, Converter={StaticResource DoluIse}}" />
                     </VerticalStackLayout>
                 </Border>
-            </Grid>
+            </VerticalStackLayout>
 
-            <!-- Kanallar -->
-            <Border Style="{StaticResource Card}">
-                <VerticalStackLayout Spacing="0">
-                    <VerticalStackLayout x:Name="KanalFormu" Padding="18,18,18,0" Spacing="12">
-                        <Label Text="Kanallar" Style="{StaticResource LblSection}" />
-                        <!-- Kanal ve dönem kilidi (web kanal diyaloğu ile aynı kural): tamamlanmış ayların kanal kümesi dondurulur. -->
-                        <ctl:Ayrinti Metin="Ortak giderler aylık raporda o ayın aktif kanallarına sıralarına göre bölünür. Tamamlanmış ayların kanal kümesi dondurulur: kanal eklemek, pasife almak ya da sırasını değiştirmek yalnız içinde bulunulan ve sonraki ayların Ortak dağılımını etkiler, tamamlanmış ayların raporu değişmez; bu değişiklikler ay kilidi varken de yapılabilir. Açılış devri takip başlangıcından itibaren kanal bakiyesini değiştirir; ay kilidi varken değiştirilemez. Geçmiş kaydı olan ya da tamamlanmış bir ayın kanal kümesinde yer alan kanal silinemez; silmek yerine pasife alın." />
-                        <!-- Kanal formunun genel hatası formun en üstünde, alan hataları alanın altında (tasarım 2026-10-02 §1). -->
-                        <Border x:Name="KanalHataKutusu" Style="{StaticResource ErrorBox}"
-                                IsVisible="{Binding KanalHatalari.Genel, Converter={StaticResource DoluIse}}">
-                            <Label Text="{Binding KanalHatalari.Genel}" Style="{StaticResource LblError}" />
-                        </Border>
-                        <Grid ColumnDefinitions="{OnIdiom Desktop='1.4*,90,*,Auto,Auto,Auto', Default='*'}"
-                              RowDefinitions="{OnIdiom Desktop='Auto', Default='Auto,Auto,Auto,Auto,Auto,Auto'}"
-                              ColumnSpacing="10" RowSpacing="12">
-                            <ctl:FormAlani Baslik="Kanal adı" Alan="DuzenKanalAd" Hata="{Binding KanalHatalari[DuzenKanalAd]}">
-                                <Entry Text="{Binding DuzenKanalAd}" Placeholder="Örn. Nakit" />
-                            </ctl:FormAlani>
-                            <ctl:FormAlani Grid.Column="{OnIdiom Desktop=1, Default=0}" Grid.Row="{OnIdiom Desktop=0, Default=1}"
-                                           Baslik="Sıra" Alan="DuzenKanalSira" Hata="{Binding KanalHatalari[DuzenKanalSira]}">
-                                <Entry Text="{Binding DuzenKanalSira}" Placeholder="1" Keyboard="Numeric"
-                                       HorizontalTextAlignment="End" />
-                            </ctl:FormAlani>
-                            <ctl:FormAlani Grid.Column="{OnIdiom Desktop=2, Default=0}" Grid.Row="{OnIdiom Desktop=0, Default=2}"
-                                           Baslik="Açılış devri" Alan="DuzenKanalAcilisDevri" Hata="{Binding KanalHatalari[DuzenKanalAcilisDevri]}">
-                                <ctl:ParaGirisi Tutar="{Binding DuzenKanalAcilisDevri}" Placeholder="0,00 ₺" />
-                            </ctl:FormAlani>
-                            <HorizontalStackLayout Grid.Column="{OnIdiom Desktop=3, Default=0}"
-                                                   Grid.Row="{OnIdiom Desktop=0, Default=3}"
-                                                   Spacing="9" VerticalOptions="End" HeightRequest="44">
-                                <Switch IsToggled="{Binding DuzenKanalAktif}" VerticalOptions="Center" SemanticProperties.Description="Kanal aktif" />
-                                <Label Text="Aktif" Style="{StaticResource LblRowPrimary}" FontSize="13"
-                                       VerticalOptions="Center" />
-                            </HorizontalStackLayout>
-                            <Button Text="Kanal kaydet" Command="{Binding KanalKaydetCommand}"
-                                    Grid.Column="{OnIdiom Desktop=4, Default=0}"
-                                    Grid.Row="{OnIdiom Desktop=0, Default=4}"
-                                    Padding="18,0" VerticalOptions="End" />
-                            <Button Text="Yeni kanal" Command="{Binding YeniKanalCommand}"
-                                    Style="{StaticResource BtnSecondary}"
-                                    Grid.Column="{OnIdiom Desktop=5, Default=0}"
-                                    Grid.Row="{OnIdiom Desktop=0, Default=5}"
-                                    VerticalOptions="End" />
-                        </Grid>
-                        <!-- Ay kilidi varken kanal formu kilidi söyler: yalnız açılış devri kilitte değişmez. -->
-                        <Label Text="{Binding KanalKilitNotu}" Style="{StaticResource LblPageSub}"
-                               IsVisible="{Binding KanalKilitNotu, Converter={StaticResource DoluIse}}" />
-                        <Label Text="{Binding KanalUyarisi}" Style="{StaticResource LblError}"
-                               IsVisible="{Binding KanalUyarisi, Converter={StaticResource DoluIse}}" />
-                        <Border Style="{StaticResource ErrorBox}" Margin="0,0,0,16"
-                                IsVisible="{Binding Hata, Converter={StaticResource DoluIse}}">
-                            <Label Text="{Binding Hata}" Style="{StaticResource LblError}" />
-                        </Border>
-                    </VerticalStackLayout>
-
-                    <!-- Kanal listesi -->
-                    <CollectionView ItemsSource="{Binding Kanallar}" SelectionMode="None" Margin="0,4,0,0">
-                        <CollectionView.ItemTemplate>
-                            <DataTemplate x:DataType="api:KanalDto">
-                                <VerticalStackLayout SemanticProperties.Description="{Binding Ad, StringFormat='{0} kanalı'}">
-                                    <BoxView Style="{StaticResource RowSeparator}" />
-                                    <ctl:UyumluIzgara Padding="18,0" MinimumHeightRequest="52"
-                                          ColumnDefinitions="*,Auto" DarSutunlar="*" ColumnSpacing="12" RowSpacing="8">
-                                        <Label ctl:UyumluIzgara.DarSatir="0" Text="{Binding Ad}"
-                                               Style="{StaticResource LblRowPrimary}" VerticalOptions="Center" />
-                                        <HorizontalStackLayout Grid.Column="1" ctl:UyumluIzgara.DarSatir="1" Spacing="6" VerticalOptions="Center">
-                                            <Button Text="Düzenle" Style="{StaticResource BtnRowEdit}"
-                                                    SemanticProperties.Description="{Binding Ad, StringFormat='Düzenle: {0} kanalı'}"
-                                                    Command="{Binding BindingContext.KanalDuzenleCommand, Source={x:Reference Sayfa}}"
-                                                    CommandParameter="{Binding .}" />
-                                            <Button Text="Sil" Style="{StaticResource BtnRowDelete}"
-                                                    SemanticProperties.Description="{Binding Ad, StringFormat='Sil: {0} kanalı'}"
-                                                    Clicked="KanalSilTiklandi"
-                                                    CommandParameter="{Binding .}" />
-                                        </HorizontalStackLayout>
-                                    </ctl:UyumluIzgara>
-                                </VerticalStackLayout>
-                            </DataTemplate>
-                        </CollectionView.ItemTemplate>
-                        <CollectionView.EmptyView>
-                            <ctl:BosDurum Baslik="Kanal yok" Aciklama="Yukarıdaki formdan ilk kanalı ekleyin." />
-                        </CollectionView.EmptyView>
-                    </CollectionView>
-                </VerticalStackLayout>
-            </Border>
+            <!-- Yedek ve sürüm: sürüm ve güncelleme, sunucu yedeği, yerel yedek (kodda eklenir). -->
+            <VerticalStackLayout x:Name="YedekBolumu" Spacing="12">
+                <Label Text="Yedek ve sürüm" Style="{StaticResource LblPageTitle}" FontSize="17" SemanticProperties.HeadingLevel="Level2" />
+            </VerticalStackLayout>
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

@@ -342,7 +342,6 @@ public class YurutucuTests
         Assert.Empty(vm.Kanallar);
         Assert.Empty(vm.BaglanabilirGiderler);
         Assert.Empty(vm.OdemeKartlari);
-        Assert.Empty(vm.Alicilar);
         bekleyen.SetResult(new[] { Alis() });
         await yukleme;
         Assert.Empty(vm.Alislar);

@@ -122,25 +122,22 @@ public class SonVeriEkranTests
         Assert.Contains("Kaydedilmemiş değişiklikler var", vm.Hata);
     }
 
-    /// <summary>Kısmi hata yarım ekran bırakmaz: kart, gider ya da alıcı isteği hata verirse kanallar ve alışlar da eski kalır.</summary>
+    /// <summary>Kısmi hata yarım ekran bırakmaz: kart ya da gider isteği hata verirse kanallar ve alışlar da eski kalır.</summary>
     [Fact]
     public async Task Alislar_kismi_hatada_ekran_eski_veriyle_butun_kalir()
     {
-        var api = new AlislarViewModelTests.SahteAlisApi { Liste = [AlislarViewModelTests.Alis()], AliciListe = [new AliciDto(5, "ayse", "Ayşe", true)] };
+        var api = new AlislarViewModelTests.SahteAlisApi { Liste = [AlislarViewModelTests.Alis()] };
         var finans = new SahteApi { KrediKartlariListe = [new KrediKartiDto(2, "Takipli", new(2026, 1, 10), new(2026, 1, 20), 0, 0, YeniTakip: true, Aktif: true)] };
         var vm = new AlislarViewModel(api, finans, Editor());
         await vm.YukleAsync();
         Assert.Equal(2, vm.OdemeKartlari.Count);
-        Assert.Single(vm.Alicilar);
         api.Liste = [AlislarViewModelTests.Alis(), AlislarViewModelTests.Alis() with { Id = 8 }];
-        api.AliciListe = [];
         finans.YuklemeHatasi = new HttpRequestException();
 
         await vm.YukleAsync();
 
         Assert.Equal(7, Assert.Single(vm.Alislar).Veri.Id);
         Assert.Equal(new int?[] { null, 2 }, vm.OdemeKartlari.Select(k => k.Id));
-        Assert.Equal(5, Assert.Single(vm.Alicilar).Id);
         Assert.Equal(2, vm.Kanallar.Count);
         Assert.True(vm.VeriEski);
         Assert.True(vm.GovdeGorunur);

@@ -3,20 +3,20 @@ using Kasa.ApiClient;
 
 namespace Kasa.App.Core.Tests;
 
-/// <summary>Alışlar'da alıcı hesabı silme: hesap gerekçeyle silinir, listeden kalkar, düzenlenen form boşalır; gerekçesiz istek gitmez;
+/// <summary>Ayarlar > Kullanıcılar'da alıcı hesabı silme: hesap gerekçeyle silinir, listeden kalkar, düzenlenen form boşalır; gerekçesiz istek gitmez;
 /// sunucu reddederse hesap kalır ve yeniden deneme aynı istek kimliğini kullanır; izleyici ve alıcı hesap silemez.</summary>
 public class AliciSilmeTests
 {
-    private static async Task<(AlislarViewModel Vm, AlislarViewModelTests.SahteAlisApi Api)> Kur(Rol rol = Rol.Editor)
+    private static async Task<(AliciHesaplariViewModel Vm, AlislarViewModelTests.SahteAlisApi Api)> Kur(Rol rol = Rol.Editor)
     {
         var api = new AlislarViewModelTests.SahteAlisApi { AliciListe = [new(1, "ali", "Ali", true), new(2, "veli", "Veli", false)] };
-        var vm = new AlislarViewModel(api, new SahteApi(), TestOturumu.Ac(rol));
+        var vm = new AliciHesaplariViewModel(api, TestOturumu.Ac(rol));
         await vm.YukleAsync();
         return (vm, api);
     }
 
     /// <summary>Sayfanın akışı: hesap pencere açılmadan yakalanır, onaydan sonra o hesapla silme istenir.</summary>
-    private static Task Sil(AlislarViewModel vm, AliciDto alici, string gerekce) =>
+    private static Task Sil(AliciHesaplariViewModel vm, AliciDto alici, string gerekce) =>
         vm.GerekceyleAsync(() => Task.FromResult<string?>(gerekce), (g, o) => vm.AliciSilAsync(alici, g, o), bosGerekceGecerli: true);
 
     [Fact]

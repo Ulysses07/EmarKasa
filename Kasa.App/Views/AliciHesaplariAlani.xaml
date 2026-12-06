@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Emar Kasa · Ayarlar > Kullanıcılar: alıcı hesapları (eskiden Alışlar sayfasında; D11). Yalnız editör görür (Ayarlar zaten editöre açıktır). -->
+<ContentView
+    x:Class="Kasa.App.Views.AliciHesaplariAlani"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:ctl="clr-namespace:Kasa.App.Controls"
+    xmlns:core="clr-namespace:Kasa.App.Core;assembly=Kasa.App.Core"
+    xmlns:api="clr-namespace:Kasa.ApiClient;assembly=Kasa.ApiClient"
+    x:DataType="core:AliciHesaplariViewModel"
+    x:Name="Alan">
+    <Border Style="{StaticResource CardForm}" IsVisible="{Binding EditorMu}">
+        <VerticalStackLayout Spacing="12">
+            <Label Text="Alıcı hesapları" Style="{StaticResource LblSection}" />
+            <Label Text="Her alıcı yalnız kendi alışlarını görür." Style="{StaticResource LblPageSub}" />
+            <ctl:UyumluIzgara ColumnDefinitions="*,*" ColumnSpacing="10" RowSpacing="8">
+                <Border Style="{StaticResource FieldBorder}"><Entry Text="{Binding AliciAd}" Placeholder="Ad soyad" SemanticProperties.Description="Alıcı ad soyad" /></Border>
+                <Border Grid.Column="1" Style="{StaticResource FieldBorder}"><Entry Text="{Binding AliciKullanici}" Placeholder="Kullanıcı adı"
+                        SemanticProperties.Description="Alıcı kullanıcı adı" /></Border>
+            </ctl:UyumluIzgara>
+            <Border Style="{StaticResource FieldBorder}"><Entry Text="{Binding AliciSifre}" Placeholder="En az 8 karakter; boşsa değişmez" IsPassword="True"
+                                                                 SemanticProperties.Description="Alıcı şifresi" /></Border>
+            <ctl:UyumluSatir Spacing="10"><Switch IsToggled="{Binding AliciAktif}"
+                    SemanticProperties.Description="Hesap aktif" /><Label Text="Hesap aktif" VerticalOptions="Center" /></ctl:UyumluSatir>
+            <ctl:UyumluSatir Spacing="10">
+                <Button Text="Hesabı kaydet" Command="{Binding AliciKaydetCommand}" />
+                <Button Text="Yeni hesap" Command="{Binding YeniAliciCommand}" Style="{StaticResource BtnSecondary}" />
+            </ctl:UyumluSatir>
+            <Label Text="{Binding Mesaj}" TextColor="{StaticResource Green}" IsVisible="{Binding Mesaj, Converter={StaticResource DoluIse}}" />
+            <Label Text="{Binding Hata}" Style="{StaticResource LblError}" IsVisible="{Binding Hata, Converter={StaticResource DoluIse}}" />
+            <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Alicilar}">
+                <BindableLayout.EmptyView><Label Text="Henüz alıcı hesabı yok." Style="{StaticResource LblPageSub}" /></BindableLayout.EmptyView>
+                <BindableLayout.ItemTemplate><DataTemplate x:DataType="api:AliciDto">
+                    <ctl:UyumluIzgara ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Padding="0,7" RowSpacing="8">
+                        <VerticalStackLayout Spacing="3">
+                            <Label Text="{Binding Ad}" FontAttributes="Bold" />
+                            <Label Text="{Binding Kullanici}" Style="{StaticResource LblPageSub}" />
+                            <Label Text="Pasif hesap" TextColor="{StaticResource Neg}" FontSize="12" IsVisible="{Binding Aktif, Converter={StaticResource TersIse}}" />
+                        </VerticalStackLayout>
+                        <Button Grid.Column="1" Text="Düzenle" Style="{StaticResource BtnSecondary}"
+                                SemanticProperties.Description="{Binding Ad, StringFormat='Düzenle: {0} hesabı'}"
+                                Command="{Binding BindingContext.AliciDuzenleCommand, Source={x:Reference Alan}}"
+                                CommandParameter="{Binding .}" />
+                        <Button Grid.Column="2" Text="Sil" Clicked="AliciSilTiklandi"
+                                SemanticProperties.Description="{Binding Ad, StringFormat='Sil: {0} hesabı'}"
+                                CommandParameter="{Binding .}"
+                                Style="{StaticResource BtnDanger}" />
+                    </ctl:UyumluIzgara>
+                </DataTemplate></BindableLayout.ItemTemplate>
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+    </Border>
+</ContentView>

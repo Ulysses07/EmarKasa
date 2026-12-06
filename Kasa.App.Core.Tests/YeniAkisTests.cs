@@ -116,8 +116,8 @@ public class YeniAkisTests
         var bilgi = await vm.YedekIndirAsync(hedef);
         Assert.Equal(new byte[] { 1, 2, 3 }, hedef.ToArray());
         Assert.Equal("yedek.zip", bilgi!.DosyaAdi);
-        Assert.Contains("Yedek indirildi", vm.Mesaj);
-        Assert.Null(vm.Hata);
+        Assert.Contains("Yedek indirildi", vm.YedekMesaji);
+        Assert.Null(vm.YedekHatasi);
         Assert.False(vm.YedekIndiriliyor);
         Assert.False(vm.Mesgul);
     }
@@ -135,8 +135,8 @@ public class YeniAkisTests
         vm.YedekIptalCommand.Execute(null);
         Assert.Null(await islem);
         Assert.True(gorulen.IsCancellationRequested);
-        Assert.Null(vm.Hata);
-        Assert.Equal("Yedek indirme iptal edildi.", vm.Mesaj);
+        Assert.Null(vm.YedekHatasi);
+        Assert.Equal("Yedek indirme iptal edildi.", vm.YedekMesaji);
         Assert.False(vm.YedekIndiriliyor);
         Assert.False(vm.Mesgul);
     }
@@ -152,8 +152,8 @@ public class YeniAkisTests
         vm.EkrandanAyril();
         Assert.Null(await islem);
         Assert.True(gorulen.IsCancellationRequested);
-        Assert.Null(vm.Hata);
-        Assert.Null(vm.Mesaj);
+        Assert.Null(vm.YedekHatasi);
+        Assert.Null(vm.YedekMesaji);
     }
     // CI'da kararsızdı: iptal devamı Cancel() içinde eşzamanlı (ya da başka iş parçacığında hemen) çalışırsa ekran henüz
     // geçersiz kılınmadığı için ayrılınmış ekrana 'iptal edildi' iletisi yazılıyordu. Burada devam Cancel() içinde çalışır.
@@ -176,8 +176,8 @@ public class YeniAkisTests
         await basladi.Task;
         vm.EkrandanAyril();
         Assert.Null(await islem);
-        Assert.Null(vm.Hata);
-        Assert.Null(vm.Mesaj);
+        Assert.Null(vm.YedekHatasi);
+        Assert.Null(vm.YedekMesaji);
     }
     [Fact]
     public async Task Yedek_zaman_asimi_baglanti_hatasindan_ayri_anlatilir()
@@ -185,8 +185,8 @@ public class YeniAkisTests
         var api = new Sahte { YedekYaniti = (_, _) => Task.FromException<IndirmeBilgisi>(new TimeoutException(KasaZamanAsimlari.Ileti)) };
         var vm = new GuvenlikViewModel(api, Auth());
         Assert.Null(await vm.YedekIndirAsync(new MemoryStream()));
-        Assert.Contains("zamanında yanıt vermedi", vm.Hata);
-        Assert.DoesNotContain("ulaşılamadı", vm.Hata);
+        Assert.Contains("zamanında yanıt vermedi", vm.YedekHatasi);
+        Assert.DoesNotContain("ulaşılamadı", vm.YedekHatasi);
         Assert.False(vm.YedekIndiriliyor);
     }
     [Fact]

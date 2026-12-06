@@ -330,20 +330,6 @@ public class AlislarViewModelTests
     }
 
     [Fact]
-    public async Task Alici_hesabi_sifreyi_bos_birakinca_korur_pasife_alinabilir()
-    {
-        var api = new SahteAlisApi();
-        var vm = new AlislarViewModel(api, new SahteApi(), TestOturumu.Ac());
-        await vm.YukleAsync();
-        vm.AliciDuzenleCommand.Execute(new AliciDto(4, "ayse", "Ayşe", true));
-        vm.AliciAktif = false;
-        await vm.AliciKaydetCommand.ExecuteAsync(null);
-        Assert.False(api.SonAlici!.Aktif);
-        Assert.Null(api.SonAlici.Sifre);
-        Assert.Equal("", vm.AliciSifre);
-    }
-
-    [Fact]
     public async Task Bagli_finans_gideri_normal_ekrandan_degistirilemez_ve_silinemez()
     {
         var api = new SahteApi();
@@ -602,7 +588,8 @@ public class AlislarViewModelTests
             return Task.FromResult<IReadOnlyList<BaglanabilirKartHarcamasiDto>>(KartHarcamalari.Where(h => h.KrediKartiId == krediKartiId && (tutar is null || h.Tutar == tutar)).ToList());
         }
         public IReadOnlyList<AliciDto> AliciListe = Array.Empty<AliciDto>();
-        public Task<IReadOnlyList<AliciDto>> AlicilarAsync() { HesapOkuma++; return Task.FromResult(AliciListe); }
+        public Exception? AliciOkumaHatasi;
+        public Task<IReadOnlyList<AliciDto>> AlicilarAsync() { HesapOkuma++; return AliciOkumaHatasi is { } hata ? Task.FromException<IReadOnlyList<AliciDto>>(hata) : Task.FromResult(AliciListe); }
         public Task<AliciDto> AliciOlusturAsync(AliciYaz g) { SonAlici = g; return Task.FromResult(new AliciDto(4, g.Kullanici, g.Ad, g.Aktif)); }
         public Task<AliciDto> AliciGuncelleAsync(int id, AliciYaz g) { SonAlici = g; return Task.FromResult(new AliciDto(id, g.Kullanici, g.Ad, g.Aktif)); }
         /// <summary>Alıcı silme istekleri (sırayla) ve ayarlanırsa isteğin bitirileceği hata (ör. 409). Başarıda hesap listeden çıkar.</summary>
