@@ -24,6 +24,7 @@ public sealed partial class CekTakipPage : TakipSayfasi<CekTakipViewModel>, IQue
 
     private readonly SorguSecimi _secim = new("CekId");
     private CekHazirSuzgec? _bekleyenSuzgec;
+    private int? _gosterilenCekId;
     private readonly View _ayrinti;
     /// <summary>Çek formu ve hareket formu ile genel hata kutuları: kaydetme başarısız olunca ilk hatalı alana kaydırılır (ÇK-01).</summary>
     private readonly View _form, _formHataKutusu, _hareketFormu, _hareketHataKutusu, _topluForm, _topluHataKutusu;
@@ -98,9 +99,25 @@ public sealed partial class CekTakipPage : TakipSayfasi<CekTakipViewModel>, IQue
         vm.Hatalar.GosterIstendi += (_, _) => Gorunur.HatayaGit(_form, vm.Hatalar, _formHataKutusu);
         vm.HareketHatalari.GosterIstendi += (_, _) => Gorunur.HatayaGit(_hareketFormu, vm.HareketHatalari, _hareketHataKutusu);
         vm.TopluHatalari.GosterIstendi += (_, _) => Gorunur.HatayaGit(_topluForm, vm.TopluHatalari, _topluHataKutusu);
+        // ÇK-03: "Yeni çek" ve "Çeki düzelt" formu açılınca form görünür yere kaydırılır (liste altında kalıp yeni satırı itmez).
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(vm.FormAcik) && vm.FormAcik)
+                Gorunur.Yap(_form, KaydirmaHesabi.FormKaydirmasi);
+        };
         Govde.Add(Serit(vm));
-        Govde.Add(Kart("Süzgeçler", Cipler(nameof(vm.YonCipleri), nameof(vm.SecYonCommand)), Cipler(nameof(vm.DurumCipleri), nameof(vm.SecDurumCommand)),
-            Alan("Kişi, banka ya da numara", Girdi(nameof(vm.Ara))), Dugme("Ara", nameof(vm.AraCommand)),
+        // DP-02: yön çipleri, durum çipleri ve arama tek satırda (sığmazsa UyumluSatir alt satıra sarar); arama Enter'la ve yazma
+        // durunca kendiliğinden çalışır (CekTakipViewModel.AramaBekleme), "Ara" düğmesi bu yüzden yoktur (ÇK-05).
+        var ara = Girdi(nameof(vm.Ara));
+        ara.ReturnCommand = vm.AraCommand;
+        var araAlani = Alan("Kişi, banka ya da numara", ara);
+        araAlani.WidthRequest = 280;
+        Govde.Add(Kart("Süzgeçler",
+            new Controls.UyumluSatir
+            {
+                Spacing = 16,
+                Children = { Cipler(nameof(vm.YonCipleri), nameof(vm.SecYonCommand)), Cipler(nameof(vm.DurumCipleri), nameof(vm.SecDurumCommand)), araAlani },
+            },
             Goster(new VerticalStackLayout { Spacing = 6, Children = { Bagli(nameof(vm.VadeSuzgeci)), Dugme("Vade süzgecini kaldır", nameof(vm.VadeSuzgeciniKaldirCommand)) } },
                 nameof(vm.VadeSuzgeciVar))));
         Govde.Add(Editor(new Controls.UyumluSatir
@@ -112,6 +129,14 @@ public sealed partial class CekTakipPage : TakipSayfasi<CekTakipViewModel>, IQue
         Govde.Add(Editor(_topluForm, nameof(vm.TopluAcik)));
         Govde.Add(Kart("Liste", SatirListesi(vm, nameof(vm.OncekiSatirlar), true), _ayrinti,
             SatirListesi(vm, nameof(vm.SonrakiSatirlar), false)));
+        // ÇK-03: başka bir çekin ayrıntısı açılınca (satır, bildirim ya da kutu) ayrıntı görünür yere kaydırılır; kapanış kaydırmaz.
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(vm.Acik) && vm.Acik is { } acik && acik.Id != _gosterilenCekId)
+                Gorunur.Yap(_ayrinti, KaydirmaHesabi.FormKaydirmasi);
+            if (e.PropertyName == nameof(vm.Acik))
+                _gosterilenCekId = vm.Acik?.Id;
+        };
     }
 
     private static View Serit(CekTakipViewModel vm)

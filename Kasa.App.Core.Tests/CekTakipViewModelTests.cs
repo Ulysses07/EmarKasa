@@ -116,7 +116,7 @@ public class CekTakipViewModelTests
         Assert.Equal((CekYonleri.Alinan, CekSuzgecleri.Portfoyde, (string?)null, (DateOnly?)null, (DateOnly?)null), api.Sorgular.Single());
         Assert.Equal(new[] { 1, 2 }, vm.Cekler.Select(s => s.Veri.Id));
         Assert.Equal("30.09.2026 · 5 gün kaldı · Ahmet Yılmaz", vm.Cekler[0].Baslik);
-        Assert.Equal("Çek Ziraat · 12345 · Kalan: 30.000,00 ₺ · portföyde · Elde", vm.Cekler[0].Ozet);
+        Assert.Equal("Çek Ziraat · 12345 · Kalan: 30.000,00 ₺ · portföyde", vm.Cekler[0].Ozet);
         Assert.Equal(50_000m, vm.Cekler[0].SatirTutari);   // alınan çek: artı
         Assert.Equal("22.09.2026 · 3 gün geçti · Ahmet Yılmaz", vm.Cekler[1].Baslik);
         Assert.Equal(new[] { "MEZAT", "PERAKENDE" }, vm.KasaSecenekleri);

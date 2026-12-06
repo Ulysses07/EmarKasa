@@ -82,13 +82,19 @@ public sealed class CekSatiri(CekDto veri, DateOnly bugun) : ITutarliSatir
     {
         get
         {
-            var parcalar = new List<string> { $"{CekMetni.Tur(Veri.Tur)} {Veri.Banka ?? "—"} · {Veri.No}" };
+            // Banka bilinmiyorsa "—" yazılmaz; "elde" konumu "portföyde" durumunu, "Teminatta" konumu da "Teminat" işaretini tekrarlar (ÇK-05).
+            var parcalar = new List<string> { string.IsNullOrWhiteSpace(Veri.Banka) ? $"{CekMetni.Tur(Veri.Tur)} · {Veri.No}" : $"{CekMetni.Tur(Veri.Tur)} {Veri.Banka} · {Veri.No}" };
             if (Veri.Kalan > 0 && Veri.Kalan != Veri.Tutar)
                 parcalar.Add($"Kalan: {Bicim.Tl(Veri.Kalan)} ₺");
             parcalar.Add(CekMetni.Durum(Veri.Durum, Veri.Yon));
-            if (CekMetni.Konum(Veri.Konum) is { Length: > 0 } konum && Veri.Durum is CekDurumlari.Portfoyde or CekDurumlari.KismenTahsilEdildi or CekDurumlari.Karsiliksiz)
+            var teminattaKonum = false;
+            if (CekMetni.Konum(Veri.Konum) is { Length: > 0 } konum && Veri.Durum is CekDurumlari.Portfoyde or CekDurumlari.KismenTahsilEdildi or CekDurumlari.Karsiliksiz
+                && !(Veri.Konum == CekKonumlari.Elde && Veri.Durum == CekDurumlari.Portfoyde))
+            {
                 parcalar.Add(konum);
-            if (Veri.Teminat)
+                teminattaKonum = Veri.Konum == CekKonumlari.Teminatta;
+            }
+            if (Veri.Teminat && !teminattaKonum)
                 parcalar.Add("Teminat");
             return string.Join(" · ", parcalar);
         }
