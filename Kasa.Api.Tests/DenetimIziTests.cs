@@ -381,6 +381,42 @@ public class DenetimIziTests
         Assert.Equal(HttpStatusCode.BadRequest, (await c.GetAsync($"/api/denetim?varlikId={gider.Id}", ct)).StatusCode);
     }
 
+    /// <summary>baslangic/bitis İstanbul günüdür ve ikisi de dahildir: gece yarısından hemen sonraki (UTC'de önceki güne düşen) ve günün son
+    /// saatindeki olay o güne girer, ertesi günün ilk olayı girmez. Yanlış sıralı aralık okunur 400 verir.</summary>
+    [Fact]
+    public async Task Degisiklik_gecmisi_tarih_suzgeci_istanbul_gunune_gore_ve_iki_ucu_dahil_calisir()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var saat = new SabitSaat(new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(Today.ToDateTime(new TimeOnly(0, 30)), KasaSaati.Istanbul), TimeSpan.Zero));
+        await using var f = new KasaWebFactory { Saat = saat };
+        using var c = await Editor(f);
+        var gider = await Post<IslemEntity>(c, "/api/islemler", new IslemYazDto(Today, "Süzgeç", 1m, "MEZAT", GiderTipi.Cari));
+        saat.Ilerlet(TimeSpan.FromHours(23));
+        (await c.PutAsJsonAsync($"/api/islemler/{gider.Id}", new IslemYazDto(Today, "Süzgeç", 2m, "MEZAT", GiderTipi.Cari), cancellationToken: ct)).EnsureSuccessStatusCode();
+        saat.Ilerlet(TimeSpan.FromHours(1));
+        (await c.PutAsJsonAsync($"/api/islemler/{gider.Id}", new IslemYazDto(Today, "Süzgeç", 3m, "MEZAT", GiderTipi.Cari), cancellationToken: ct)).EnsureSuccessStatusCode();
+
+        async Task<List<string>> Turler(string sorgu) =>
+            (await c.GetFromJsonAsync<List<DenetimOlayDto>>($"/api/denetim?varlik=Islem&varlikId={gider.Id}&{sorgu}", cancellationToken: ct))!.Select(o => o.Tur).ToList();
+        var gun = Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var onceki = Today.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var sonraki = Today.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        Assert.Equal(["Degistir", "Ekle"], await Turler($"baslangic={gun}&bitis={gun}"));
+        Assert.Equal(["Degistir"], await Turler($"baslangic={sonraki}"));
+        Assert.Equal(["Degistir", "Degistir", "Ekle"], await Turler($"bitis={sonraki}"));
+        Assert.Equal(["Degistir", "Degistir", "Ekle"], await Turler($"baslangic={gun}"));
+        Assert.Empty(await Turler($"bitis={onceki}"));
+        Assert.Equal(["Degistir"], await Turler($"baslangic={sonraki}&bitis={sonraki}"));
+        Assert.Equal(["Degistir", "Ekle"], await Turler($"baslangic={gun}&bitis={gun}&adet=5"));
+        var sayfa = (await c.GetFromJsonAsync<List<DenetimOlayDto>>($"/api/denetim?varlik=Islem&varlikId={gider.Id}&baslangic={gun}&bitis={gun}&adet=1", cancellationToken: ct))!;
+        Assert.Equal(["Degistir"], sayfa.Select(o => o.Tur));
+        Assert.Equal(["Ekle"], (await c.GetFromJsonAsync<List<DenetimOlayDto>>($"/api/denetim?varlik=Islem&varlikId={gider.Id}&baslangic={gun}&bitis={gun}&adet=1&oncekiId={sayfa[0].Id}", cancellationToken: ct))!.Select(o => o.Tur));
+
+        var ters = await c.GetAsync($"/api/denetim?baslangic={gun}&bitis={onceki}", ct);
+        Assert.Equal(HttpStatusCode.BadRequest, ters.StatusCode);
+        Assert.Contains("Bitiş tarihi başlangıçtan önce olamaz.", await ters.Content.ReadAsStringAsync(ct));
+    }
+
     [Fact]
     public async Task Alis_iade_gerekcesi_notsuz_onayda_kaybolmaz_ve_gecmis_ay_kanal_etkisi_iz_ve_yanitta_gorunur()
     {

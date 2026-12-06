@@ -41,6 +41,35 @@ public partial class KrediTakipViewModel(IFinansTakipApi api, IKasaApi finans, A
     private readonly OnizlemeOnay<KrediGecisYaz, TakipGecisDto> _gecisOnizlemesi = new();
     public ObservableCollection<KrediTakipSatiri> Krediler { get; } = new();
     public ObservableCollection<TaksitSatiri> Taksitler { get; } = new();
+    /// <summary>Taksit planı listesinin gösterdiği taksitler (KD-01): işlenmemişler hep, işlenmişler yalnız "İşlenen N taksit" satırı
+    /// açıkken. <see cref="Taksitler"/> tam plandır (düzenleme ve sıradaki taksit hesabı onu kullanır).</summary>
+    public ObservableCollection<TaksitSatiri> GorunenTaksitler { get; } = new();
+    /// <summary>"İşlenen N taksit" satırı açık (işlenmiş taksitler listelenir); kredi açılınca kapanır.</summary>
+    [ObservableProperty] private bool _islenenAcik;
+    public int IslenenSayisi => Taksitler.Count(t => t.Veri.Durum == TaksitDurumlari.KasayaIslendi);
+    public bool IslenenVar => IslenenSayisi > 0;
+    public string IslenenBasligi => $"İşlenen {IslenenSayisi} taksit";
+    /// <summary>Satırın düğme metni: başlık ve tıklamayla ne olacağı.</summary>
+    public string IslenenDugmeMetni => IslenenBasligi + (IslenenAcik ? " · gizle" : " · göster");
+    /// <summary>Sıradaki taksit: tarihi en yakın bekleyen (işlenmemiş, iptal olmamış) taksit; yoksa null. Listede vurgulanır.</summary>
+    public int? SiradakiTaksitId => Taksitler.Where(t => t.Veri.Durum == TaksitDurumlari.Bekliyor).Select(t => (int?)t.Veri.Id).FirstOrDefault();
+    [RelayCommand] private void IslenenleriGoster() => IslenenAcik = !IslenenAcik;
+    partial void OnIslenenAcikChanged(bool value) => GorunenTaksitleriYansit();
+    /// <summary>Plan (tarih, no sırasıyla) listeye yazılır; katlı liste ve işlenen/sıradaki göstergeleri yenilenir. Açık/kapalı durum
+    /// korunur (aynı kredinin güncellenmesi); kredi açılırken <see cref="KrediyiAc"/> önce kapatır.</summary>
+    internal void PlanYansit(KrediTakipDto kredi)
+    {
+        TakipMetni.Doldur(Taksitler, kredi.Taksitler.OrderBy(t => t.Tarih).ThenBy(t => t.No).Select(t => new TaksitSatiri(t)));
+        GorunenTaksitleriYansit();
+    }
+    private void GorunenTaksitleriYansit()
+    {
+        TakipMetni.Doldur(GorunenTaksitler, Taksitler.Where(t => IslenenAcik || t.Veri.Durum != TaksitDurumlari.KasayaIslendi));
+        foreach (var p in new[] { nameof(IslenenSayisi), nameof(IslenenVar), nameof(IslenenBasligi), nameof(IslenenDugmeMetni), nameof(SiradakiTaksitId) })
+            OnPropertyChanged(p);
+    }
+    /// <summary>Ayrıntı kartının başlığı: seçili kredinin adı (KD-02); seçim yokken genel başlık.</summary>
+    public string KrediAyrintiBasligi => Secili?.Ad is { Length: > 0 } ad ? ad : "Kredi ayrıntısı";
     public ObservableCollection<TakipKanalSecimi> Kanallar { get; } = new();
     [ObservableProperty] private KrediTakipDto? _secili;
     [ObservableProperty] private string _ad = "";
@@ -83,7 +112,7 @@ public partial class KrediTakipViewModel(IFinansTakipApi api, IKasaApi finans, A
     partial void OnSeciliChanged(KrediTakipDto? value)
     {
         KapamaAcik = false;
-        foreach (var p in new[] { nameof(YeniKredi), nameof(KrediSecili), nameof(YeniTakip), nameof(EskiTakip), nameof(KrediOzeti), nameof(KapamaGorunur), nameof(KapamaAcilabilir),
+        foreach (var p in new[] { nameof(YeniKredi), nameof(KrediSecili), nameof(YeniTakip), nameof(EskiTakip), nameof(KrediOzeti), nameof(KrediAyrintiBasligi), nameof(KapamaGorunur), nameof(KapamaAcilabilir),
             nameof(KapamaGeriAlinabilir), nameof(KapamaDugmeleriGorunur) })
             OnPropertyChanged(p);
     }
@@ -163,7 +192,8 @@ public partial class KrediTakipViewModel(IFinansTakipApi api, IKasaApi finans, A
     {
         Hatalar.Temizle();
         Secili = satir.Veri;
-        TakipMetni.Doldur(Taksitler, Secili.Taksitler.OrderBy(t => t.Tarih).ThenBy(t => t.No).Select(t => new TaksitSatiri(t)));
+        IslenenAcik = false;
+        PlanYansit(Secili);
         foreach (var k in Kanallar)
             k.Secili = Secili.KanalPaylari.Any(p => p.KanalId == k.Veri.Id);
         DuzenlenenTaksit = null;
@@ -194,6 +224,8 @@ public partial class KrediTakipViewModel(IFinansTakipApi api, IKasaApi finans, A
         CekimTarihi = DateTime.Today;
         IlkTaksitTarihi = DateTime.Today.AddMonths(1);
         Taksitler.Clear();
+        IslenenAcik = false;
+        GorunenTaksitleriYansit();
         DuzenlenenTaksit = null;
         foreach (var k in Kanallar)
             k.Secili = false;
@@ -215,7 +247,7 @@ public partial class KrediTakipViewModel(IFinansTakipApi api, IKasaApi finans, A
         else
             Krediler.Add(new(sonuc));
         Secili = sonuc;
-        TakipMetni.Doldur(Taksitler, sonuc.Taksitler.OrderBy(t => t.Tarih).ThenBy(t => t.No).Select(t => new TaksitSatiri(t)));
+        PlanYansit(sonuc);
         Tamamlandi();
         return true;
     }

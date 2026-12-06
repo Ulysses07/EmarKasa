@@ -44,7 +44,7 @@ public class KasaKontrolGorunumTests
     public async Task Karsilastirma_formu_istenince_acilir_vazgec_temizleyip_kapatir()
     {
         var (sayfa, vm, _) = await Kur();
-        Assert.Equal(["Alt limit uyarıları", "Karşılaştırma geçmişi", "Kasa hareket dökümü"], KartBasliklari(sayfa));
+        Assert.Equal(["Alt limit uyarıları", "Karşılaştırma geçmişi", "Kasa hareket dökümü", "Değişiklik geçmişi"], KartBasliklari(sayfa));
         Assert.Contains("MEZAT: bakiye -20,00 ₺, alt limit 10,00 ₺", Metinler(sayfa));
         Assert.Contains("Yeni karşılaştırma", Dugmeler(sayfa));
         Assert.Contains("Alt limitleri düzenle", Dugmeler(sayfa));
@@ -52,7 +52,7 @@ public class KasaKontrolGorunumTests
 
         ((IButtonController)sayfa.GetVisualTreeDescendants().OfType<Button>().Single(b => b.Text == "Yeni karşılaştırma")).SendClicked();
         Assert.True(vm.FormAcik);
-        Assert.Equal(["Alt limit uyarıları", "Karşılaştırma geçmişi", "Gerçek bakiye karşılaştırması", "Kasa hareket dökümü"], KartBasliklari(sayfa));
+        Assert.Equal(["Alt limit uyarıları", "Karşılaştırma geçmişi", "Gerçek bakiye karşılaştırması", "Kasa hareket dökümü", "Değişiklik geçmişi"], KartBasliklari(sayfa));
         vm.GercekBakiye = 90;
         vm.Not = "Sayım";
         await vm.OnizleCommand.ExecuteAsync(null);
@@ -120,6 +120,7 @@ public class KasaKontrolGorunumTests
         Assert.DoesNotContain("Yeni karşılaştırma", dugmeler);
         Assert.DoesNotContain("Alt limitleri düzenle", dugmeler);
         Assert.DoesNotContain("Değişenleri göster", dugmeler);
+        Assert.DoesNotContain("Geçmişi göster", dugmeler);
         Assert.Contains("Dökümü göster", dugmeler);
         Assert.Null(((IKisayolHedefi)sayfa).KisayolKomutu(Kisayol.Yeni));
         vm.FormAcCommand.Execute(null);
@@ -163,5 +164,28 @@ public class KasaKontrolGorunumTests
             && yakala < kod.IndexOf("DisplayPromptAsync(", StringComparison.Ordinal));
         Assert.Contains("Bu işlem geri alınamaz. Silme nedenini yazın.", kod);
         Assert.Contains("vm.SilAsync(satir, gerekce, oturum)", kod);
+    }
+
+    /// <summary>"Değişiklik geçmişi" (KS-04) yalnız editörde, sayfa açılışında istenmez; "Geçmişi göster" listeyi getirir, "Daha fazla" yalnız
+    /// sonraki sayfa olabilirken görünür. Satırlar "bu kontrolden beri değişenler" ile aynı Baslik/Ozet düzenindedir.</summary>
+    [Fact]
+    public async Task Degisiklik_gecmisi_istenince_gelir_daha_fazla_yalniz_sayfa_doluyken_gorunur()
+    {
+        var (sayfa, vm, api) = await Kur();
+        api.GecmisOlaylari = Enumerable.Range(1, KasaKontrolViewModel.GecmisSayfaBoyu + 1)
+            .Select(i => new DenetimOlayDto(i, new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.Zero), "editor", 1, null, "Degistir", "Islem", i.ToString(), null, null, null, null, null, null)).ToList();
+        Assert.Empty(api.GecmisIstekleri);
+        Assert.Contains("Geçmişi göster", Dugmeler(sayfa));
+        Assert.DoesNotContain("Daha fazla", Dugmeler(sayfa));
+        Assert.DoesNotContain(KasaKontrolViewModel.GecmisBosMetni, Metinler(sayfa));
+
+        ((IButtonController)sayfa.GetVisualTreeDescendants().OfType<Button>().Single(b => b.Text == "Geçmişi göster")).SendClicked();
+        await Bekle(() => vm.DegisiklikGecmisi.Count == KasaKontrolViewModel.GecmisSayfaBoyu);
+        Assert.Contains("Daha fazla", Dugmeler(sayfa));
+        Assert.Contains(Metinler(sayfa), m => m?.EndsWith("Değiştirildi · Gider #51 · Editör #1", StringComparison.Ordinal) == true);
+
+        ((IButtonController)sayfa.GetVisualTreeDescendants().OfType<Button>().Single(b => b.Text == "Daha fazla")).SendClicked();
+        await Bekle(() => vm.DegisiklikGecmisi.Count == KasaKontrolViewModel.GecmisSayfaBoyu + 1);
+        Assert.DoesNotContain("Daha fazla", Dugmeler(sayfa));
     }
 }

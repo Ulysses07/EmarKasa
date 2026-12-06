@@ -93,3 +93,17 @@ public class AuthViewModelTests
         Assert.False(vm.GirisYapildi);
     }
 }
+
+/// <summary>GR-02: "İzleyici olarak gir" bağlantısı kullanıcı adını boşaltır (izleyici girişi = boş kullanıcı adı) ve eski hatayı siler.</summary>
+public class IzleyiciGirisiTests
+{
+    [Fact]
+    public void Izleyici_olarak_gir_kullanici_adini_ve_eski_hatayi_temizler_sifreye_dokunmaz()
+    {
+        var vm = new AuthViewModel(new SahteApi()) { Kullanici = "editor", Sifre = "gizli", Hata = "Kullanıcı adı ya da şifre hatalı." };
+        vm.IzleyiciSecCommand.Execute(null);
+        Assert.Equal("", vm.Kullanici);
+        Assert.Equal("gizli", vm.Sifre);
+        Assert.Null(vm.Hata);
+    }
+}
