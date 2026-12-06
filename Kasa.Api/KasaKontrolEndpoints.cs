@@ -24,7 +24,7 @@ public static class KasaKontrolEndpoints
     /// kontrolünün kendisi ve açıklaması, kanal alt sınırı ve alıcı hesabı.</summary>
     private static readonly string[] SonrasiDisi = [GuvenlikOlaylari.Varlik, "KasaKontrol", "KasaEsik", "Alici"];
     /// <summary>"Kontrolden beri değişenler"deki mali isteklerden dışlanan türler: kasa kontrolünün kendi istekleri (silme dahil).</summary>
-    private static readonly string[] SonrasiDisiIstekler = ["KasaKontrol", "KasaKontrolAciklama", "KasaKontrolSil"];
+    private static readonly string[] SonrasiDisiIstekler = ["KasaKontrol", "KasaKontrolAciklama", "KasaKontrolSil", "AliciSil"];
 
     public static WebApplication MapKasaKontrolEndpoints(this WebApplication app)
     {

@@ -67,11 +67,11 @@ public partial class KrediTakipViewModel(IFinansTakipApi api, IKasaApi finans, A
     public bool YeniKredi => Secili is null && YeniFormAcik;
     [ObservableProperty][NotifyPropertyChangedFor(nameof(YeniKredi))] private bool _yeniFormAcik;
     /// <summary>Erken kapama formu yalnız "Erken kapama" ile açılır.</summary>
-    [ObservableProperty][NotifyPropertyChangedFor(nameof(KapamaGorunur), nameof(KapamaAcilabilir), nameof(KapamaDugmeleriGorunur))] private bool _kapamaAcik;
+    [ObservableProperty][NotifyPropertyChangedFor(nameof(KapamaGorunur), nameof(KapamaAcilabilir), nameof(KapamaDugmeleriGorunur), nameof(KapamaGeriAlinabilir))] private bool _kapamaAcik;
     public bool KapamaGorunur => YeniTakip && KapamaAcik;
     public bool KapamaAcilabilir => YeniTakip && !KapamaAcik;
     /// <summary>Etkin (iptal edilmemiş) bir "Erken kapama: " taksidi varsa kapama geri alınabilir (docs/specs/2026-12-05-kart-silme-geri-alma.md §4).</summary>
-    public bool KapamaGeriAlinabilir => Secili is { YeniTakip: true } k
+    public bool KapamaGeriAlinabilir => !KapamaAcik && Secili is { YeniTakip: true } k
         && k.Taksitler.Any(t => t.Durum != TaksitDurumlari.Iptal && t.Not?.StartsWith(KrediNotlari.ErkenKapama, StringComparison.Ordinal) == true);
     public bool KapamaDugmeleriGorunur => KapamaAcilabilir || KapamaGeriAlinabilir;
     public bool KrediSecili => Secili is not null;
@@ -287,7 +287,9 @@ public partial class KrediTakipViewModel(IFinansTakipApi api, IKasaApi finans, A
     });
     /// <summary>Geri alma penceresinin tek pencerelik uyarısı; <paramref name="sayi"/> sunucu önizlemesinden gelir.</summary>
     public static string KapamaGeriAlmaUyarisi(string krediAdi, int sayi)
-        => $"{krediAdi}: Kapama taksiti silinir ve iptal edilen {sayi} taksit geri gelir. Tarihi geçmiş olanlar kendi günlerinde kasaya işlenir. Geri alma nedenini yazın.";
+        => sayi == 0
+            ? $"{krediAdi}: Kapama taksiti silinir; geri gelecek iptal edilmiş taksit yok. Geri alma nedenini yazın."
+            : $"{krediAdi}: Kapama taksiti silinir ve iptal edilen {sayi} taksit geri gelir. Tarihi geçmiş olanlar kendi günlerinde kasaya işlenir. Geri alma nedenini yazın.";
     /// <summary>Pencere açılmadan önce sunucudan kaç taksidin geri geleceğini sorar; sunucu reddederse (kapama yok) hata yazılır ve
     /// null döner. Sonuç, kredi hâlâ seçiliyse geçerlidir.</summary>
     public async Task<KrediKapamaGeriAlDto?> KapamaGeriAlmaOnizleAsync(KrediTakipDto kredi)

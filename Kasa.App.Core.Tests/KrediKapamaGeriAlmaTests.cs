@@ -43,6 +43,24 @@ public class KrediKapamaGeriAlmaTests
     }
 
     [Fact]
+    public async Task Kapama_formu_acikken_geri_alma_gizli_kapaninca_geri_gelir()
+    {
+        var (vm, _) = await Kur();
+        Assert.True(vm.KapamaGeriAlinabilir);
+
+        vm.KapamaAcCommand.Execute(null);
+        Assert.False(vm.KapamaGeriAlinabilir);
+
+        vm.KapamaKapatCommand.Execute(null);
+        Assert.True(vm.KapamaGeriAlinabilir);
+    }
+
+    [Fact]
+    public void Sifir_taksitte_uyari_geri_gelecek_taksit_olmadigini_soyler()
+        => Assert.Equal("Kredi: Kapama taksiti silinir; geri gelecek iptal edilmiş taksit yok. Geri alma nedenini yazın.",
+            KrediTakipViewModel.KapamaGeriAlmaUyarisi("Kredi", 0));
+
+    [Fact]
     public void Uyari_metni_birebir()
         => Assert.Equal("Kredi: Kapama taksiti silinir ve iptal edilen 4 taksit geri gelir. Tarihi geçmiş olanlar kendi günlerinde kasaya işlenir. Geri alma nedenini yazın.",
             KrediTakipViewModel.KapamaGeriAlmaUyarisi("Kredi", 4));

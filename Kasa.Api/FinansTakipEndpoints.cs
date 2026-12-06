@@ -543,7 +543,7 @@ public static partial class FinansTakipEndpoints
         var kendiSatirlar = db.EkstreKayitlar.Where(k => belgeIds.Contains(k.BelgeId)).ToList();
         var bagliSatirlar = db.EkstreKayitlar.Where(k => !belgeIds.Contains(k.BelgeId) && (k.KrediKartiId == id
             || k.KartHarcamaId != null && harcamaIds.Contains(k.KartHarcamaId.Value) || k.KartOdemeId != null && odemeIds.Contains(k.KartOdemeId.Value))).ToList();
-        if (KartEkstreKilidi(db, [.. kendiSatirlar, .. bagliSatirlar]) is { } kilit)
+        if (KartEkstreKilidi(db, takip, [.. kendiSatirlar, .. bagliSatirlar]) is { } kilit)
             Require(false, kilit, 409);
         foreach (var satir in bagliSatirlar)
             (satir.KrediKartiId, satir.KartHarcamaId, satir.KartOdemeId) = (null, null, null);
@@ -576,15 +576,17 @@ public static partial class FinansTakipEndpoints
     }));
 
     /// <summary>Kart silmenin PDF satırı ön denetimi: ekstre satırının ay kilidi satır tarihine göredir (AyKilidiKurallari) ve kart
-    /// silinirken satır silinir ya da karta bağı boşalır. Kapalı aya düşen satır varsa en eskisinin ayını adlandıran 409 iletisi (kilit
-    /// kancasının genel iletisi yerine, kullanıcı hangi ayı açacağını görür); yoksa null.</summary>
-    private static string? KartEkstreKilidi(KasaDbContext db, IReadOnlyCollection<EkstreKayitEntity> satirlar)
+    /// silinirken satır silinir ya da karta bağı boşalır. Her PDF satırı kartın başlangıcından sonradır ve takip kaydının silinmesi de
+    /// başlangıç kapalı aydaysa reddedilir; bu yüzden kapalı aya düşen satır varsa ileti en eski kapalı satırın ve kart başlangıcının
+    /// erken olanının ayını adlandırır (kullanıcı hangi ayı açacağını görür); yoksa null.</summary>
+    private static string? KartEkstreKilidi(KasaDbContext db, TakipKartEntity takip, IReadOnlyCollection<EkstreKayitEntity> satirlar)
     {
         if (db.AyKilidi.AsNoTracking().Select(k => k.KilitliSonTarih).Single() is not { } son
             || satirlar.Where(k => k.Tarih <= son).Select(k => (DateOnly?)k.Tarih).Min() is not { } enEski)
             return null;
-        var ay = WebPosOranlari.AyAdi(enEski.Year, enEski.Month);
-        return $"Kart silinemez: PDF İçe Aktarma'da {ay} ayına ait ekstre satırları var ve bu ay kapalı. Kartı silmek için önce {ay} ayını gerekçeyle açın.";
+        var acilacak = enEski < takip.Baslangic ? enEski : takip.Baslangic;
+        var ay = WebPosOranlari.AyAdi(acilacak.Year, acilacak.Month);
+        return $"Kart silinemez: PDF İçe Aktarma'daki ekstre satırları kapalı aylarda. Kart {ay} ayında açıldığı için önce {ay} ayını gerekçeyle açın.";
     }
 
     /// <summary>Kartın silinmesini engelleyen neden (409 iletisi); engel yoksa null. Önce kullanıcının kaldıramadığı bağlar (sahibinin

@@ -170,6 +170,26 @@ public class KasaKontrolSilmeTests
     }
 
     [Fact]
+    public async Task Alici_silme_istegi_kontrolden_beri_degisenlere_girmez()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var kontrol = await Kontrol(c, 990m, "Sayım");
+        using var ekleme = await c.PostAsJsonAsync("/api/alicilar", new AliciYaz("alici-1", "Alıcı 1", "alici-sifre-1"), ct);
+        ekleme.EnsureSuccessStatusCode();
+        var hesap = (await ekleme.Content.ReadFromJsonAsync<AliciDto>(ct))!;
+        using var silme = new HttpRequestMessage(HttpMethod.Delete, $"/api/alicilar/{hesap.Id}")
+        { Content = JsonContent.Create(new AliciSilYaz(Guid.NewGuid(), hesap.Kullanici, hesap.Aktif, "Yanlış hesap")) };
+        using var silmeYaniti = await c.SendAsync(silme, ct);
+        Assert.Equal(HttpStatusCode.NoContent, silmeYaniti.StatusCode);
+
+        var sonra = (await c.GetFromJsonAsync<KasaKontrolSonrasiDto>($"{Yol}/{kontrol.Id}/sonrasi", ct))!;
+
+        Assert.DoesNotContain(sonra.Istekler, i => i.Tur == "AliciSil");
+    }
+
+    [Fact]
     public async Task Tek_mali_kayit_silinince_takip_baslangici_yeniden_degistirilebilir()
     {
         var ct = TestContext.Current.CancellationToken;

@@ -56,5 +56,6 @@ public class KrediKartiSilmeGorunumTests
         var kod = GorunumOrtami.Oku("Views/KartTakipPage.cs");
         Assert.Contains("PDF İçe Aktarma'daki ekstreleri ve satırları da silinecek.", kod);
         Assert.Contains("Bu işlem geri alınamaz. Silme nedenini yazın.", kod);
+        Assert.Contains("maxLength: 2000", kod);
     }
 }

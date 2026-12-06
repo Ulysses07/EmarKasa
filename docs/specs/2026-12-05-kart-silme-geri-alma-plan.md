@@ -50,7 +50,7 @@
 - ✱ Geri alma uyarısı: `"Kapama taksiti silinir ve iptal edilen {n} taksit geri gelir. Tarihi geçmiş olanlar kendi günlerinde kasaya işlenir."`
 - ✱ Düğme: `"Erken kapamayı geri al"`. Alıcı satırında `"Sil"`.
 - Kart engel listesi maddesi: `"{n} ekstre satırını PDF İçe Aktarma bölümünden gerekçeyle iptal edin"`.
-- Kart ekstre kilidi: `"Kart silinemez: PDF İçe Aktarma'da {ay} ayına ait ekstre satırları var ve bu ay kapalı. Kartı silmek için önce {ay} ayını gerekçeyle açın."`
+- Kart ekstre kilidi: `"Kart silinemez: PDF İçe Aktarma'daki ekstre satırları kapalı aylarda. Kart {ay} ayında açıldığı için önce {ay} ayını gerekçeyle açın."`
   - `{ay}` = `WebPosOranlari.AyAdi(yıl, ay)`, ör. `"Temmuz 2026"`.
 - Kasa kontrolü: 404 `"Kasa kontrolü bulunamadı."`, sürüm 409 `"Kontrol kaydı değişmiş. Yenileyin."` (açıklama ucuyla aynı).
 - Alıcı:

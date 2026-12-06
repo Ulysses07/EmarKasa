@@ -413,11 +413,37 @@ public class KrediKartiSilmeTests
 
         var (durum, govde) = await Sil(c, await Guncel(c, kart.Id));
         Assert.Equal(HttpStatusCode.Conflict, durum);
-        Assert.Equal("Kart silinemez: PDF İçe Aktarma'da Temmuz 2026 ayına ait ekstre satırları var ve bu ay kapalı. Kartı silmek için önce Temmuz 2026 ayını gerekçeyle açın.", Hata(govde));
+        Assert.Equal("Kart silinemez: PDF İçe Aktarma'daki ekstre satırları kapalı aylarda. Kart Temmuz 2026 ayında açıldığı için önce Temmuz 2026 ayını gerekçeyle açın.", Hata(govde));
         Assert.Contains(kart.Id, await KartKimlikleri(c));
         KanallarAyni(kasa, await Panel(c));
 
         await AyiKapat(c, temmuz, ac: true);
+        (durum, govde) = await Sil(c, await Guncel(c, kart.Id));
+        Assert.True(durum == HttpStatusCode.NoContent, $"{durum}: {govde}");
+    }
+
+    /// <summary>Kart ilk PDF satırından önceki ayda açıldıysa ileti açılış ayını adlandırır: yalnız satırın ayını açmak yetmez, kartın
+    /// takip kaydı da kapalı ayda olduğundan silinemez.</summary>
+    [Fact]
+    public async Task Kapali_aydaki_pdf_satiri_kart_daha_once_acildiysa_baslangic_ayini_soyler()
+    {
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var haziran = Month.AddMonths(-3);
+        var temmuz = Month.AddMonths(-2);
+        var kart = await Kart(c, acilis: haziran);
+        var belge = await Belge(f, c, kart.Id, (temmuz.AddDays(9), "Market", 100m, "KartHarcama"));
+        belge = await Kaydet(c, belge, new EkstreSatirYaz(1, temmuz.AddDays(9), "Market", 100m, EkstreIslemTurleri.KartHarcama, DagilimBicimleri.Ozel, [new(1, 100m)]));
+        foreach (var satir in belge.Kayitlar)
+            await SatirIptal(c, belge, satir.Id);
+        await AyiKapat(c, Old);
+
+        var (durum, govde) = await Sil(c, await Guncel(c, kart.Id));
+        Assert.Equal(HttpStatusCode.Conflict, durum);
+        Assert.Equal("Kart silinemez: PDF İçe Aktarma'daki ekstre satırları kapalı aylarda. Kart Haziran 2026 ayında açıldığı için önce Haziran 2026 ayını gerekçeyle açın.", Hata(govde));
+        Assert.Contains(kart.Id, await KartKimlikleri(c));
+
+        await AyiKapat(c, haziran, ac: true);
         (durum, govde) = await Sil(c, await Guncel(c, kart.Id));
         Assert.True(durum == HttpStatusCode.NoContent, $"{durum}: {govde}");
     }
