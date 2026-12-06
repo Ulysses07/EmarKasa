@@ -278,12 +278,35 @@ public static class GeriYuklemeIsleyici
     /// <summary>
     /// Yedekten sonra şifresi ya da kullanıcı adı değiştirilen veya son olayı pasife alma olan alıcı, veritabanında kimliği ve (önceki
     /// ya da yeni) adı eşleşirse pasif bırakılır: yedekteki şifre ve etkinlik geçersiz kalır, editör gerekirse yeni şifreyle etkinleştirir.
-    /// Yeniden etkinleştirme (gevşetme) uygulanmaz. Yedekten sonra açılıp veritabanında olmayan alıcılar yalnız rapora yazılır.
+    /// Yeniden etkinleştirme (gevşetme) uygulanmaz. Yedekten sonra silinen alıcı yedekte bulunuyorsa silinmez; pasif ve şifresi geçersiz
+    /// bırakılır (kalıcı "silindi" işareti yoktur, editör gerekirse yeni şifreyle yeniden açar). Yedekten sonra açılıp veritabanında
+    /// olmayan alıcılar yalnız rapora yazılır; sonradan silinenler "kayboldu" diye raporlanmaz.
     /// </summary>
     private static List<int> AlicilariSikilastir(List<AliciEntity> alicilar, List<GuvenlikGunlugu.Olay> sonrakiler, List<string> rapor)
     {
         var pasif = new List<int>();
-        foreach (var grup in sonrakiler.Where(o => o.Tur == GuvenlikGunlugu.AliciGuncellendi && o.HedefId is not null).GroupBy(o => o.HedefId!.Value))
+        var silinenler = new HashSet<int>();
+        foreach (var silme in sonrakiler.Where(o => o.Tur == GuvenlikGunlugu.AliciSilindi && o.HedefId is not null))
+        {
+            var kimlik = silme.HedefId!.Value;
+            if (silinenler.Contains(kimlik))
+                continue;
+            var silmeAdlari = sonrakiler.Where(o => o.Tur == GuvenlikGunlugu.AliciGuncellendi && o.HedefId == kimlik)
+                .SelectMany(o => new[] { o.Kullanici, o.Metin("oncekiKullanici") }).Append(silme.Kullanici).OfType<string>()
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (alicilar.FirstOrDefault(a => a.Id == kimlik && silmeAdlari.Contains(a.Kullanici)) is not { } silinen)
+                continue;
+            silinenler.Add(kimlik);
+            silinen.SifreHash = AliciSifreKilidi;
+            if (silinen.Aktif)
+            {
+                silinen.Aktif = false;
+                pasif.Add(silinen.Id);
+            }
+            rapor.Add($"'{silinen.Kullanici}' alıcı hesabı yedekten sonra silinmişti; geri yüklemede pasif ve şifresi geçersiz bırakıldı. Gerekirse yeni şifreyle yeniden açın ya da yeniden silin.");
+        }
+        foreach (var grup in sonrakiler.Where(o => o.Tur == GuvenlikGunlugu.AliciGuncellendi && o.HedefId is not null && !silinenler.Contains(o.HedefId.Value))
+                     .GroupBy(o => o.HedefId!.Value))
         {
             var olaylar = grup.ToList();
             var sifre = olaylar.Any(o => o.Mantiksal("sifreDegisti") == true);
@@ -313,8 +336,9 @@ public static class GeriYuklemeIsleyici
             rapor.Add($"'{alici.Kullanici}' alıcısı yedekten sonra {string.Join(" ve ", nedenler)}; pasif bırakıldı. Gerekirse alıcı hesaplarından yeni şifreyle etkinleştirin.");
         }
         var mevcut = alicilar.Select(a => a.Kullanici).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var kullanici in sonrakiler.Where(o => o.Tur == GuvenlikGunlugu.AliciOlusturuldu).Select(o => o.Kullanici).OfType<string>()
-                     .Distinct(StringComparer.OrdinalIgnoreCase).Where(k => !mevcut.Contains(k)))
+        var sonOlaylar = sonrakiler.Where(o => o.Tur is GuvenlikGunlugu.AliciOlusturuldu or GuvenlikGunlugu.AliciSilindi && o.Kullanici is not null)
+            .GroupBy(o => o.Kullanici!, StringComparer.OrdinalIgnoreCase).Select(g => g.Last());
+        foreach (var kullanici in sonOlaylar.Where(o => o.Tur == GuvenlikGunlugu.AliciOlusturuldu).Select(o => o.Kullanici!).Where(k => !mevcut.Contains(k)))
             rapor.Add($"'{kullanici}' alıcı hesabı yedekten sonra açılmıştı; geri yüklemede kayboldu. Gerekirse yeniden açın.");
         return pasif;
     }
