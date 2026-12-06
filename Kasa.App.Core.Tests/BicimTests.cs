@@ -34,4 +34,8 @@ public class BicimTests
         Assert.Equal("29 Ara – 04 Oca", Bicim.Donem(donem));
         Assert.Equal("29 Ara 2025 – 04 Oca 2026", Bicim.Donem(donem, yilli: true));
     }
+
+    [Fact]
+    public void TlSimgeli_tutar_bolunmez_bosluk_ve_lira_isareti_yazar()
+        => Assert.Equal("1.234,56 ₺", Bicim.TlSimgeli(1234.56m));
 }

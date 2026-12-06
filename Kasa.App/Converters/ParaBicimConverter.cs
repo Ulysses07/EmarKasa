@@ -11,10 +11,15 @@ public sealed class ParaBicimConverter : IValueConverter
     /// <summary>İşaretli tutar (liste satırının tutar sütunu): artı "+1.500,00", eksi "−553,15", sıfır işaretsiz.</summary>
     public const string Isaretli = nameof(Isaretli);
 
+    /// <summary>Tek başına duran tutar (Kasalar: genel kasa, kanal bakiyeleri): "1.234,56 ₺" (Bicim.TlSimgeli).</summary>
+    public const string Simgeli = nameof(Simgeli);
+
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         if (value is not decimal d)
             return value?.ToString() ?? string.Empty;
+        if (parameter as string == Simgeli)
+            return Bicim.TlSimgeli(d);
         if (parameter as string == Isaretli)
             d = -d;
         else if (parameter as string != Gider)

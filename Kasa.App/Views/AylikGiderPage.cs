@@ -23,7 +23,7 @@ public sealed class AylikGiderPage : TakipSayfasi<AylikGiderViewModel>, Controls
         gezgin.Add(ayAdi, 1);
         gezgin.Add(AyOku("›", "Sonraki ay", () => vm.AyDegistirAsync(1)), 2);
         // AG-02: ödenmemiş satırda "Öde", ödenmiş satırda "Ödemeyi iptal et" (iptal gerekçe penceresiyle onay ister).
-        // AG-04: gecikmiş ödeme sayısı kırmızı (Neg) satırda; satır başlığı da "N gün gecikti" yazar (satır metni TakipUi.Liste'de renklenemez).
+        // AG-04: gecikmiş ödeme sayısı kırmızı (Neg) satırda; gecikmiş satırın başlığı "N gün gecikti" der ve kırmızı yazılır (olumsuz).
         var gecikme = BagliHata(nameof(vm.GecikmeMetni));
         gecikme.SetBinding(IsVisibleProperty, nameof(vm.GecikmeMetni), converter: new Converters.DoluIseConverter());
         Govde.Add(Kart("Ayın giderleri", gezgin, BagliBuyuk(nameof(vm.AyOzeti)), gecikme,
@@ -35,7 +35,7 @@ public sealed class AylikGiderPage : TakipSayfasi<AylikGiderViewModel>, Controls
                     await GerekceyleAsync("Aylık gider ödemesini iptal et", (gerekce, oturum) => vm.IptalAsync(s, gerekce, oturum));
                 else
                     vm.OdemeSec(s);
-            }, "Öde", _ => vm.EditorMu, AylikGiderViewModel.SatirDugmesi)));
+            }, "Öde", _ => vm.EditorMu, AylikGiderViewModel.SatirDugmesi, olumsuz: s => s.Gecikti)));
         Govde.Add(Goster(Kart("İptal edilen ödemeler",
             Liste<AylikGiderIptalSatiri>(nameof(vm.Iptaller))), nameof(vm.IptalVar)));
 
