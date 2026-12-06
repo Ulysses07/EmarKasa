@@ -114,7 +114,26 @@ public sealed class KrediTakipPage : TakipSayfasi<KrediTakipViewModel>, IQueryAt
             Onay("Kapama tutarını ve kalan taksitlerin iptalini onaylıyorum.", nameof(vm.KapatmaOnay)),
             DugmeSatiri(Birincil(Dugme("Erken kapamayı kaydet", nameof(vm.KapatCommand))), Dugme("Vazgeç", nameof(vm.KapamaKapatCommand)))),
             nameof(vm.KapamaGorunur)));
-        Govde.Add(Editor(Dugme("Erken kapama", nameof(vm.KapamaAcCommand)), nameof(vm.KapamaAcilabilir)));
+        // Erken kapama yanlışsa geri alınır (docs/specs/2026-12-05-kart-silme-geri-alma.md §4): önce sunucudan kaç taksidin döneceği
+        // sorulur, sonra tek pencere hem uyarır hem gerekçe ister. Kredi pencere açılmadan yakalanır.
+        var geriAl = Tehlikeli(new Button { Text = "Erken kapamayı geri al" });
+        geriAl.Clicked += async (_, _) =>
+        {
+            if (vm.Secili is not { } kredi)
+                return;
+            geriAl.IsEnabled = false;
+            try
+            {
+                if (await vm.KapamaGeriAlmaOnizleAsync(kredi) is not { } onizleme)
+                    return;
+                await vm.GerekceyleAsync(() => DisplayPromptAsync("Erken kapamayı geri al",
+                    KrediTakipViewModel.KapamaGeriAlmaUyarisi(kredi.Ad, onizleme.GeriGelenSayisi), "Geri al", "Vazgeç", maxLength: 2000),
+                    (gerekce, oturum) => vm.KapamaGeriAlAsync(kredi, gerekce, oturum), bosGerekceGecerli: true);
+            }
+            finally { geriAl.IsEnabled = true; }
+        };
+        Govde.Add(Editor(DugmeSatiri(Goster(Dugme("Erken kapama", nameof(vm.KapamaAcCommand)), nameof(vm.KapamaAcilabilir)),
+            Goster(geriAl, nameof(vm.KapamaGeriAlinabilir))), nameof(vm.KapamaDugmeleriGorunur)));
         // Yanlış girilen kredi silinir (docs/specs/2026-11-30-kredi-silme.md): tek pencere hem uyarır hem gerekçe ister. Kredi pencere
         // açılmadan yakalanır: pencere açıkken bildirim başka krediyi seçerse uyarıda adı geçmeyen kredi silinmez.
         var sil = Tehlikeli(new Button { Text = "Krediyi sil" });
