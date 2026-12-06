@@ -37,6 +37,15 @@ public class TakipSayfalariKaynakDenetimiTests
         Assert.Contains("vm.OdemeSonucuGosterIstendi += (_, _) => Gorunur.Yap(MesajSatiri, KaydirmaHesabi.FormKaydirmasi);", kod);
     }
 
+    /// <summary>AG-04: gecikmiş aylık gider satırının başlığı (ve tutarı) liste içinde kırmızı yazılır (TakipUi.Liste olumsuz kancası);
+    /// satır metni zaten "N gün gecikti" der (AylikGiderGecikmeTests).</summary>
+    [Fact]
+    public void AylikGiderler_geciken_satir_kirmizi_yazilir()
+    {
+        var kod = GorunumOrtami.Oku("Views/AylikGiderPage.cs");
+        Assert.Contains("olumsuz: s => s.Gecikti", kod);
+    }
+
     /// <summary>Y-3: Kasalar'daki "Kart ve kredi takibi" bölümünün gün düğmeleri de eski veride bölümün gövdesiyle birlikte soluk.</summary>
     [Fact]
     public void Kasalar_takip_bolumunun_gun_secimi_eski_veride_soluk()
