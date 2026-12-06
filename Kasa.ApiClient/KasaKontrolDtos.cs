@@ -56,4 +56,8 @@ public interface IKasaKontrolApi
     /// <summary>Kasa hareket dökümü (GET api/kasa-hareketleri); boş tarih sunucu varsayılanıdır (bitiş bugün, başlangıç ayın başı),
     /// <paramref name="kanalId"/> verilirse o kanalın kasası.</summary>
     Task<KasaHareketleriDto> KasaHareketleriAsync(DateOnly? baslangic = null, DateOnly? bitis = null, int? kanalId = null);
+    /// <summary>Değişiklik geçmişi (GET api/denetim; yalnız editör), yeniden eskiye. <paramref name="baslangic"/> ve <paramref name="bitis"/>
+    /// İstanbul günüdür, ikisi de dahil; <paramref name="varlik"/> kayıt türü (<see cref="DenetimOlayDto.Varlik"/>); sonraki sayfa için
+    /// önceki sayfanın son satırının kimliği <paramref name="oncekiId"/>; <paramref name="adet"/> boşsa sunucu varsayılanı (100, en çok 200).</summary>
+    Task<IReadOnlyList<DenetimOlayDto>> DegisiklikGecmisiAsync(DateOnly? baslangic = null, DateOnly? bitis = null, string? varlik = null, int? oncekiId = null, int? adet = null);
 }
