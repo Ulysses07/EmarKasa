@@ -69,8 +69,8 @@ public interface IFinansTakipApi
     Task<IReadOnlyList<KartTakipDto>> TakipKartlarAsync();
     Task<KartTakipDto> TakipKartKaydetAsync(int? id, KartTakipYaz g);
     Task<KartTakipDto> TakipKartDurumAsync(int id, TakipDurumYaz g);
-    /// <summary>Takipteki kartı, açılış borcunu, ekstrelerini ve iptal edilmiş hareketlerini siler (yanıt 204; etkin hareket, eski
-    /// kayıt ya da ekstre aktarım geçmişi varsa ya da takip başlangıcı kilitli aydaysa 409).</summary>
+    /// <summary>Takipteki kartı, açılış borcunu, ekstrelerini, PDF İçe Aktarma'daki ekstre belgelerini ve satırlarını ve iptal edilmiş
+    /// hareketlerini siler (yanıt 204; etkin hareket ya da ekstre satırı, eski kayıt varsa ya da kart veya PDF satırı kilitli aydaysa 409).</summary>
     Task TakipKartSilAsync(int id, KartSilYaz g);
     Task<KartTakipDto> TakipHarcamaKaydetAsync(int id, KartHarcamaYaz g);
     Task<KartTakipDto> TakipHarcamaIptalAsync(int id, int harcamaId, TakipIptalYaz g);
