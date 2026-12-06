@@ -27,6 +27,8 @@ internal static class YerelGorunum
             if (v is ITextStyle yazi && yazi.Font.Weight >= FontWeight.Bold)
                 h.PlatformView.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         });
+        // İletişim kutusu ana düğmesinin aksanı: ilk düğme kurulurken bir kez yazılır (uygulama kaynakları o zaman hazırdır).
+        ButtonHandler.Mapper.AppendToMapping("DiyalogAksani", (_, _) => DiyalogAksaniniBirKezYaz());
         EntryHandler.Mapper.AppendToMapping("TekCerceve", (h, _) => Sade(h.PlatformView, "TextControl", odak: true));
         PickerHandler.Mapper.AppendToMapping("TekCerceve", (h, _) => Sade(h.PlatformView, "ComboBox", odak: false));
         // MAUI seçicinin başlığını (Title) WinUI'de kutunun üstündeki başlık satırı yapar: kutu iki satır yükseliyordu. Başlık, metin
@@ -59,6 +61,51 @@ internal static class YerelGorunum
             Yaz(r, onek + "Background" + durum, Saydam());
         denetim.BorderThickness = Sifir;
         denetim.Background = Saydam();
+    }
+
+    /// <summary>WinUI iletişim kutularının (DisplayAlert: onay, gerekçe) ana düğmesi Windows vurgu mavisi değil uygulamanın yeşili olur
+    /// (UX T-03). Ana düğmenin stili (AccentButtonStyle) AccentButton* kaynaklarını okur; bunlar uygulama kaynaklarında ezilir ve
+    /// değerleri palet anahtarlarından (Green, GreenDark, DisabledBg) gelir: Colors.xaml tek kaynaktır, WinUI App.xaml'a renk yazılmaz.
+    /// İletişim kutuları bundan sonra açılacağı için pencere oluşurken bir kez çağrılır.</summary>
+    private static bool _aksanYazildi;
+
+    private static void DiyalogAksaniniBirKezYaz()
+    {
+        if (_aksanYazildi || Application.Current is null)
+            return;
+        _aksanYazildi = true;
+        DiyalogAksaniniYaz();
+    }
+
+    private static void DiyalogAksaniniYaz()
+    {
+        if (Application.Current?.Resources is not { } palet || Microsoft.UI.Xaml.Application.Current?.Resources is not { } kaynaklar)
+            return;
+        foreach (var (anahtar, paletAnahtari) in new (string, string?)[]
+        {
+            ("AccentButtonBackground", "Green"),
+            ("AccentButtonBackgroundPointerOver", "GreenDark"),
+            ("AccentButtonBackgroundPressed", "GreenDark"),
+            ("AccentButtonBackgroundDisabled", "DisabledBg"),
+            ("AccentButtonBorderBrush", "Green"),
+            ("AccentButtonBorderBrushPointerOver", "GreenDark"),
+            ("AccentButtonBorderBrushPressed", "GreenDark"),
+            ("AccentButtonBorderBrushDisabled", "DisabledBg"),
+            ("AccentButtonForeground", null),
+            ("AccentButtonForegroundPointerOver", null),
+            ("AccentButtonForegroundPressed", null),
+            ("AccentButtonForegroundDisabled", null),
+        })
+        {
+            var renk = Microsoft.UI.Colors.White;
+            if (paletAnahtari is not null)
+            {
+                if (!palet.TryGetValue(paletAnahtari, out var o) || o is not Color c)
+                    continue;
+                renk = Microsoft.UI.ColorHelper.FromArgb((byte)(c.Alpha * 255), (byte)(c.Red * 255), (byte)(c.Green * 255), (byte)(c.Blue * 255));
+            }
+            Yaz(kaynaklar, anahtar, new Microsoft.UI.Xaml.Media.SolidColorBrush(renk));
+        }
     }
 
     private static Microsoft.UI.Xaml.Media.SolidColorBrush Saydam() => new(Microsoft.UI.Colors.Transparent);

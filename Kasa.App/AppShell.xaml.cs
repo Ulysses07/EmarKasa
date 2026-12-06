@@ -74,6 +74,14 @@ public partial class AppShell : Shell
             [Bolum.EkstreAktar] = EkstreAktarItem,
         };
         MenuAlani.BindingContext = _menuModeli;
+        // Menü başlığının ikinci satırı rol ve kullanıcıdır (MN-02); alçak pencerede menü sıkışır (MN-03).
+        _auth.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(AuthViewModel.GirisYapildi) or nameof(AuthViewModel.AktifRol) or nameof(AuthViewModel.Kullanici))
+                MainThread.BeginInvokeOnMainThread(OturumEtiketiniYaz);
+        };
+        OturumEtiketiniYaz();
+        SizeChanged += (_, _) => _menuModeli.Sikisik = MenuModeli.SikisikMi(Height);
         // Olay işleyicileri async void'dir: çağırdıkları yardımcılar (GitAsync, CikisAsync, GiriseDonAsync; AcilistaDogrulaAsync
         // kendisi) istisnayı yakalar (küresel işleyici yok, yakalanmayan istisna WinUI sürecini çökertir).
         _menuModeli.GitIstendi += async (_, rota) => await GitAsync(rota);
@@ -122,6 +130,11 @@ public partial class AppShell : Shell
         };
 #endif
     }
+
+    /// <summary>Menü başlığının ikinci satırı: oturum açıkken rol ("Editör", "İzleyici (salt okunur)") ve girişte yazılan kullanıcı adı,
+    /// değilken marka altyazısı.</summary>
+    private void OturumEtiketiniYaz()
+        => OturumEtiketiMetni.Text = _auth.GirisYapildi ? OturumEtiketi.Metin(_auth.AktifRol, _auth.Kullanici) : "Kasa defteri";
 
     /// <summary>Açık sayfanın gezinme çubuğu: masaüstünde yalnız bağlantı kopukken görünür (giriş sayfası kendi ayarını korur).</summary>
     private void GezinmeCubugunuAyarla()

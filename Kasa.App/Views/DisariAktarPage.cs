@@ -15,7 +15,7 @@ public sealed class DisariAktarPage : ContentPage, Controls.IYenilenebilir
         BindingContext = vm;
         Title = "Rapor dışa aktar";
         BackgroundColor = (Color)Application.Current!.Resources["AppBg"];
-        var root = new VerticalStackLayout { Padding = new Thickness(28, 22), Spacing = 16, MaximumWidthRequest = 1220 };
+        var root = new VerticalStackLayout { Padding = new Thickness(28, 22), Spacing = 16, MaximumWidthRequest = 1160 };
         root.SizeChanged += (_, _) => root.Padding = root.Width < 600 ? new Thickness(16, 14) : new Thickness(28, 22);
         root.Add(TakipUi.SayfaBasligi(Title));
 
@@ -24,8 +24,8 @@ public sealed class DisariAktarPage : ContentPage, Controls.IYenilenebilir
         form.SetBinding(IsEnabledProperty, nameof(vm.Mesgul), converter: new Converters.TersIseConverter());
         // Tarih aralığı yan yana; kanal seçicisinin ilk seçeneği "Tüm kanallar"; biçim seçimi ve tek "Dışa aktar" (sadeleştirme §8).
         var tarihler = new Controls.UyumluIzgara { ColumnSpacing = 12, RowSpacing = 12, ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) } };
-        tarihler.Add(Alan("Başlangıç tarihi", Tarih(nameof(vm.Baslangic))));
-        tarihler.Add(Alan("Bitiş tarihi", Tarih(nameof(vm.Bitis))), 1);
+        tarihler.Add(TakipUi.Alan("Başlangıç tarihi", Tarih(nameof(vm.Baslangic))));
+        tarihler.Add(TakipUi.Alan("Bitiş tarihi", Tarih(nameof(vm.Bitis))), 1);
         form.Add(tarihler);
         // Seçenekler yeniden dizilirken (yenileme listeyi boşaltıp doldurur) seçim modele yazılmaz; seçili kanal modelde korunur.
         var kanal = new Picker { ItemDisplayBinding = new Binding(nameof(KanalSecenegi.Ad)) };
@@ -53,9 +53,9 @@ public sealed class DisariAktarPage : ContentPage, Controls.IYenilenebilir
             if (!doluyor)
                 vm.Kanal = (kanal.SelectedItem as KanalSecenegi)?.Kanal;
         };
-        form.Add(Alan("Kanal", kanal));
+        form.Add(TakipUi.Alan("Kanal", kanal));
         var bicim = new Picker { ItemsSource = Bicimler.Select(b => b.Ad).ToList(), SelectedIndex = 0 };
-        form.Add(Alan("Biçim", bicim));
+        form.Add(TakipUi.Alan("Biçim", bicim));
         var aktar = TakipUi.Birincil(new Button { Text = "Dışa aktar", HorizontalOptions = LayoutOptions.Start });
         aktar.Clicked += async (_, _) =>
         {
@@ -70,11 +70,6 @@ public sealed class DisariAktarPage : ContentPage, Controls.IYenilenebilir
         Content = new ScrollView { Content = root };
     }
 
-    private static View Alan(string label, View kontrol) => new VerticalStackLayout
-    {
-        Spacing = 4,
-        Children = { new Label { Text = label, Style = (Style)Application.Current!.Resources["LblTakipKucuk"] }, TakipUi.Cerceve(kontrol) },
-    };
     private static DatePicker Tarih(string yol)
     {
         var v = new DatePicker();
