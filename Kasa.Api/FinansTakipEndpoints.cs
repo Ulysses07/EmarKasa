@@ -670,6 +670,8 @@ public static partial class FinansTakipEndpoints
     internal static IResult View(KasaDbContext db, Func<object> read) => Safe(() => AlisEndpoints.Oku(db, () => Results.Ok(read())));
     internal static IResult View(KasaDbContext db, Func<TakipHesapBaglami, object> read, CancellationToken ct) =>
         Safe(() => AlisEndpoints.Oku(db, () => Results.Ok(read(new TakipHesapBaglami(db, ct)))));
+    /// <summary>Silinmiş kartın ya da kredinin eski isteği tekrar gelince dönen 409 iletisi.</summary>
+    internal const string SilinmisKayitIletisi = "Bu kayıt silinmiş.";
     /// <param name="gerekce">Ucun zorunlu tuttuğu açıklama: atılmaz, bu isteğin bütün değişikliklerinin denetim olayına
     /// (önceki/yeni değerle) istek kimliğiyle birlikte yazılır ve GET /api/denetim ile okunur.</param>
     private static IResult Change(KasaDbContext db, bool card, int id, int? version, Guid requestId, string kind, object payload, Func<int> edit, string? gerekce = null) => Safe(() => AlisEndpoints.Mutate(db, () =>
@@ -681,7 +683,9 @@ public static partial class FinansTakipEndpoints
         RemoveVersion(node);
         var digest = FinansHesaplari.Ozet(new { id, payload = node.ToJsonString() });
         Sync(db);
-        if (FinansHesaplari.Tekrar(db, requestId, kind, digest, key => Results.Ok(card ? (object)Kart(db, key) : Kredi(db, key))) is { } replay)
+        if (FinansHesaplari.Tekrar(db, requestId, kind, digest, key => (card ? db.KrediKartlari.Any(k => k.Id == key) : db.Krediler.Any(k => k.Id == key))
+                ? Results.Ok(card ? (object)Kart(db, key) : Kredi(db, key))
+                : Results.Json(new { hata = SilinmisKayitIletisi }, statusCode: 409)) is { } replay)
             return replay;
         if (id != 0)
         {

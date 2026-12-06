@@ -436,4 +436,29 @@ public class KrediKartiSilmeTests
         Assert.Equal(HttpStatusCode.Forbidden, (await Sil(izleyici, kart)).Durum);
         Assert.Equal([kart.Id], await KartKimlikleri(c));
     }
+
+    [Fact]
+    public async Task Silinmis_kartin_eski_istegi_tekrar_gelince_409_alir()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var f = Fabrika();
+        using var c = await Editor(f);
+        var acilis = new KartTakipYaz(Guid.NewGuid(), 0, "Yanlış kart", 10_000m, 5, 15, Month.AddMonths(-2), 0m, []);
+        var kart = await Post<KartTakipDto>(c, Yol, acilis);
+        var harcamaIstegi = new KartHarcamaYaz(Guid.NewGuid(), kart.Surum, Today, "Malzeme", 100m, 1, null, [new(1, 100m)]);
+        kart = await Post<KartTakipDto>(c, $"{Yol}/{kart.Id}/harcamalar", harcamaIstegi);
+        kart = await HarcamaIptal(c, kart, Assert.Single(kart.Harcamalar).Id);
+        var (durum, govde) = await Sil(c, kart);
+        Assert.True(durum == HttpStatusCode.NoContent, $"{durum}: {govde}");
+
+        using var acilisTekrari = await c.PostAsJsonAsync(Yol, acilis, ct);
+        var acilisGovdesi = await acilisTekrari.Content.ReadAsStringAsync(ct);
+        Assert.True(acilisTekrari.StatusCode == HttpStatusCode.Conflict, $"{acilisTekrari.StatusCode}: {acilisGovdesi}");
+        Assert.Equal("Bu kayıt silinmiş.", Hata(acilisGovdesi));
+
+        using var harcamaTekrari = await c.PostAsJsonAsync($"{Yol}/{kart.Id}/harcamalar", harcamaIstegi, ct);
+        var harcamaGovdesi = await harcamaTekrari.Content.ReadAsStringAsync(ct);
+        Assert.True(harcamaTekrari.StatusCode == HttpStatusCode.Conflict, $"{harcamaTekrari.StatusCode}: {harcamaGovdesi}");
+        Assert.Equal("Bu kayıt silinmiş.", Hata(harcamaGovdesi));
+    }
 }
