@@ -41,6 +41,6 @@ public partial class AyarlarPage : ContentPage, Controls.IYenilenebilir
     private async void KanalSilTiklandi(object? sender, EventArgs e)
     {
         if (sender is Button { CommandParameter: KanalDto kanal } dugme)
-            await SilmeOnayi.GosterAsync(this, dugme, $"Kanal: {kanal.Ad}", () => _vm.KanalSilCommand.ExecuteAsync(kanal));
+            await SilmeOnayi.GosterAsync(this, dugme, $"Kanal: {kanal.Ad}", () => _vm.KanalSilCommand.ExecuteAsync(kanal), SilmeOnayi.KanalSonucu);
     }
 }
