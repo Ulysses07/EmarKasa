@@ -83,8 +83,8 @@ uç sayısı: 166
   ad: - / rota adı: -
   yetki: politika=Editor roller=- şemalar=-
   hız sınırı: -
-  meta veri (11):
-    - System.Reflection.RuntimeMethodInfo: imza Microsoft.AspNetCore.Http.IResult~ (System.String? varlik, System.String? varlikId, System.String? tur, System.Nullable<System.Int32> kilitAcmaOlayiId, System.Nullable<System.Int32> oncekiId, System.Nullable<System.Int32> adet, Kasa.Api.Data.KasaDbContext db)
+  meta veri (13):
+    - System.Reflection.RuntimeMethodInfo: imza Microsoft.AspNetCore.Http.IResult~ (System.String? varlik, System.String? varlikId, System.String? tur, System.Nullable<System.Int32> kilitAcmaOlayiId, System.Nullable<System.Int32> oncekiId, System.Nullable<System.Int32> adet, System.Nullable<System.DateOnly> baslangic, System.Nullable<System.DateOnly> bitis, Kasa.Api.Data.KasaDbContext db)
     - Microsoft.AspNetCore.Routing.HttpMethodMetadata: yöntemler=GET cors=False
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=varlik tür=System.String TryParse=True BindAsync=False isteğe bağlı=True
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=varlikId tür=System.String TryParse=True BindAsync=False isteğe bağlı=True
@@ -92,6 +92,8 @@ uç sayısı: 166
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=kilitAcmaOlayiId tür=System.Nullable<System.Int32> TryParse=True BindAsync=False isteğe bağlı=True
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=oncekiId tür=System.Nullable<System.Int32> TryParse=True BindAsync=False isteğe bağlı=True
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=adet tür=System.Nullable<System.Int32> TryParse=True BindAsync=False isteğe bağlı=True
+    - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=baslangic tür=System.Nullable<System.DateOnly> TryParse=True BindAsync=False isteğe bağlı=True
+    - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=bitis tür=System.Nullable<System.DateOnly> TryParse=True BindAsync=False isteğe bağlı=True
     - Microsoft.AspNetCore.Http.Metadata.ParameterBindingMetadata: ad=db tür=Kasa.Api.Data.KasaDbContext TryParse=False BindAsync=False isteğe bağlı=False
     - Microsoft.AspNetCore.Authorization.AuthorizeAttribute: politika=Editor roller=- şemalar=-
     - Microsoft.AspNetCore.Routing.RouteEndpointBuilder+RouteDiagnosticsMetadata: Route: /api/denetim
