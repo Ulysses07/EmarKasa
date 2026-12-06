@@ -37,9 +37,6 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
     /// <summary>Alış silmenin tekrar anahtarı: yanıtı kaybolan ya da reddedilen silme aynı alış ve gerekçeyle yeniden denenince aynı
     /// kimliği taşır. Başarıda ve oturum değişince sıfırlanır.</summary>
     private readonly TekrarAnahtari _silAnahtari = new();
-    /// <summary>Alıcı hesabı silmenin tekrar anahtarı: yanıtı kaybolan ya da reddedilen silme aynı hesap ve gerekçeyle yeniden
-    /// denenince aynı kimliği taşır. Başarıda ve oturum değişince sıfırlanır.</summary>
-    private readonly TekrarAnahtari _aliciSilAnahtari = new();
 
     /// <param name="auth">Model oturum değişimini kendisi alır (appcore-10, <see cref="OturumluViewModel"/>): sayfa kod-arkası
     /// olmadan da bekleyen işler eskir, önceki oturumun verisi kalkar ve rol oturumdan gelir.</param>
@@ -103,7 +100,6 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
     /// <summary>Takipli kartla ödemede bağlanabilecek, gidere bağlı olmayan kart harcamaları (ters sıra: ekstre önce işlenmiş); ilk
     /// seçenek yeni harcamadır (Veri null).</summary>
     public ObservableCollection<KartHarcamasiSecenegi> BaglanabilirKartHarcamalari { get; } = new();
-    public ObservableCollection<AliciDto> Alicilar { get; } = new();
 
     [ObservableProperty] private bool _kaydedilmemisDegisiklikVar;
     [ObservableProperty] private DateTime _tarih = DateTime.Today;
@@ -125,12 +121,6 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
     /// <summary>Bağlanabilir gider araması: açıklama/not metni; tutar gibi de okunursa o tutardaki giderler de gelir.</summary>
     [ObservableProperty] private string _giderArama = "";
     [ObservableProperty] private bool _dahaFazlaGiderVar;
-    [ObservableProperty] private bool _hesaplarAcik;
-    [ObservableProperty] private int _aliciId;
-    [ObservableProperty] private string _aliciKullanici = "";
-    [ObservableProperty] private string _aliciAd = "";
-    [ObservableProperty] private string _aliciSifre = "";
-    [ObservableProperty] private bool _aliciAktif = true;
 
     public AlisDto? Secili => _secili;
     public string Baslik => _secili is null ? "Yeni alış" : $"Alış #{_secili.Id}";
@@ -170,12 +160,11 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
     public string OdemeOzeti => TutarlarGecerli ? $"Ödenen {Bicim.Tl(Odenen)} ₺ · kalan {Bicim.Tl(Kalan)} ₺" : ParaAyristirici.GecersizGosterim;
     public string ToplamMetni => TutarlarGecerli ? Bicim.Tl(Toplam) : ParaAyristirici.GecersizGosterim;
 
-    /// <summary>Oturum değişince (taban: bekleyen işler eskir, gösterge, hata ve ileti kalkar) önceki oturumun alışları, alıcıları,
+    /// <summary>Oturum değişince (taban: bekleyen işler eskir, gösterge, hata ve ileti kalkar) önceki oturumun alışları,
     /// kanalları, formları, tekrar anahtarları ve belgeleri kalkar; ekran yeni oturumun rolüyle boş formla başlar.</summary>
     protected override void OturumTemizle()
     {
         Alislar.Clear();
-        Alicilar.Clear();
         Kanallar.Clear();
         Odemeler.Clear();
         BaglanabilirGiderler.Clear();
@@ -193,9 +182,6 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
         GiderArama = "";
         _olusturAnahtari.Temizle();
         _silAnahtari.Temizle();
-        _aliciSilAnahtari.Temizle();
-        HesaplarAcik = false;
-        YeniAlici();
         Belgeler.Clear();
         DuzeltmeHedefleri.Clear();
         _duzeltmeAnahtari.Temizle();
@@ -210,8 +196,8 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
         OnPropertyChanged(nameof(DagilimBekliyor));
     }
 
-    /// <summary>Alışlar, kanallar ve (editörde) kartlar, giderler, alıcılar. Hata son başarılı listeyi silmez, eski işaretler (tasarım
-    /// 2026-10-02 §3). Bütün yanıtlar gelmeden ekran değişmez: kart, gider ya da alıcı isteği hata verirse kanallar ve alışlar da
+    /// <summary>Alışlar, kanallar ve (editörde) kartlar, giderler. Hata son başarılı listeyi silmez, eski işaretler (tasarım
+    /// 2026-10-02 §3). Bütün yanıtlar gelmeden ekran değişmez: kart ya da gider isteği hata verirse kanallar ve alışlar da
     /// eski kalır (kısmi hata yarım ekran bırakmaz). Yazılmış form, son yükleme hata vermiş (soluk) olsa da sorulmadan silinmez.</summary>
     public Task YukleAsync()
     {
@@ -219,9 +205,9 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
         return VeriYukleAsync(YukleIcAsync);
     }
 
-    /// <summary>Son başarılı yüklemenin bütün yanıtları (son veri önbelleği, H-1); editör olmayan rolde kart, gider ve alıcı yoktur.</summary>
+    /// <summary>Son başarılı yüklemenin bütün yanıtları (son veri önbelleği, H-1); editör olmayan rolde kart ve gider yoktur.</summary>
     private sealed record AlisVerisi(IReadOnlyList<AlisKanalDto> Kanallar, IReadOnlyList<AlisDto> Alislar, IReadOnlyList<KrediKartiDto>? Kartlar,
-        BaglanabilirGiderSayfasi? GiderSayfasi, IReadOnlyList<AliciDto>? Alicilar, string GiderArama);
+        BaglanabilirGiderSayfasi? GiderSayfasi, string GiderArama);
 
     /// <summary>Son veri önbelleğinden (yeniden kurulan sayfa, H-1) alışlar ve seçenekler gösterilir; form boş açılır.</summary>
     public override bool SonVeriyiGoster() => OnbellektenUygula<AlisVerisi>(GiderArama.Trim(), v => Yansit(v, null));
@@ -239,36 +225,33 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
             return;
         IReadOnlyList<KrediKartiDto>? kartlar = null;
         BaglanabilirGiderSayfasi? giderSayfasi = null;
-        IReadOnlyList<AliciDto>? alicilar = null;
         var giderArama = GiderArama.Trim();
         if (EditorMu)
         {
             var kartIsi = _finans.KrediKartlariAsync();
             var giderIsi = GiderSayfasiAsync(giderArama, null);
-            var hesapIsi = _api.AlicilarAsync();
-            await Task.WhenAll(kartIsi, giderIsi, hesapIsi);
+            await Task.WhenAll(kartIsi, giderIsi);
             if (!Gecerli(nesil))
                 return;
-            (kartlar, giderSayfasi, alicilar) = (await kartIsi, await giderIsi, await hesapIsi);
+            (kartlar, giderSayfasi) = (await kartIsi, await giderIsi);
         }
         // Bütün yanıtlar geldi: ekran tek seferde güncellenir.
-        var veri = new AlisVerisi(await kanalIsi, await alisIsi, kartlar, giderSayfasi, alicilar, giderArama);
+        var veri = new AlisVerisi(await kanalIsi, await alisIsi, kartlar, giderSayfasi, giderArama);
         Yansit(veri, oncekiId);
         Tamamlandi(giderArama, veri);
     }
 
     private void Yansit(AlisVerisi veri, int? oncekiId)
     {
-        var (kanallar, alislar, kartlar, giderSayfasi, alicilar, giderArama) = veri;
+        var (kanallar, alislar, kartlar, giderSayfasi, giderArama) = veri;
         Degistir(Kanallar, kanallar);
         Degistir(Alislar, alislar.OrderByDescending(a => a.Tarih).ThenByDescending(a => a.Id).Select(a => new AlisSatiri(a)));
         OdemeKartlari.Clear();
         OdemeKartlari.Add(new(null, "Nakit / banka"));
-        Alicilar.Clear();
         _giderler = Array.Empty<IslemDto>();
         _giderImleci = null;
         DahaFazlaGiderVar = false;
-        if (kartlar is not null && giderSayfasi is not null && alicilar is not null)
+        if (kartlar is not null && giderSayfasi is not null)
         {
             // K3: yeni ödemede yalnız yeni takipteki, yeni kullanıma açık kartlar seçilir (web paymentCardChoices ile aynı).
             _kartAdlari = kartlar.ToDictionary(k => k.Id, k => k.Ad);
@@ -276,7 +259,6 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
             foreach (var kart in kartlar.Where(k => k.YeniTakip && k.Aktif))
                 OdemeKartlari.Add(new(kart.Id, kart.Ad));
             GiderSayfasiniUygula(giderSayfasi, giderArama, ekle: false);
-            Degistir(Alicilar, alicilar);
         }
         var secili = Alislar.Select(a => a.Veri).FirstOrDefault(a => a.Id == oncekiId);
         if (secili is null)
@@ -751,53 +733,6 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
         Degistir(BaglanabilirGiderler, _giderler.Where(i => i.TutarTl > 0 && i.AlisId is null && i.AylikGiderOdemeId is null && i.Tip is GiderTipi.Cari or GiderTipi.KrediKarti && !bagli.Contains(i.Id))
             .OrderByDescending(i => i.Tarih).Select(i => new GiderSecenegi(i)));
     }
-
-    [RelayCommand] private void HesaplariAcKapat() { if (EditorMu) HesaplarAcik = !HesaplarAcik; }
-    [RelayCommand] private void YeniAlici() { AliciId = 0; AliciKullanici = ""; AliciAd = ""; AliciSifre = ""; AliciAktif = true; }
-    [RelayCommand]
-    private void AliciDuzenle(AliciDto alici)
-    { if (EditorMu) { AliciId = alici.Id; AliciKullanici = alici.Kullanici; AliciAd = alici.Ad; AliciAktif = alici.Aktif; AliciSifre = ""; } }
-    [RelayCommand]
-    private Task AliciKaydetAsync() => YurutAsync(async nesil =>
-    {
-        if (!EditorMu)
-            return;
-        if (string.IsNullOrWhiteSpace(AliciKullanici) || string.IsNullOrWhiteSpace(AliciAd))
-        { Hata = "Alıcının adını ve kullanıcı adını yazın."; return; }
-        if ((AliciId == 0 || AliciSifre.Length > 0) && AliciSifre.Length < 8)
-        { Hata = "Yeni şifre en az 8 karakter olmalıdır."; return; }
-        var g = new AliciYaz(AliciKullanici.Trim(), AliciAd.Trim(), AliciSifre.Length == 0 ? null : AliciSifre, AliciAktif);
-        var alici = AliciId == 0 ? await _api.AliciOlusturAsync(g) : await _api.AliciGuncelleAsync(AliciId, g);
-        if (!Gecerli(nesil))
-            return;
-        var eski = Alicilar.FirstOrDefault(a => a.Id == alici.Id);
-        if (eski is not null)
-            Alicilar.Remove(eski);
-        Alicilar.Add(alici);
-        YeniAlici();
-        Mesaj = "Alıcı hesabı kaydedildi. Pasifleştirme veya şifre değişimi eski oturumu kapatır.";
-    });
-
-    /// <summary>Onay penceresinde adı geçen alıcı hesabını siler: hesap pencere açılmadan yakalanır. Alışı olan hesabı sunucu reddeder
-    /// (hesap kalır); yeniden deneme aynı istek kimliğini kullanır. Silinen hesap forma yüklüyse form boşalır.</summary>
-    public Task AliciSilAsync(AliciDto alici, string gerekce, int onayOturumu) => YurutAsync(async nesil =>
-    {
-        if (!EditorMu || !Gecerli(onayOturumu))
-            return;
-        if (string.IsNullOrWhiteSpace(gerekce))
-        { Hata = "Silme nedenini yazın."; return; }
-        var g = new AliciSilYaz(Guid.Empty, alici.Kullanici, alici.Aktif, gerekce.Trim());
-        g = g with { IstekId = _aliciSilAnahtari.Al(new { alici.Id, g }) };
-        await _api.AliciSilAsync(alici.Id, g);
-        if (!Gecerli(nesil))
-            return;
-        _aliciSilAnahtari.Temizle();
-        if (Alicilar.FirstOrDefault(a => a.Id == alici.Id) is { } satir)
-            Alicilar.Remove(satir);
-        if (AliciId == alici.Id)
-            YeniAlici();
-        Mesaj = "Alıcı hesabı silindi.";
-    });
 
     private void KalemDegisti(object? sender, PropertyChangedEventArgs e) { ToplamlariYenile(); KirliYap(); }
     private void ToplamlariYenile()
