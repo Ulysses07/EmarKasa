@@ -81,12 +81,12 @@ public sealed class YedekVeSurumAlani : ContentView
         if (vm.YerelYedekVar)
             YerelYedekBolumu(stack, vm, sayfa);
         var mesaj = GuvenlikYardimcilari.Yazi("");
-        mesaj.SetBinding(Label.TextProperty, nameof(vm.Mesaj));
-        mesaj.SetBinding(IsVisibleProperty, nameof(vm.Mesaj), converter: new Converters.DoluIseConverter());
+        mesaj.SetBinding(Label.TextProperty, nameof(vm.YedekMesaji));
+        mesaj.SetBinding(IsVisibleProperty, nameof(vm.YedekMesaji), converter: new Converters.DoluIseConverter());
         stack.Add(mesaj);
         var hata = new Label { Style = (Style)Application.Current!.Resources["LblTakipHata"] };
-        hata.SetBinding(Label.TextProperty, nameof(vm.Hata));
-        hata.SetBinding(IsVisibleProperty, nameof(vm.Hata), converter: new Converters.DoluIseConverter());
+        hata.SetBinding(Label.TextProperty, nameof(vm.YedekHatasi));
+        hata.SetBinding(IsVisibleProperty, nameof(vm.YedekHatasi), converter: new Converters.DoluIseConverter());
         stack.Add(hata);
         Content = new Border { Style = (Style)Application.Current!.Resources["CardForm"], Content = stack };
     }
