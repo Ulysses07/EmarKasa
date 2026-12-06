@@ -380,21 +380,29 @@ public static partial class FinansTakipEndpoints
             }
             return id;
         }, gerekce: dto.Aciklama)).RequireAuthorization("Editor");
-        api.MapPost("/krediler/{id:int}/erken-kapat", (int id, KrediKapatYaz dto, KasaDbContext db) => Change(db, false, id, dto.Surum, dto.IstekId, "KrediKapat", dto, () =>
+        api.MapPost("/krediler/{id:int}/erken-kapat", (int id, KrediKapatYaz dto, KasaDbContext db) =>
         {
-            var track = ManagedLoan(db, id);
-            Text(dto.Aciklama);
-            Money(dto.Tutar);
-            Date(dto.Tarih);
-            Require(dto.Tarih >= Bugun, "Kapama geçmişe yazılamaz.");
-            var rows = db.TakipKrediTaksitler.Where(t => t.KrediId == id).ToList();
-            Require(dto.Tarih != Bugun || !rows.Any(t => !t.Iptal && t.Tarih == Bugun), "Bugünkü taksit kasaya işlendi; kapama için yarın veya sonrası seçin.", 409);
-            Require(rows.Any(t => !t.Iptal && t.Tarih >= dto.Tarih), "Kapatılacak ileri taksit yok.", 409);
-            foreach (var row in rows.Where(t => !t.Iptal && t.Tarih >= dto.Tarih))
-                row.Iptal = true;
-            db.TakipKrediTaksitler.Add(new() { KrediId = id, No = rows.Max(t => t.No) + 1, Tarih = dto.Tarih, Tutar = dto.Tutar, Not = "Erken kapama: " + dto.Aciklama.Trim(), DagilimJson = Json(EsitPaylar(Read<int>(track.KanalIdleriJson), dto.Tutar)) });
-            return id;
-        }, gerekce: dto.Aciklama)).RequireAuthorization("Editor");
+            string? kayit = null;
+            return Change(db, false, id, dto.Surum, dto.IstekId, "KrediKapat", dto, () =>
+            {
+                var track = ManagedLoan(db, id);
+                Text(dto.Aciklama);
+                Money(dto.Tutar);
+                Date(dto.Tarih);
+                Require(dto.Tarih >= Bugun, "Kapama geçmişe yazılamaz.");
+                var rows = db.TakipKrediTaksitler.Where(t => t.KrediId == id).ToList();
+                Require(dto.Tarih != Bugun || !rows.Any(t => !t.Iptal && t.Tarih == Bugun), "Bugünkü taksit kasaya işlendi; kapama için yarın veya sonrası seçin.", 409);
+                Require(rows.Any(t => !t.Iptal && t.Tarih >= dto.Tarih), "Kapatılacak ileri taksit yok.", 409);
+                var iptaller = rows.Where(t => !t.Iptal && t.Tarih >= dto.Tarih).ToList();
+                foreach (var row in iptaller)
+                    row.Iptal = true;
+                var kapama = new TakipKrediTaksitEntity { KrediId = id, No = rows.Max(t => t.No) + 1, Tarih = dto.Tarih, Tutar = dto.Tutar, Not = KrediNotlari.ErkenKapama + dto.Aciklama.Trim(), DagilimJson = Json(EsitPaylar(Read<int>(track.KanalIdleriJson), dto.Tutar)) };
+                db.TakipKrediTaksitler.Add(kapama);
+                db.SaveChanges();
+                kayit = Json(new KrediKapamaKaydi(kapama.Id, iptaller.Select(t => t.Id).Order().ToList()));
+                return id;
+            }, gerekce: dto.Aciklama, oncekiJson: () => kayit);
+        }).RequireAuthorization("Editor");
         api.MapPost("/krediler/{id:int}/gecis-onizleme", (int id, KrediGecisYaz dto, KasaDbContext db) => View(db, () => LoanPreview(db, id, dto))).RequireAuthorization("Editor");
         api.MapPost("/krediler/{id:int}/gecis", (int id, KrediGecisYaz dto, KasaDbContext db) => Change(db, false, id, dto.Surum, dto.IstekId, "KrediGecis", dto, () =>
         {
@@ -714,7 +722,8 @@ public static partial class FinansTakipEndpoints
     internal const string SilinmisKayitIletisi = "Bu kayıt silinmiş.";
     /// <param name="gerekce">Ucun zorunlu tuttuğu açıklama: atılmaz, bu isteğin bütün değişikliklerinin denetim olayına
     /// (önceki/yeni değerle) istek kimliğiyle birlikte yazılır ve GET /api/denetim ile okunur.</param>
-    private static IResult Change(KasaDbContext db, bool card, int id, int? version, Guid requestId, string kind, object payload, Func<int> edit, string? gerekce = null) => Safe(() => AlisEndpoints.Mutate(db, () =>
+    /// <param name="oncekiJson">Verilirse <paramref name="edit"/> bittikten sonra çağrılır; döndürdüğü metin istek kaydının OncekiJson alanına yazılır (geri alma izi).</param>
+    private static IResult Change(KasaDbContext db, bool card, int id, int? version, Guid requestId, string kind, object payload, Func<int> edit, string? gerekce = null, Func<string?>? oncekiJson = null) => Safe(() => AlisEndpoints.Mutate(db, () =>
     {
         using var denetim = db.Denetle(gerekce, requestId);
         var node = JsonSerializer.SerializeToNode(payload)!;
@@ -738,7 +747,7 @@ public static partial class FinansTakipEndpoints
             db.TakipKartlar.Single(t => t.KrediKartiId == resultId).Surum++;
         else
             db.TakipKrediler.Single(t => t.KrediId == resultId).Surum++;
-        FinansHesaplari.IstekKaydet(db, requestId, kind, digest, resultId);
+        FinansHesaplari.IstekKaydet(db, requestId, kind, digest, resultId, oncekiJson?.Invoke());
         db.SaveChanges();
         Sync(db);
         return Results.Ok(card ? (object)Kart(db, resultId) : Kredi(db, resultId));

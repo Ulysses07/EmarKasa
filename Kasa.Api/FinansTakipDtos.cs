@@ -93,4 +93,6 @@ public record TakipOlayDto(string Kaynak, int KaynakId, int KalemId, string Ad, 
 /// <summary>Takipte olmayan (geçişi yapılmamış) kayıt: ana sayfanın kalıcı "geçiş yapın" uyarısı için (<see cref="EskiModelOlaylari.TakipsizKayitlar"/>).</summary>
 /// <param name="Kaynak">"Kart" ya da "Kredi".</param>
 public record TakipsizKayitDto(string Kaynak, int Id, string Ad);
+/// <summary>Erken kapamanın istek kaydındaki (FinansIstekler.OncekiJson) izi: eklenen kapama taksidi ve kapamanın iptal ettiği taksitler.</summary>
+internal sealed record KrediKapamaKaydi(int KapamaTaksitId, IReadOnlyList<int> IptalEdilenler);
 internal record KartTaksitPayi(int TaksitId, decimal Tutar, decimal OncedenOdenen = 0m);

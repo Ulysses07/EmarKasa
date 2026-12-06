@@ -196,6 +196,13 @@ public static class TaksitDurumlari
     public const string Iptal = "Iptal";
 }
 
+/// <summary>Kredi taksidinin notunda sistemin yazdığı ön ekler.</summary>
+public static class KrediNotlari
+{
+    /// <summary>Erken kapamanın kapama taksidine yazdığı not öneki (ardından kullanıcının açıklaması gelir).</summary>
+    public const string ErkenKapama = "Erken kapama: ";
+}
+
 /// <summary>Aylık gider satırının o aydaki ödeme durumu (AylikGiderSatirDto.Durum; saklanmaz, ayın ödeme kaydından hesaplanır).</summary>
 public static class AylikGiderDurumlari
 {
