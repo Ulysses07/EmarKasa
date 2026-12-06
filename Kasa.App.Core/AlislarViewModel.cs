@@ -37,6 +37,9 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
     /// <summary>Alış silmenin tekrar anahtarı: yanıtı kaybolan ya da reddedilen silme aynı alış ve gerekçeyle yeniden denenince aynı
     /// kimliği taşır. Başarıda ve oturum değişince sıfırlanır.</summary>
     private readonly TekrarAnahtari _silAnahtari = new();
+    /// <summary>Alıcı hesabı silmenin tekrar anahtarı: yanıtı kaybolan ya da reddedilen silme aynı hesap ve gerekçeyle yeniden
+    /// denenince aynı kimliği taşır. Başarıda ve oturum değişince sıfırlanır.</summary>
+    private readonly TekrarAnahtari _aliciSilAnahtari = new();
 
     /// <param name="auth">Model oturum değişimini kendisi alır (appcore-10, <see cref="OturumluViewModel"/>): sayfa kod-arkası
     /// olmadan da bekleyen işler eskir, önceki oturumun verisi kalkar ve rol oturumdan gelir.</param>
@@ -190,6 +193,7 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
         GiderArama = "";
         _olusturAnahtari.Temizle();
         _silAnahtari.Temizle();
+        _aliciSilAnahtari.Temizle();
         HesaplarAcik = false;
         YeniAlici();
         Belgeler.Clear();
@@ -772,6 +776,27 @@ public partial class AlislarViewModel : OturumluViewModel, IKaydedilmemisForm
         Alicilar.Add(alici);
         YeniAlici();
         Mesaj = "Alıcı hesabı kaydedildi. Pasifleştirme veya şifre değişimi eski oturumu kapatır.";
+    });
+
+    /// <summary>Onay penceresinde adı geçen alıcı hesabını siler: hesap pencere açılmadan yakalanır. Alışı olan hesabı sunucu reddeder
+    /// (hesap kalır); yeniden deneme aynı istek kimliğini kullanır. Silinen hesap forma yüklüyse form boşalır.</summary>
+    public Task AliciSilAsync(AliciDto alici, string gerekce, int onayOturumu) => YurutAsync(async nesil =>
+    {
+        if (!EditorMu || !Gecerli(onayOturumu))
+            return;
+        if (string.IsNullOrWhiteSpace(gerekce))
+        { Hata = "Silme nedenini yazın."; return; }
+        var g = new AliciSilYaz(Guid.Empty, alici.Kullanici, alici.Aktif, gerekce.Trim());
+        g = g with { IstekId = _aliciSilAnahtari.Al(new { alici.Id, g }) };
+        await _api.AliciSilAsync(alici.Id, g);
+        if (!Gecerli(nesil))
+            return;
+        _aliciSilAnahtari.Temizle();
+        if (Alicilar.FirstOrDefault(a => a.Id == alici.Id) is { } satir)
+            Alicilar.Remove(satir);
+        if (AliciId == alici.Id)
+            YeniAlici();
+        Mesaj = "Alıcı hesabı silindi.";
     });
 
     private void KalemDegisti(object? sender, PropertyChangedEventArgs e) { ToplamlariYenile(); KirliYap(); }
