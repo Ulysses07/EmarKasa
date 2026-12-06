@@ -21,11 +21,38 @@ public partial class AylikViewModel : RaporViewModel
     {
         base.SonVeriyiSifirla();
         Rapor = null;
+        TakipBaslangic = null;
         GiderTuruTemizle();
     }
 
-    [ObservableProperty] private int _yil;
-    [ObservableProperty] private int _ay;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TakipOncesi))]
+    [NotifyPropertyChangedFor(nameof(TakipOncesiMetni))]
+    [NotifyCanExecuteChangedFor(nameof(OncekiAyCommand))]
+    private int _yil;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TakipOncesi))]
+    [NotifyPropertyChangedFor(nameof(TakipOncesiMetni))]
+    [NotifyCanExecuteChangedFor(nameof(OncekiAyCommand))]
+    private int _ay;
+
+    // ---- takip başlangıcı (AY-03): öncesi ay boş durum gösterir, "‹" takibin ilk ayında kapanır ----
+    /// <summary>Takip başlangıcı (ayarlardan; izleyiciye de açıktır). Alınamadıysa null: gezinme sınırsız kalır, hata yazılmaz.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TakipOncesi))]
+    [NotifyPropertyChangedFor(nameof(TakipOncesiMetni))]
+    [NotifyCanExecuteChangedFor(nameof(OncekiAyCommand))]
+    private DateOnly? _takipBaslangic;
+
+    private static readonly System.Globalization.CultureInfo Tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    private int AyNo => Yil * 12 + Ay;
+    /// <summary>Gösterilen ay takibin başladığı aydan önce mi (o ayın rakamları sıfır satırlar olurdu).</summary>
+    public bool TakipOncesi => TakipBaslangic is { } b && AyNo < b.Year * 12 + b.Month;
+    /// <summary>Takip öncesi ayın boş durum açıklaması; takip öncesi değilse ya da başlangıç bilinmiyorsa null.</summary>
+    public string? TakipOncesiMetni => TakipOncesi && TakipBaslangic is { } b
+        ? $"Takip {Tr.DateTimeFormat.GetMonthName(b.Month).ToLower(Tr)} {b.Year} ayında başladı; önceki aylar için kayıt yok."
+        : null;
+    private bool OncekiAyAcik => TakipBaslangic is not { } b || AyNo > b.Year * 12 + b.Month;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DagilimBekliyor))]
     [NotifyPropertyChangedFor(nameof(GenelGiderVar))]
@@ -69,7 +96,19 @@ public partial class AylikViewModel : RaporViewModel
         // Gider türü dağılımı aylık rapordan bağımsız istenir: biri hata verirse öbürü görünür kalır.
         var turler = GiderTurleriYukleAsync(yil, ay);
         var rapor = RaporYukleAsync($"{yil}-{ay}", () => _api.AylikAsync(yil, ay), rapor => Rapor = rapor);
-        return Task.WhenAll(rapor, turler);
+        return Task.WhenAll(rapor, turler, TakipBaslangiciYukleAsync());
+    }
+
+    /// <summary>Takip başlangıcı rapordan bağımsız istenir; alınamazsa son bilinen değer kalır ve hata sayfaya yazılmaz (gezinme yalnız
+    /// sınırsız kalır, rapor kendi hatasını söyler).</summary>
+    private async Task TakipBaslangiciYukleAsync()
+    {
+        try
+        {
+            if (await _api.AyarlarAsync() is { } ayar)
+                TakipBaslangic = ayar.TakipBaslangic;
+        }
+        catch (Exception) { /* sınır bilinmiyor: "‹" kapanmaz */ }
     }
 
     // ---- gider türü dağılımı (docs/specs/2026-12-02-gider-turleri.md "Aylık sayfa") ----
@@ -164,7 +203,7 @@ public partial class AylikViewModel : RaporViewModel
         SonGuncelleme = null;
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(OncekiAyAcik))]
     private Task OncekiAy()
     {
         if (Ay == 1)
