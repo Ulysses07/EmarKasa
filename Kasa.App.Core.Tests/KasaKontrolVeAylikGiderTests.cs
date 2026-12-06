@@ -598,6 +598,18 @@ public class KasaKontrolVeAylikGiderTests
         public Task<KasaKontrolSonrasiDto> KasaKontrolSonrasiAsync(int id) { SonrasiIstekleri.Add(id); return Task.FromResult(Sonrasi ?? new KasaKontrolSonrasiDto(id, DateTimeOffset.Now, new DateOnly(2026, 9, 26), true, 100, 100, 100, [], [], [], false)); }
         public Task<KasaHareketleriDto> KasaHareketleriAsync(DateOnly? baslangic = null, DateOnly? bitis = null, int? kanalId = null)
         { DokumIstekleri.Add((baslangic, bitis, kanalId)); return Task.FromResult(Dokum ?? new KasaHareketleriDto(baslangic ?? new DateOnly(2026, 9, 1), bitis ?? new DateOnly(2026, 9, 26), kanalId, null, 0, 0, [])); }
+        /// <summary>Değişiklik geçmişi (GET api/denetim aynası): <see cref="GecmisOlaylari"/> yeniden eskiye sıralıdır; kayıt türü, kimlik
+        /// imleci (oncekiId) ve adet sunucu gibi uygulanır (tarih süzgeci istek kaydında doğrulanır); <see cref="GecmisHatasi"/> isteği bitirir.</summary>
+        public List<DenetimOlayDto> GecmisOlaylari = new(); public Exception? GecmisHatasi { get; set; }
+        public List<(DateOnly? Baslangic, DateOnly? Bitis, string? Varlik, int? OncekiId, int? Adet)> GecmisIstekleri = new();
+        public Task<IReadOnlyList<DenetimOlayDto>> DegisiklikGecmisiAsync(DateOnly? baslangic = null, DateOnly? bitis = null, string? varlik = null, int? oncekiId = null, int? adet = null)
+        {
+            GecmisIstekleri.Add((baslangic, bitis, varlik, oncekiId, adet));
+            if (GecmisHatasi is { } hata)
+                return Task.FromException<IReadOnlyList<DenetimOlayDto>>(hata);
+            return Task.FromResult<IReadOnlyList<DenetimOlayDto>>(GecmisOlaylari.Where(o => (varlik is null || o.Varlik == varlik) && (oncekiId is null || o.Id < oncekiId))
+                .OrderByDescending(o => o.Id).Take(adet ?? 100).ToList());
+        }
         public Task<KasaKontrolDto> KasaKontrolKaydetAsync(KasaKontrolYaz g) { Kontroller.Add(g); return KontrolHata is { } e ? Task.FromException<KasaKontrolDto>(e) : Task.FromResult(new KasaKontrolDto(1, DateTimeOffset.Now, 100, g.GercekBakiye, g.GercekBakiye - 100, g.Not)); }
         /// <summary>Ayarlanırsa masraf önizlemesi yanıt vermeden önce bunu bekler; <see cref="MasrafIstisnasi"/> kaydı o hatayla bitirir (ör. 409).</summary>
         public Task? MasrafOnizlemeKapisi; public Exception? MasrafIstisnasi;

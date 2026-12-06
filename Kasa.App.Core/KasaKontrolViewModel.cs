@@ -45,6 +45,19 @@ public partial class KasaKontrolViewModel(IKasaKontrolApi api, AuthViewModel aut
     [ObservableProperty] private string? _dokumOzeti;
     public ObservableCollection<KasaHareketiSatiri> DokumSatirlari { get; } = new();
 
+    // Değişiklik geçmişi (yalnız editör; KS-04): sunucunun denetim listesi, istenince okunur, sayfa sayfa. Tarih aralığı son 7 gün,
+    // kayıt türü "Tümü" ile başlar. "Daha fazla" ilk sorgunun süzgeciyle devam eder (seçiciler sonradan oynatılsa da sayfalar karışmaz).
+    public const int GecmisSayfaBoyu = 50;
+    public const string GecmisBosMetni = "Bu aralıkta değişiklik kaydı yok.";
+    [ObservableProperty] private DateTime _gecmisBaslangic = DateTime.Today.AddDays(-7);
+    [ObservableProperty] private DateTime _gecmisBitis = DateTime.Today;
+    public ObservableCollection<KayitTuruSecenegi> GecmisTurleri { get; } = new(KasaKontrolMetni.KayitTurleri);
+    [ObservableProperty] private KayitTuruSecenegi? _gecmisTur = KayitTuruSecenegi.Tumu;
+    public ObservableCollection<KasaKontrolDegisiklikSatiri> DegisiklikGecmisi { get; } = new();
+    [ObservableProperty] private string? _gecmisOzeti;
+    [ObservableProperty] private bool _gecmisDahaFazlaVar;
+    private (DateOnly Baslangic, DateOnly Bitis, string? Varlik)? _gecmisSorgusu;
+
     /// <summary>Gerçek bakiye karşılaştırma formu (yalnız editör): "Yeni karşılaştırma" ile açılır, kayıt ve "Vazgeç" kapatır
     /// (docs/specs/2026-11-26-slop-temizligi.md §8: formlar yalnız istenince açılır).</summary>
     [ObservableProperty] private bool _formAcik;
@@ -244,6 +257,47 @@ public partial class KasaKontrolViewModel(IKasaKontrolApi api, AuthViewModel aut
         Mesaj = "Kasa kontrolü silindi. Kasa ve kanal bakiyeleri değişmedi.";
     });
 
+    /// <summary>"Geçmişi göster": seçili tarih aralığı (iki uç dahil) ve kayıt türüyle ilk sayfayı okur; önceki sonuç silinir. Hata sayfanın
+    /// hata satırına yazılır.</summary>
+    [RelayCommand]
+    private Task GecmisiGosterAsync() => YurutAsync(async n =>
+    {
+        if (!EditorMu)
+            return;
+        if (GecmisBaslangic.Date > GecmisBitis.Date)
+        { Hata = "Bitiş tarihi başlangıçtan önce olamaz."; return; }
+        var sorgu = (DateOnly.FromDateTime(GecmisBaslangic), DateOnly.FromDateTime(GecmisBitis), GecmisTur?.Varlik);
+        _gecmisSorgusu = null;
+        GecmisiTemizle();
+        var olaylar = await api.DegisiklikGecmisiAsync(sorgu.Item1, sorgu.Item2, sorgu.Item3, null, GecmisSayfaBoyu);
+        if (!Gecerli(n))
+            return;
+        _gecmisSorgusu = sorgu;
+        GecmisiEkle(olaylar);
+    });
+
+    /// <summary>"Daha fazla": listedeki son olayın kimliğinden önceki sayfayı, ilk sorgunun süzgeciyle ekler. Hata listeyi bozmaz.</summary>
+    [RelayCommand]
+    private Task GecmisDahaFazlaAsync() => YurutAsync(async n =>
+    {
+        if (!EditorMu || _gecmisSorgusu is not { } sorgu || DegisiklikGecmisi.Count == 0)
+            return;
+        var olaylar = await api.DegisiklikGecmisiAsync(sorgu.Baslangic, sorgu.Bitis, sorgu.Varlik, DegisiklikGecmisi[^1].Olay.Id, GecmisSayfaBoyu);
+        if (!Gecerli(n))
+            return;
+        GecmisiEkle(olaylar);
+    });
+
+    private void GecmisiEkle(IReadOnlyList<DenetimOlayDto> olaylar)
+    {
+        foreach (var o in olaylar)
+            DegisiklikGecmisi.Add(new KasaKontrolDegisiklikSatiri(o, AktorGoster: true));
+        GecmisDahaFazlaVar = olaylar.Count >= GecmisSayfaBoyu;
+        GecmisOzeti = DegisiklikGecmisi.Count == 0 ? GecmisBosMetni
+            : $"{DegisiklikGecmisi.Count} değişiklik" + (GecmisDahaFazlaVar ? " · daha eskileri var" : "");
+    }
+    private void GecmisiTemizle() { DegisiklikGecmisi.Clear(); GecmisOzeti = null; GecmisDahaFazlaVar = false; }
+
     /// <summary>Kasa hareket dökümü (en çok 366 gün, bitiş en geç bugün; sunucu sınırlar).</summary>
     [RelayCommand]
     private Task DokumGetirAsync() => YurutAsync(async n =>
@@ -273,6 +327,11 @@ public partial class KasaKontrolViewModel(IKasaKontrolApi api, AuthViewModel aut
         SeciliyiBirak();
         DokumOzeti = null;
         DokumSatirlari.Clear();
+        _gecmisSorgusu = null;
+        GecmisiTemizle();
+        GecmisTur = KayitTuruSecenegi.Tumu;
+        GecmisBaslangic = DateTime.Today.AddDays(-7);
+        GecmisBitis = DateTime.Today;
     }
 }
 public record KasaKontrolSatiri(KasaKontrolDto Veri)
@@ -292,10 +351,17 @@ public record DokumKasasi(int? KanalId, string Ad)
 {
     public static readonly DokumKasasi Genel = new(null, KanalEtiketleri.GenelKasa);
 }
-/// <summary>Kontrolden sonraki denetim olayı.</summary>
-public record KasaKontrolDegisiklikSatiri(DenetimOlayDto Olay)
+/// <summary>Değişiklik geçmişinin kayıt türü seçimi: <see cref="Varlik"/> null ise bütün kayıtlar ("Tümü").</summary>
+public record KayitTuruSecenegi(string? Varlik, string Ad)
 {
-    public string Baslik => $"{Olay.Zaman.LocalDateTime:dd.MM.yyyy HH:mm} · {KasaKontrolMetni.OlayTuru(Olay.Tur)} · {KasaKontrolMetni.Kayit(Olay)}";
+    public static readonly KayitTuruSecenegi Tumu = new(null, "Tümü");
+}
+/// <summary>Denetim olayı ("bu kontrolden beri değişenler" ve değişiklik geçmişi aynı satırı kullanır). <paramref name="AktorGoster"/>:
+/// geçmişte "kim değiştirdi" sorusu için başlığın sonuna yapan eklenir.</summary>
+public record KasaKontrolDegisiklikSatiri(DenetimOlayDto Olay, bool AktorGoster = false)
+{
+    public string Baslik => $"{Olay.Zaman.LocalDateTime:dd.MM.yyyy HH:mm} · {KasaKontrolMetni.OlayTuru(Olay.Tur)} · {KasaKontrolMetni.Kayit(Olay)}"
+        + (AktorGoster ? " · " + KasaKontrolMetni.Aktor(Olay) : "");
     public string Ozet => KasaKontrolMetni.OlayAyrintisi(Olay);
 }
 /// <summary>Kasa hareketi satırı. <paramref name="EsasTarih"/> verilirse ("kontrolden beri değişenler") o güne ya da öncesine düşen
@@ -326,17 +392,22 @@ public static class KasaKontrolMetni
         [KasaHareketTurleri.KartAySonu] = "Eski kart ay sonu düşümü",
         [KasaHareketTurleri.Cek] = "Çek",
     };
+    // Kayıt türü ve olay türü adları web denetim-ui.js (ENTITY_LABELS, TYPE_LABELS) ile aynıdır.
     private static readonly Dictionary<string, string> Varliklar = new()
     {
         ["Islem"] = "Gider",
         ["Gelen"] = "Gelir",
         ["Kanal"] = "Kanal",
         ["Ayar"] = "Kasa ayarı",
+        ["Cari"] = "Cari",
         ["Alis"] = "Alış",
         ["AlisKalem"] = "Alış kalemi",
         ["AlisDagilim"] = "Alış kanal payı",
         ["AlisOdeme"] = "Alış ödemesi",
+        ["Belge"] = "Belge",
+        ["Alici"] = "Alıcı hesabı",
         ["TakipKart"] = "Kredi kartı",
+        ["TakipEkstre"] = "Kart ekstresi",
         ["TakipHarcama"] = "Kart harcaması",
         ["TakipKartTaksit"] = "Kart taksidi",
         ["TakipKartOdeme"] = "Kart ödemesi",
@@ -345,9 +416,22 @@ public static class KasaKontrolMetni
         ["Kredi"] = "Kredi kaydı",
         ["KrediKarti"] = "Kart kaydı",
         ["KartOdeme"] = "Eski kart ödemesi",
+        ["AylikGiderSablon"] = "Aylık gider şablonu",
+        ["AylikGiderRevizyon"] = "Aylık gider sürümü",
         ["AylikGiderOdeme"] = "Aylık gider ödemesi",
+        ["KasaKontrol"] = "Kasa kontrolü",
+        ["KasaEsik"] = "Kanal alt sınırı",
+        ["AyKilidi"] = "Ay kilidi",
+        ["EkstreBelge"] = "Ekstre belgesi",
         ["EkstreKayit"] = "Ekstre satırı",
+        ["EkstreYokSayilan"] = "Yok sayılan ekstre satırı",
+        ["EkstreHafizaUnutulan"] = "Unutulan işlem hafızası",
+        ["ErpHareket"] = "ERP12 cari hareketi",
+        ["Hesap"] = "Hesap",
         ["HesapHareket"] = "Hesap hareketi",
+        ["HesapTransfer"] = "Hesap transferi",
+        ["KrediTaksitOdeme"] = "Kredi taksit ödemesi",
+        ["Oturum"] = "Oturum ve güvenlik",
         ["Cek"] = "Çek",
         ["CekHareket"] = "Çek hareketi",
     };
@@ -358,10 +442,39 @@ public static class KasaKontrolMetni
         ["Sil"] = "Silindi",
         ["BagKoptu"] = "Bağ koptu",
         ["GecmisAyEtkisi"] = "Geçmiş ay payı değişti",
+        ["GecmisKayit"] = "Sürüm öncesi kayıt (zamanı bilinmiyor)",
         ["KilitAc"] = "Ay kilidi açıldı",
         ["KilitKapat"] = "Ay kapatıldı",
+        ["GirisBasarili"] = "Giriş yapıldı",
+        ["GirisBasarisiz"] = "Başarısız giriş",
+        ["HizSiniri"] = "Hız sınırı reddi",
+        ["GirisYogun"] = "Sunucu yoğun: giriş ertelendi",
+        ["SifreDegisti"] = "Editör şifresi değişti",
+        ["EditorSifresiSifirlandi"] = "Editör şifresi sunucu ayarıyla sıfırlandı",
+        ["SifreDegistirmeBasarisiz"] = "Şifre değiştirme reddedildi",
+        ["KurtarmaKoduUretildi"] = "Kurtarma kodu oluşturuldu",
+        ["KurtarmaKoduUretimiBasarisiz"] = "Kurtarma kodu reddedildi",
+        ["KurtarmaKullanildi"] = "Kurtarma kodu kullanıldı",
+        ["KurtarmaBasarisiz"] = "Başarısız kurtarma",
+        ["IzleyiciSifresiDegisti"] = "İzleyici şifresi değişti",
+        ["AliciSifresiDegisti"] = "Alıcı şifresi değişti",
+        ["AliciOturumlariKapatildi"] = "Alıcı oturumları kapatıldı",
+    };
+    private static readonly Dictionary<string, string> Aktorler = new()
+    {
+        ["editor"] = "Editör",
+        ["viewer"] = "İzleyici",
+        ["alici"] = "Alıcı",
+        ["anonim"] = "Kimliksiz istek",
+        ["sistem"] = "Sistem",
     };
     private static readonly string[] Alanlar = ["Tarih", "TutarTl", "Tutar", "Iptal", "Kanal", "Cari", "Aciklama", "Durum"];
+
+    /// <summary>Değişiklik geçmişinin kayıt türü seçenekleri: "Tümü", sonra Türkçe adlarına göre sıralı bilinen kayıt türleri.</summary>
+    public static IReadOnlyList<KayitTuruSecenegi> KayitTurleri { get; } = new[] { KayitTuruSecenegi.Tumu }
+        .Concat(Varliklar.Select(x => new KayitTuruSecenegi(x.Key, x.Value)).OrderBy(x => x.Ad, StringComparer.Create(new System.Globalization.CultureInfo("tr-TR"), true))).ToArray();
+    /// <summary>Olayı yapan: rol adı ve varsa kimliği ("Editör #1").</summary>
+    public static string Aktor(DenetimOlayDto o) => Aktorler.GetValueOrDefault(o.AktorRol, o.AktorRol) + (o.AktorId is { } id ? " #" + id : "");
 
     public static string HareketTuru(string tur) => Hareketler.GetValueOrDefault(tur, tur);
     public static string OlayTuru(string tur) => OlayTurleri.GetValueOrDefault(tur, tur);
